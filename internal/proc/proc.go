@@ -1,0 +1,154 @@
+// Package proc starts a program so that it and everything it starts can be
+// stopped together, and goes away when this program does.
+package proc
+
+import (
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Spec struct {
+	Command string
+	Args    []string
+	Dir     string
+	Env     map[string]string
+	Stderr  io.Writer
+	Stdout  io.Writer // nil gives a pipe in Proc.Stdout
+}
+
+type Proc struct {
+	Stdin  io.WriteCloser
+	Stdout io.ReadCloser
+	cmd    *exec.Cmd
+	group  group
+	done   chan struct{}
+	err    error
+}
+
+// ErrNotFound means the command is not installed or not on PATH.
+var ErrNotFound = errors.New("command not found")
+
+// extraPath holds folders where installers put things that a program started
+// from the desktop may not have on its PATH yet.
+func extraPath() []string {
+	var out []string
+	if home, err := os.UserHomeDir(); err == nil {
+		out = append(out, filepath.Join(home, ".local", "bin"), filepath.Join(home, ".cargo", "bin"))
+	}
+	if v := os.Getenv("LOCALAPPDATA"); v != "" {
+		out = append(out, filepath.Join(v, "Microsoft", "WinGet", "Links"), filepath.Join(v, "Programs", "nodejs"))
+	}
+	if v := os.Getenv("ProgramFiles"); v != "" {
+		out = append(out, filepath.Join(v, "nodejs"))
+	}
+	if os.Getenv("LOCALAPPDATA") == "" {
+		out = append(out, "/usr/local/bin", "/opt/homebrew/bin")
+	}
+	return out
+}
+
+// Setup adds those folders to PATH, once, at program start.
+func Setup() {
+	have := filepath.SplitList(os.Getenv("PATH"))
+	for _, d := range extraPath() {
+		if !slices.Contains(have, d) {
+			have = append(have, d)
+		}
+	}
+	os.Setenv("PATH", strings.Join(have, string(os.PathListSeparator)))
+}
+
+// Look finds a command on PATH.
+func Look(name string) (string, error) {
+	p, err := exec.LookPath(name)
+	if err != nil {
+		return "", ErrNotFound
+	}
+	return p, nil
+}
+
+func environ(extra map[string]string) []string {
+	// Children need the whole environment: on Windows many programs fail
+	// without SystemRoot, APPDATA and the like.
+	env := os.Environ()
+	add := map[string]string{"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"}
+	for k, v := range extra {
+		add[k] = v
+	}
+	for k, v := range add {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
+func Start(s Spec) (*Proc, error) {
+	exe, err := Look(s.Command)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, s.Args...)
+	cmd.Dir, cmd.Env, cmd.Stderr = s.Dir, environ(s.Env), s.Stderr
+	cmd.WaitDelay = 2 * time.Second
+	p := &Proc{cmd: cmd, done: make(chan struct{})}
+	if p.Stdin, err = cmd.StdinPipe(); err != nil {
+		return nil, err
+	}
+	if s.Stdout != nil {
+		cmd.Stdout = s.Stdout
+	} else {
+		// An os.Pipe rather than StdoutPipe, so that Wait does not close it
+		// before the last lines are read.
+		r, w, err := os.Pipe()
+		if err != nil {
+			return nil, err
+		}
+		p.Stdout, cmd.Stdout = r, w
+		defer w.Close()
+	}
+	prepare(cmd)
+	if err := cmd.Start(); err != nil {
+		if p.Stdout != nil {
+			p.Stdout.Close()
+		}
+		return nil, err
+	}
+	if p.group, err = adopt(cmd); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return nil, err
+	}
+	go func() {
+		p.err = cmd.Wait()
+		p.group.kill() // whatever it left behind
+		close(p.done)
+	}()
+	return p, nil
+}
+
+func (p *Proc) Pid() int              { return p.cmd.Process.Pid }
+func (p *Proc) Done() <-chan struct{} { return p.done }
+
+// Err is how it ended; call it after Done.
+func (p *Proc) Err() error { return p.err }
+
+// Stop closes stdin, gives the program a moment to end by itself, then ends
+// it and everything it started.
+func (p *Proc) Stop(grace time.Duration) {
+	p.Stdin.Close()
+	select {
+	case <-p.done:
+		return
+	case <-time.After(grace):
+	}
+	p.group.kill()
+	select {
+	case <-p.done:
+	case <-time.After(5 * time.Second):
+	}
+}

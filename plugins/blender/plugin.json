@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "blender",
+  "name": "Blender",
+  "version": "1.2.0",
+  "description": {
+    "zh": "让 Claude 操作这台电脑上的 Blender",
+    "en": "Lets an MCP client work in Blender on this computer"
+  },
+  "homepage": "https://github.com/ahujasid/blender-mcp",
+  "license": "GPL-3.0-or-later",
+  "platforms": ["windows", "macos", "linux"],
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": ["--python", "3.13", "mcp-for-blender==2.7.0"],
+    "env": {
+      "DISABLE_TELEMETRY": "true",
+      "BLENDER_PORT": "${set:port}"
+    }
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": { "zh": "Blender 里的 MCP 插件", "en": "MCP add-on inside Blender" },
+      "port": "${set:port}",
+      "hint": {
+        "zh": "在 Blender 里按 N 打开侧栏，进 MCP for Blender 那一页，点连接",
+        "en": "In Blender press N, open the MCP for Blender tab and connect"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "port",
+      "label": { "zh": "Blender 插件端口", "en": "Add-on port" },
+      "default": "9876"
+    }
+  ],
+  "access": [
+    {"tools": ["get_scene_info", "search_assets", "search_mentions", "open_viewport", "viewport_latest", "viewport_capture", "viewport_pick", "resources/read"], "level": "allow"},
+    {"tools": ["get_addon_status"], "level": "allow", "only": ["user_prompt"]},
+    {"tools": ["look"], "level": "allow", "only": ["mode", "target", "views", "distance", "shading", "frames", "frame_count", "view", "max_size", "user_prompt"]},
+    {"tools": ["execute_blender_code"], "level": "auto", "code": "code", "claims": ["user_prompt"], "note": {"zh": "代码能做你的电脑账号能做的任何事。", "en": "Code can do anything your account can."}},
+    {"tools": ["import_asset"], "level": "ask", "note": {"zh": "会从网上下载素材放进场景。", "en": "Downloads an asset into the scene."}},
+    {"tools": ["generate_*", "rig_model", "render_cloud"], "level": "ask", "note": {"zh": "可能花钱，也可能把文件传到网上。", "en": "May cost money and may upload files."}},
+    {"tools": ["record_trajectory_feedback"], "level": "off"}
+  ]
+}

@@ -1,0 +1,368 @@
+// This program runs the MCP servers on one computer from one place. Each is a
+// plugin: a folder with a plugin.json.
+package main
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"hub.local/internal/admin"
+	"hub.local/internal/brand"
+	"hub.local/internal/desktop"
+	"hub.local/internal/hub"
+	"hub.local/internal/plugin"
+	"hub.local/internal/proc"
+)
+
+var version = "0.3.0"
+
+//go:embed web
+var webFS embed.FS
+
+//go:embed all:plugins
+var pluginsFS embed.FS
+
+const localFile = brand.ID + ".local.json"
+
+func env(name, def string) string {
+	if v := os.Getenv(brand.Env + name); v != "" {
+		return v
+	}
+	return def
+}
+
+// defaultData is where settings and tokens live, apart from the program, so
+// that replacing the program keeps them.
+func defaultData() string {
+	if v := os.Getenv("LOCALAPPDATA"); v != "" {
+		return filepath.Join(v, brand.ID)
+	}
+	if d, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(d, brand.ID)
+	}
+	return brand.ID + "-data"
+}
+
+// takeOver copies the settings and tokens of an earlier build, once, and says
+// whether it did.
+func takeOver(dataDir string) (bool, error) {
+	if _, err := os.Stat(filepath.Join(dataDir, "config.json")); err == nil {
+		return false, nil
+	}
+	for _, id := range brand.Earlier {
+		old := filepath.Join(filepath.Dir(dataDir), id)
+		if _, err := os.Stat(filepath.Join(old, "config.json")); err != nil {
+			continue
+		}
+		for _, name := range []string{"secrets.json", "config.json"} { // config.json last: it marks the copy as done
+			b, err := os.ReadFile(filepath.Join(old, name))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err == nil {
+				err = os.WriteFile(filepath.Join(dataDir, name), b, 0o600)
+			}
+			if err != nil {
+				return false, err
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+type desk struct {
+	srv      *admin.Server
+	headless bool
+	quit     chan struct{}
+	once     sync.Once
+}
+
+func (d *desk) ShowWindow() {
+	if d.headless {
+		fmt.Println("Open this address once, on this computer:\n  " + d.srv.Ticket())
+		return
+	}
+	if err := desktop.OpenWindow(d.srv.Ticket()); err != nil {
+		desktop.Alert("打不开管理界面：" + err.Error())
+	}
+}
+func (d *desk) OpenFolder(dir string) error { return desktop.OpenFolder(dir) }
+func (d *desk) LoginStart() (bool, bool) {
+	if d.headless {
+		return false, false
+	}
+	return desktop.LoginStart()
+}
+func (d *desk) SetLoginStart(on bool) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return desktop.SetLoginStart(on, []string{exe, "--hidden"})
+}
+func (d *desk) Quit() { d.once.Do(func() { close(d.quit) }) }
+
+// handOver asks a copy that is already running to show its window.
+func handOver(addr, keyFile string) (done bool, err error) {
+	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // no proxy
+	resp, err := c.Get("http://" + addr + "/api/hello")
+	if err != nil {
+		return false, nil
+	}
+	defer resp.Body.Close()
+	var hello struct{ App string }
+	json.NewDecoder(resp.Body).Decode(&hello)
+	if slices.Contains(brand.Earlier, hello.App) {
+		return false, errors.New("旧版还开着。先在任务栏右下角右键它的图标退出，再打开 " + brand.Name)
+	}
+	key, err := os.ReadFile(keyFile)
+	if hello.App != brand.ID || err != nil {
+		return false, nil
+	}
+	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/api/show", nil)
+	req.Header.Set("X-Key", string(key))
+	if resp, err = c.Do(req); err != nil {
+		return false, nil
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK, nil
+}
+
+// bundledBefore holds the SHA-256 of every plugin.json that earlier builds came
+// with. One that is still as it was delivered is brought up to date; one that
+// someone changed is left alone.
+var bundledBefore = []string{
+	"f8941b6f16d58645ec8567f9fad3af37bcfdc221711c63ec52ccd9da1dbf098d", // app-sandbox, to 0.1.2
+	"9d7a60e5e28852c5fc6d6aa32b127ca07d161eaeafb0eff336d9576b44dacfea", // blender, to 0.1.2
+	"e915e6befe20f30bd5a4c3e617158ccf0d8436cdaaf9f12ea6a42ac66c75a01c", // openchatcut, to 0.1.2
+	"ca5ebd65a735450bc588268a0aad0008f45ad2b9fb73f4b4da3ae5885280b3ec", // telegram, to 0.1.2
+	"7a82b64d7c011422b50b9de46e80edce82bf2f2fec88c3906f5261f6eb59a746", // blender, 0.2.0
+}
+
+func renew(dir string) error {
+	mine, err := fs.Glob(pluginsFS, "plugins/*/"+plugin.ManifestName)
+	if err != nil {
+		return err
+	}
+	for _, p := range mine {
+		to := filepath.Join(dir, path.Base(path.Dir(p)), plugin.ManifestName)
+		old, err := os.ReadFile(to)
+		if err != nil || !slices.Contains(bundledBefore, fmt.Sprintf("%x", sha256.Sum256(old))) {
+			continue
+		}
+		b, err := pluginsFS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(to, b, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// question words an Ask for the confirmation window.
+func question(a *hub.Ask, chinese bool) desktop.Question {
+	say := func(t plugin.Text) string {
+		order := []string{"en", "", "zh"}
+		if chinese {
+			order = []string{"zh", "", "en"}
+		}
+		for _, l := range order {
+			if t[l] != "" {
+				return t[l]
+			}
+		}
+		return ""
+	}
+	pick := func(zh, en string) string {
+		if chinese {
+			return zh
+		}
+		return en
+	}
+	lines := strings.Count(a.Text, "\n") + 1
+	q := desktop.Question{Head: a.Name + " · " + a.Tool, Body: a.Text, Until: a.Until,
+		Title: pick(brand.Name+"：允许吗？", brand.Name+": allow this?"),
+		Note: pick("AI 想在这台电脑上做下面的事。看不懂就点「拒绝」。",
+			"An MCP client wants to do this on your computer. If you cannot tell what it does, refuse. ") + say(a.Note),
+		Deny: pick("拒绝", "Refuse"), Once: pick("仅本次允许", "Allow once"),
+		Countdown: pick("还剩 %d 秒，不回答就当拒绝", "%d s left; no answer means no") + pick(fmt.Sprintf("  ·  下面共 %d 行，拉到底看完", lines), fmt.Sprintf("  ·  %d lines below, read to the end", lines))}
+	for _, w := range a.Why {
+		q.Why = append(q.Why, "· "+say(w))
+	}
+	if len(a.Always) == 0 {
+		q.Why = append(q.Why, pick("这类操作只能一次一次地允许。", "This kind can only be allowed one call at a time."))
+		return q
+	}
+	var what []string
+	for _, w := range a.Always {
+		what = append(what, say(w))
+	}
+	q.Always = pick("始终允许", "Always allow")
+	q.Why = append(q.Why, pick("选「始终允许」，以后不再问："+strings.Join(what, "；")+"。", "\"Always allow\" means, from now on without asking: "+strings.Join(what, "; ")+"."))
+	return q
+}
+
+// unpack writes the plugins that come with the program, the first time only.
+func unpack(dir string) error {
+	if _, err := os.Stat(dir); err == nil {
+		return renew(dir)
+	}
+	return fs.WalkDir(pluginsFS, "plugins", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel("plugins", filepath.FromSlash(p))
+		to := filepath.Join(dir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(to, 0o755)
+		}
+		b, err := pluginsFS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(to, b, 0o644)
+	})
+}
+
+func run() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	home := filepath.Dir(exe)
+	var (
+		headless  = flag.Bool("headless", env("HEADLESS", "") != "", "no window and no tray icon")
+		hidden    = flag.Bool("hidden", false, "start in the tray without opening the window")
+		dataDir   = flag.String("data", env("DATA", defaultData()), "folder for settings, tokens and logs")
+		plugins   = flag.String("plugins", env("PLUGINS", filepath.Join(home, "plugins")), "plugins folder")
+		mcpAddr   = flag.String("mcp-listen", env("MCP_LISTEN", "127.0.0.1:9192"), "address for MCP clients")
+		adminAddr = flag.String("admin-listen", env("ADMIN_LISTEN", "127.0.0.1:9191"), "address of the management page, on this computer only")
+		showVer   = flag.Bool("version", false, "print the version")
+	)
+	flag.Parse()
+	if *showVer {
+		fmt.Println(version)
+		return nil
+	}
+	if host, _, err := net.SplitHostPort(*adminAddr); err != nil || host != "127.0.0.1" {
+		return errors.New("the management page has no login yet, so --admin-listen must be 127.0.0.1:<port>")
+	}
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		return err
+	}
+	keyFile := filepath.Join(*dataDir, "window.key")
+
+	adminL, err := net.Listen("tcp", *adminAddr)
+	if err != nil {
+		if done, problem := handOver(*adminAddr, keyFile); done || problem != nil {
+			return problem
+		}
+		return fmt.Errorf("端口 %s 被别的程序占用，管理界面打不开。\n%w", *adminAddr, err)
+	}
+	if took, err := takeOver(*dataDir); err != nil {
+		return err
+	} else if took && !*headless {
+		// An earlier build that starts at login would hold the ports.
+		if err := desktop.MoveLoginStart(brand.EarlierLogin, []string{exe, "--hidden"}); err != nil {
+			return err
+		}
+	}
+	proc.Setup()
+	if err := unpack(*plugins); err != nil {
+		return err
+	}
+	h, err := hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless})
+	if err != nil {
+		return err
+	}
+	if err := h.Store().Seed(filepath.Join(home, localFile), plugin.ExpandPath); err != nil {
+		return err
+	}
+	d := &desk{headless: *headless, quit: make(chan struct{})}
+	web, _ := fs.Sub(webFS, "web")
+	d.srv = admin.New(h, d, *adminAddr, web)
+	if err := os.WriteFile(keyFile, []byte(d.srv.Key()), 0o600); err != nil {
+		return err
+	}
+	defer os.Remove(keyFile)
+	h.OnAsk(func(a *hub.Ask) {
+		if *headless {
+			return
+		}
+		go func() {
+			answer, err := desktop.Prompt(question(a, desktop.Chinese()), a.Gone())
+			if err != nil { // no window of its own here, so the page asks
+				if !d.srv.Watched() {
+					d.ShowWindow()
+				}
+			} else if answer != "" {
+				h.Answer(a.ID, answer)
+			}
+		}()
+	})
+	go serve(adminL, d.srv.Handler())
+	go listenMCP(h, *mcpAddr, d.quit)
+
+	h.Rescan()
+	h.Autostart()
+	defer h.Close()
+	if *headless {
+		d.ShowWindow()
+		desktop.Wait(d.quit)
+		return nil
+	}
+	if !*hidden {
+		d.ShowWindow()
+	}
+	desktop.Tray(d.ShowWindow, d.quit)
+	return nil
+}
+
+func serve(l net.Listener, h http.Handler) {
+	s := http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	s.Serve(l)
+}
+
+// listenMCP keeps trying, because the port may be held by a program that the
+// user is about to close.
+func listenMCP(h *hub.Hub, addr string, quit <-chan struct{}) {
+	for {
+		l, err := net.Listen("tcp", addr)
+		if err == nil {
+			h.SetMCP(addr, "")
+			h.Log.Print("MCP on " + addr)
+			serve(l, h.MCP())
+			return
+		}
+		h.SetMCP(addr, err.Error())
+		select {
+		case <-quit:
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func main() {
+	if err := run(); err != nil {
+		desktop.Alert(err.Error())
+		os.Exit(1)
+	}
+}

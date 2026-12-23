@@ -1,0 +1,149 @@
+# AxonPort
+
+AxonPort 是一个 Windows 软件，用来在一个窗口里管理这台电脑上所有的 MCP（Model Context Protocol）服务。每个 MCP 是一个插件，插上就能用。
+
+[English](#english)
+
+本机的 MCP 越装越多，每个都要自己的窗口、端口、token 和隧道路由。这个软件把它们收到一处：一个窗口看状态、日志、启停；一个端口对外，每个插件一个地址和一个 token。
+
+- **单个 exe**：不用安装，不依赖 Python 或 Node。关掉窗口后留在任务栏右下角。
+- **互不影响**：每个插件是独立的进程，一个崩了会自己重启，别的照常。
+- **接隧道方便**：只开一个端口。加插件不用再改隧道，地址是 `https://你的域名/<插件>/mcp`。
+- **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在这台电脑上弹窗，显示完整内容，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
+- **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。也可以在界面里填一条命令添加。
+
+> **早期版本（v0.3）。** 目前只在 Linux 和模拟的 Windows（Wine）上测过，Blender 用的是假的替身，另外三个插件连的也是假程序。还没有在真实的 Windows 上验收。
+
+## 开始用
+
+1. 还没有发布现成的下载，先按[下面的方法](#从源码构建)构建出 `axonport.exe`，放到固定的文件夹里双击。程序没有代码签名，Windows 可能会拦：「更多信息 → 仍要运行」。
+2. 选一个插件，点「启动」。第一次会给你看它要运行的命令，确认后才运行。
+3. 展开插件，复制地址和 token，填到你的 MCP 客户端里（Bearer 认证）。
+
+要从外面连，把 Cloudflare Tunnel 之类的隧道指到 `http://127.0.0.1:9192`，再在「设置」里填上域名。
+
+## 自带的插件
+
+| 插件 | 做什么 | 上游 |
+| --- | --- | --- |
+| Blender | 运行社区版 MCP 服务端，连接 Blender 里的插件 | [ahujasid/blender-mcp](https://github.com/ahujasid/blender-mcp)，GPL-3.0-or-later |
+| Telegram | 启动你已经装好并登录的 telegram-mcp | [chigwell/telegram-mcp](https://github.com/chigwell/telegram-mcp)，Apache-2.0 |
+| OpenChatCut | 连接开着的 OpenChatCut，多步剪辑共用一条会话 | [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut)，AGPL-3.0-or-later |
+| App Sandbox | 连接开着的 App Sandbox，自动跟上它每次换的令牌 | [jamesstringer90/appsandbox](https://github.com/jamesstringer90/appsandbox)，MIT |
+
+插件只负责启动或连接，不包含这些项目的代码。本项目和它们没有隶属关系。
+
+## 权限
+
+展开插件里的「权限」，每个工具有四档：
+
+| 档 | 会怎样 |
+| --- | --- |
+| 直接放行 | 立刻执行 |
+| 自动审批 | 先由固定规则读一遍代码，普通建模直接执行，别的弹窗问你，见下 |
+| 先问你 | 电脑上弹出置顶窗口，显示工具名和完整参数（比如整段代码）。可以仅本次允许、始终允许，或者拒绝。2 分钟没人回答就当拒绝 |
+| 禁止 | AI 看不到，也调不了 |
+
+- 插件自带一套默认值。插件没说明、你也没设过的工具，一律先问你，包括以后新增的。
+- 有的工具只放行普通用法。例如 Blender 的 `look` 看场景直接放行，要它打开你硬盘上的图片就会先问你。
+- 自带的 Blender 插件：看状态、看场景、搜素材直接放行；跑代码走自动审批；导入素材、AI 生成（可能花钱和上传文件）先问你。
+- 这些设置只能在本机的管理窗口里改，经 MCP 改不了。
+- 「调用记录」列出最近 200 次调用：时间、工具、参数、谁放行的（规则、你以前选的始终允许、还是你刚点的）、结果。完整记录在数据文件夹的 `logs/calls.jsonl`，只存在本机。
+
+### 自动审批
+
+给跑 Python 代码的工具用，不用设置，也不接任何模型，代码不会发到别处。每次调用前，软件用一套固定规则把代码读一遍：
+
+- **普通建模直接执行**：增删改物体、材质、灯光、相机，调用认识的 Blender 操作和常用模块。删场景里的物体也算在内，所以重要的文件先存一份。
+- **别的先弹窗**，用一句话说清它要做什么，有三个按钮：
+
+| 按钮 | 会怎样 |
+| --- | --- |
+| 仅本次允许 | 只放行这一次 |
+| 始终允许 | 记住**这一类动作**，不是记住整个工具。比如「在 D:\模型\输出 里新建文件」「联网访问某个网站」「使用某个模块」。窗口里会写明记住的是什么 |
+| 拒绝 | 不执行。2 分钟没人点也算拒绝 |
+
+- 一段代码里有好几类动作，每一类都被记住了才会直接执行。
+- **这些没有「始终允许」，每次都要你点**：删除或覆盖已有的文件、启动程序、安装东西、读密码和环境变量、运行时才拼出来的代码、看不出写到哪里的文件。
+- 「在某个文件夹里新建文件」只管新文件和它自己写出来的文件。里面原来就有的、或者被别人改过的，要覆盖还是会问。
+- 记住的都列在「权限」里，随时可以收回。只能在这台电脑上点，经 MCP 改不了。
+
+**规则能被绕过。** 它只是读代码的文字，存心写的 Python 总有办法躲过去，所以它是帮你少点几下，不是隔离，也不是安全边界。
+
+**它挡不住什么：**
+
+- **你点了允许的代码，就有你这个系统账号的全部权限**：读写文件、运行程序、联网，也能改掉本软件自己的设置。自动放行的代码也一样。规则认得出 `os`、`subprocess` 这类词，但那只用来决定要不要问你，不能当成拦得住。看不懂就拒绝。
+- 只管经过本软件端口的调用。别的转接程序、直接连 Blender 端口的本机程序，都不经过这里。
+- 想要更强的隔离，给 Blender 单独开一个权限低的 Windows 账号，或者放进虚拟机。
+
+## 安全
+
+- 插件会在你的电脑上运行程序，只装信得过的。新插件、文件有变化的插件，都要你看过命令、点了确认才会运行。
+- 对外的端口上，每个请求都要带对应插件的 token。拿到 token 的人能用这个插件里你放行的工具，也能不停地弹窗问你，所以别发给别人。
+- **要放到公网，推荐在这个地址前面再加一层 Cloudflare Access**（或类似的登录），只放行你的客户端，例如 MCP Portal 的 service token。这样只拿到 token 的人也进不来。
+- 管理界面在另一个端口（9191），只接受本机打开的窗口，经隧道来的请求会被拒绝。
+- token 和加密设置在 Windows 上用 DPAPI 保存，只有同一个 Windows 用户能读；其他系统上靠文件权限。日志只记工具名和耗时，插件自己打印的内容会原样进日志。调用记录会存参数，本软件知道的 token 和加密设置会抹掉，名字像密码的参数也会抹掉，但写在代码里的密码认不出来。
+
+## 参数
+
+| 参数 | 环境变量 | 默认 |
+| --- | --- | --- |
+| `--mcp-listen` | `AXONPORT_MCP_LISTEN` | `127.0.0.1:9192` |
+| `--admin-listen` | `AXONPORT_ADMIN_LISTEN` | `127.0.0.1:9191`，只能是 127.0.0.1 |
+| `--data` | `AXONPORT_DATA` | `%LOCALAPPDATA%\axonport` |
+| `--plugins` | `AXONPORT_PLUGINS` | 程序旁边的 `plugins` |
+| `--headless` | `AXONPORT_HEADLESS` | 没有窗口和托盘，给服务器用 |
+| `--hidden` | | 启动时不弹窗口 |
+
+`AXONPORT_TOKEN_<插件>` 和 `AXONPORT_SET_<插件>_<设置>` 可以从外面给 token 和设置。
+程序旁边放一个 `axonport.local.json`（[例子](axonport.local.example.json)），第一次启动会读进去，适合给自己的电脑预填。别提交它。
+
+## 从源码构建
+
+要 Go 1.26 以上。
+
+```sh
+go test ./...
+GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
+```
+
+图标和版本信息在 `winres/`，改完用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64` 重新生成。
+
+## 之后
+
+- 插件市场：大家发布插件，别人在界面里浏览、一键安装。目录是 GitHub 上一份公开的、经过审核的索引；安装时照样先给你看要运行的命令。也能从 Git 地址或文件夹安装
+- 服务器版：Docker 镜像，管理界面加登录
+- 支持 MCP 2026-07-28 的无状态协议（现在的新客户端会自动退回旧协议）
+- macOS 和 Linux 的托盘
+
+插件加本地网关的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
+
+自动审批的做法参考了 [OpenAI Codex](https://github.com/openai/codex)（Apache-2.0）和 [toolgate](https://github.com/RiskAverseTech/toolgate)（MIT）：先过固定规则，代码里写的话只当证据、不当指令，拿不准就问人。规则和代码都是自己写的，没有复制它们的内容。
+
+同类项目还有 [mcpproxy-go](https://github.com/smart-mcp-proxy/mcpproxy-go)。
+
+## 许可证
+
+[MIT](LICENSE)。打包进程序的第三方库各有自己的许可证，见 [NOTICE](NOTICE) 和 [LICENSES](LICENSES)；发布编译好的程序时把它们一起带上。
+
+---
+
+## English
+
+**AxonPort** is a manager for local MCP (Model Context Protocol) servers: it runs the MCP servers on one computer from one place. Each server is a plugin: a folder with a `plugin.json`. One window shows state, logs and start/stop; one port serves them all at `/<plugin>/mcp`, each with a bearer token of its own, so one tunnel route is enough however many you add.
+
+It is a single Windows executable with a tray icon. It also builds for Linux and macOS, without a tray there. Plugins wrap a stdio command, start a program that has its own HTTP endpoint, or connect to one the user already has open. All callers share one upstream session, crashed plugins restart by themselves, and nothing new runs before you have seen and approved its command.
+
+**You decide what a client may do.** Every tool is set to allow, auto, ask or off. "Ask" opens a window on that computer with the full arguments, such as all of the code, and the call goes on only when you agree; no answer within two minutes means no. Tools that nobody classified are asked about. The levels can only be changed on that computer, never through MCP, and every call is kept in a local record. This does not make approved code safe: code you allow has all the rights of your account.
+
+**Auto** is for tools that run Python, such as Blender's. Fixed rules read the code: ordinary modelling in the open scene runs at once, and nothing is sent anywhere. Everything else opens a window that says in one line what the code does, with three buttons: refuse, allow once, always allow. "Always" remembers that kind of action, such as making new files in one folder or reaching one site, and not the whole tool; code with several kinds passes only when each one is remembered. Deleting or overwriting existing files, starting programs, installs, credentials and code put together at run time can only be allowed one call at a time. What was remembered is listed on the page and can be taken back there. **This is not a security boundary**: rules that read Python can be got round.
+
+The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The plugin idea comes from [Magpie](https://github.com/yetone/magpie).
+
+For stronger isolation, run Blender under a separate limited account or in a virtual machine.
+
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.3). It has only been tested on Linux and on a simulated Windows (Wine), against stand-ins for Blender and the other programs, and not yet on a real Windows computer.
+
+Planned: a plugin market fed by a public, reviewed index, a server version with Docker and a login, and MCP 2026-07-28.
+
+License: [MIT](LICENSE). The libraries in the program keep their own licenses, see [NOTICE](NOTICE).
