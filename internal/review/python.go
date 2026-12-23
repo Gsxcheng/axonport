@@ -20,13 +20,28 @@ type Finding struct {
 	Kind   string
 	Zh, En string
 	Line   int
+	Files  []string // the names that are written, where they are known
+}
+
+// Brief says it without the line.
+func (f Finding) Brief() map[string]string {
+	zh, en := f.Zh, f.En
+	if n := len(f.Files); n > 0 {
+		some := strings.Join(f.Files[:min(n, 3)], "、")
+		zh, en = zh+"："+some, en+": "+strings.Join(f.Files[:min(n, 3)], ", ")
+		if n > 3 {
+			zh, en = fmt.Sprintf("%s 等 %d 个", zh, n), fmt.Sprintf("%s and %d more", en, n-3)
+		}
+	}
+	return map[string]string{"zh": zh, "en": en}
 }
 
 func (f Finding) Text() map[string]string {
-	if f.Line == 0 {
-		return map[string]string{"zh": f.Zh, "en": f.En}
+	t := f.Brief()
+	if f.Line > 0 {
+		t["zh"], t["en"] = fmt.Sprintf("第 %d 行：%s", f.Line, t["zh"]), fmt.Sprintf("Line %d: %s", f.Line, t["en"])
 	}
-	return map[string]string{"zh": fmt.Sprintf("第 %d 行：%s", f.Line, f.Zh), "en": fmt.Sprintf("Line %d: %s", f.Line, f.En)}
+	return t
 }
 
 // Result is what the rules make of a script. It may simply run when there are
@@ -183,7 +198,7 @@ const once = ""
 
 func (s *scan) say(kind string, line int, zh, en string) {
 	if !slices.ContainsFunc(s.found, func(f Finding) bool { return f.Zh == zh && f.Kind == kind }) {
-		s.found = append(s.found, Finding{kind, zh, en, line})
+		s.found = append(s.found, Finding{Kind: kind, Zh: zh, En: en, Line: line})
 	}
 }
 

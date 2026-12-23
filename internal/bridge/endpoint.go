@@ -15,8 +15,10 @@ import (
 
 // Endpoint serves one plugin to MCP clients.
 type Endpoint struct {
-	// Backend gives the open connection, or an error to show the caller.
-	Backend func() (Backend, error)
+	// Backend gives the open connection, or an error to show the caller. While
+	// the server is still starting it waits, longer when quick is false: then
+	// the caller gets signs of life in the meantime.
+	Backend func(quick bool) (Backend, error)
 	// Visible says whether a tool is shown to callers.
 	Visible func(tool string) bool
 	// Gate is asked about every call.
@@ -99,24 +101,13 @@ func (e *Endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, message{JSONRPC: "2.0", ID: m.ID, Error: rpcError(-32601, "method not found")})
 		return
 	}
-	b, err := e.Backend()
-	if err != nil {
-		e.Log(what, 0, err.Error())
-		writeJSON(w, http.StatusServiceUnavailable, message{JSONRPC: "2.0", ID: m.ID, Error: rpcError(-32000, err.Error())})
-		return
-	}
-	if m.Method == "initialize" {
-		e.Log(what, 0, "")
-		writeJSON(w, http.StatusOK, message{JSONRPC: "2.0", ID: m.ID, Result: greeting(b.Info(), m.Params, e.Note)})
-		return
-	}
-	e.relay(w, r, m, call, b, what, started)
+	e.relay(w, r, m, call, what, started)
 }
 
 // relay passes one request on. A quick answer goes back as plain JSON. A slow
 // one, or one with progress, becomes an event stream with a sign of life every
 // few seconds, because proxies on the way give up on a silent connection.
-func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call *Call, b Backend, what string, started time.Time) {
+func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call *Call, what string, started time.Time) {
 	accept := r.Header.Get("Accept")
 	canStream := strings.Contains(accept, "text/event-stream")
 	var mu sync.Mutex
@@ -138,7 +129,6 @@ func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call
 		b, _ := json.Marshal(m)
 		return "event: message\ndata: " + string(b) + "\n\n"
 	}
-	var err error
 	var notify Notify
 	if canStream {
 		notify = func(method string, params json.RawMessage) {
@@ -169,14 +159,18 @@ func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call
 		}()
 	}
 	var rep Reply
-	done, refused := func(string) {}, ""
-	if call != nil {
+	done, refused, away := func(string) {}, "", false
+	b, err := e.Backend(!canStream)
+	if away = err != nil; !away && call != nil {
 		call.Quick = !canStream
 		if done, refused = e.Gate(r.Context(), *call); refused == "" {
-			b, err = e.Backend() // it may have been restarted while the user was asked
+			b, err = e.Backend(!canStream) // it may have been restarted while the user was asked
 		}
 	}
 	switch {
+	case away:
+	case err == nil && m.Method == "initialize":
+		rep.Result = greeting(b.Info(), m.Params, e.Note)
 	case refused != "":
 		rep.Result, rep.Error = refusal(m.Method, refused)
 	case err == nil:
@@ -184,7 +178,7 @@ func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call
 	}
 	if errors.Is(err, ErrStale) {
 		// The server was restarted, or wants a new session. Try once more.
-		if b, err = e.Backend(); err == nil {
+		if b, err = e.Backend(!canStream); err == nil {
 			rep, err = b.Call(r.Context(), m.Method, m.Params, notify)
 		}
 		if errors.Is(err, ErrStale) && (rep.Result != nil || rep.Error != nil) {
@@ -201,6 +195,12 @@ func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call
 		e.Log(what, time.Since(started), "the caller hung up")
 		done("the caller hung up")
 		return
+	case away && m.Method == "tools/call": // as a result, so that the model reads it
+		problem = err.Error()
+		out.Result, out.Error = refusal(m.Method, problem)
+	case err != nil && away:
+		problem = err.Error()
+		out.Result, out.Error, status = nil, rpcError(-32000, problem), http.StatusServiceUnavailable
 	case err != nil:
 		problem = err.Error()
 		out.Result, out.Error, status = nil, rpcError(-32000, problem), http.StatusBadGateway
@@ -212,7 +212,7 @@ func (e *Endpoint) relay(w http.ResponseWriter, r *http.Request, m message, call
 		out.Result = e.filter(rep.Result)
 	}
 	e.Log(what, time.Since(started), problem)
-	if refused == "" {
+	if refused == "" && !away {
 		done(problem)
 	}
 	if streaming || (canStream && !strings.Contains(accept, "application/json") && !strings.Contains(accept, "*/*")) {

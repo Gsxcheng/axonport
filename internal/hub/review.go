@@ -70,7 +70,16 @@ func (h *Hub) look(p *plugin.Plugin, ru plugin.Rule, c bridge.Call) (found []rev
 	return found, writes
 }
 
-func question(note plugin.Text, left []review.Finding) *Ask {
+// first is the beginning of a text on one line.
+func first(s string, n int) string {
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return string(r)
+}
+
+func question(note plugin.Text, left []review.Finding, c bridge.Call) *Ask {
 	a := &Ask{Note: note}
 	for i, f := range left {
 		if len(left) > maxKinds && i == maxKinds-1 {
@@ -82,6 +91,20 @@ func question(note plugin.Text, left []review.Finding) *Ask {
 			t[l] = plain(t[l])
 		}
 		a.Why = append(a.Why, t)
+	}
+	for _, f := range left {
+		t := plugin.Text(f.Brief())
+		if f.Kind == "call" { // the tool says what it is about, and its arguments
+			what := first(Readable(c.Args), 160)
+			t = plugin.Text{"zh": "用工具 " + c.Name, "en": "use the tool " + c.Name}
+			if what != "" {
+				t = plugin.Text{"zh": t["zh"] + "　" + what, "en": t["en"] + "  " + what}
+			}
+		}
+		for l := range t {
+			t[l] = plain(t[l])
+		}
+		a.Brief = append(a.Brief, t)
 	}
 	if len(left) > maxKinds || slices.ContainsFunc(left, func(f review.Finding) bool { return f.Kind == "" }) {
 		return a

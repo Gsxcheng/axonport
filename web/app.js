@@ -2,7 +2,7 @@
 const $app = document.getElementById("app"), $toast = document.getElementById("toast");
 // The session is kept for this address, so a reload or another tab still works.
 let session = localStorage.getItem("session") || "", state = null, dead = false, view = "";
-const open = new Set(), logOpen = new Set(), logs = {}, drafts = {};
+const logs = {}, drafts = {}; // by plugin
 
 // h("div.row", {onclick}, child, …) makes an element. Text is always set as
 // text, never as HTML, because logs and manifests come from other programs.
@@ -35,16 +35,18 @@ async function api(path, body, put) {
   return j;
 }
 
-// The program was closed. Look now and then whether it is back.
+// The program was closed. Look now and then whether it is back, and load the
+// page again then, because it may be another version.
 function offline() {
   if (dead) return;
   dead = true;
-  message(T.offline, T.offlineHint);
+  const updating = state && state.update.doing === "installing";
+  updating ? message(T.updating(state.update.version), T.updatingHint) : message(T.offline, T.offlineHint);
   const again = setInterval(async () => {
     try { await fetch("/api/hello"); } catch { return; }
     clearInterval(again);
-    wake();
-  }, 2500);
+    location.reload();
+  }, updating ? 700 : 2500);
 }
 
 function expired() {
@@ -79,8 +81,7 @@ const act = f => async e => {
 async function copy(text, note) { await navigator.clipboard.writeText(text); toast(note || T.copied); }
 
 function message(title, hint, ...more) {
-  document.getElementById("asks").replaceChildren();
-  $app.replaceChildren(h("main.message", null, h("h1", null, title), hint && h("p", null, hint), more));
+  $app.replaceChildren(h("main.message", null, h("div.box", null, face("stopped"), h("h1", null, title), hint && h("p", null, hint), more)));
 }
 
 function dialog(title, body, go, label, danger, onclose) {
@@ -89,7 +90,7 @@ function dialog(title, body, go, label, danger, onclose) {
       h("h2", null, title), body,
       h("div.actions", null,
         h("button.plain", { type: "button", onclick: () => d.close() }, T.cancel),
-        h(danger ? "button.danger" : "button.main", { type: "submit" }, label))));
+        h(danger ? "button.danger.big" : "button.main", { type: "submit" }, label))));
   document.body.append(d);
   d.showModal();
   return d;
@@ -99,6 +100,8 @@ const ask = (title, text, label, go) => dialog(title, h("p", null, text), go, la
 /* ---- plugins ---- */
 
 const SOCKET = `<svg viewBox="0 0 48 48" aria-hidden="true"><rect class="plate" x="2" y="2" width="44" height="44" rx="10"/><rect class="hole" x="15" y="13" width="5" height="12" rx="2"/><rect class="hole" x="28" y="13" width="5" height="12" rx="2"/><circle class="led" cx="24" cy="34" r="4"/></svg>`;
+// The face of a plugin; its light shows the state.
+function face(state) { const e = h(`span.socket.${state}`); e.innerHTML = SOCKET; return e; } // a constant
 
 async function start(p, verb, digest) {
   const r = await api(`plugins/${p.id}/${verb}`, { digest: digest || "" });
@@ -176,8 +179,8 @@ function details(p) {
   const values = drafts[p.id] = drafts[p.id] || {};
   const fields = settingFields(p.settings, values);
   const from = p.source || {}, own = from.kind !== "builtin";
-  return h("div.details", null,
-    fields.length > 0 && h("section", null, h("h3", null, T.config), h("form", {
+  return [
+    fields.length > 0 && h("section.box.pad", null, h("h2", null, T.config), h("form", {
       onsubmit: act(async e => {
         e.preventDefault();
         await api(`plugins/${p.id}/settings`, { values });
@@ -185,23 +188,26 @@ function details(p) {
         toast(p.state === "stopped" ? T.saved : T.savedRestart);
         document.activeElement.blur(); await refresh(true);
       }),
-    }, fields, h("button", { type: "submit" }, T.save))),
-    access(p),
-    h("section", null, h("h3", null, T.addresses),
+    }, fields, h("button.main", { type: "submit" }, T.save))),
+    h("section.box.pad", null, h("h2", null, T.access), h("p.quiet.lead", null, T.accessCount(...counts(p)), " · ", h("a", { href: "#/access" }, T.accessWhat)), access(p)),
+    h("section.box.pad", null, h("h2", null, T.addresses),
       remote ? line(T.publicAddr, remote, copyBtn(remote)) : h("div.line", null, h("span.label", null, T.publicAddr), h("span.quiet", null, T.noPublic)),
       line(T.localAddr, local, copyBtn(local)),
       h("div.buttons", null,
         h("button", { onclick: act(async () => { const r = await api(`plugins/${p.id}/token`, {}); await copy(r.token, T.tokenCopied); }) }, T.copyToken),
         h("button", { onclick: () => ask(T.resetToken, T.resetAsk, T.resetToken, async () => { const r = await api(`plugins/${p.id}/reset-token`, {}); await copy(r.token, T.tokenCopied); }) }, T.resetToken),
         h("button", { onclick: act(async () => { const r = await api(`plugins/${p.id}/test`, {}); toast(T.testOk(r.tools)); }), disabled: p.state !== "running" }, T.test))),
-    h("section", null, h("h3", null, T.source),
+    h("section.box.pad", null, h("h2", null, T.logs), h("pre.log", { "data-log": p.id, tabIndex: 0 }, (logs[p.id] || []).join("\n") || T.noLogs)),
+    h("section.box.pad", null, h("h2", null, T.source),
       h("p.from", null, T.from[from.kind || "hand"], from.url && [" ", h("code", null, from.url)], from.commit && [" ", h("code", null, from.commit.slice(0, 7))], from.kind !== "text" && p.version && ` · ${T.aVersion} ${p.version}`),
       h("div.buttons", null,
-        from.kind === "git" && h("button", { onclick: act(async () => { toast(T.checking); await preview(await api(`plugins/${p.id}/update`, {}), true); }) }, T.checkUpdate),
+        from.kind === "git" && h("button", { onclick: updatePlugin(p) }, p.update ? T.updateTo(p.update.version) : T.checkUpdate),
         own && from.kind !== "git" && p.transport === "stdio" && h("button", { onclick: () => editCommand(p) }, T.editCommand),
         own && from.kind !== "git" && from.kind !== "text" && h("button", { onclick: () => { way = "files"; go("add"); } }, T.newFiles),
-        h("button.quiet", { onclick: () => ask(T.remove, T.removeAsk(p.name), T.remove, async () => { await api(`plugins/${p.id}/remove`, {}); open.delete(p.id); logOpen.delete(p.id); toast(T.removed); await refresh(true); }) }, T.remove))));
+        h("button.quiet", { onclick: () => ask(T.remove, T.removeAsk(p.name), T.remove, async () => { await api(`plugins/${p.id}/remove`, {}); go("plugins"); toast(T.removed); await refresh(true); }) }, T.remove))),
+  ].filter(Boolean);
 }
+const counts = p => ["allow", "auto", "ask"].map(l => p.tools.filter(t => t.level === l).length);
 
 const settingFields = (list, values) => (list || []).map(s => field(say(s.label) || s.key, h("input", {
   type: s.secret ? "password" : "text", value: values[s.key] ?? s.value ?? "", autocomplete: "off", spellcheck: false, "data-key": s.key,
@@ -221,11 +227,14 @@ function access(p) {
     pick(t.name, t.set || "", { level: t.suggested, text: T.suggested(t.only ? T.levelOnly : T.level[t.suggested]) }, t.name),
     t.known && h("ul.known", null, h("li", null, h("b", null, T.known)), t.known.map(k => h("li", null, h("span", null, say(k.what)),
       h("button.small", { onclick: act(async () => { await api(`plugins/${p.id}/forget`, { tool: t.name, kind: k.kind }); toast(T.forgot); await refresh(true); }) }, T.forget)))));
-  return h("details", null, h("summary", null, `${T.access} · ${T.accessCount(...["allow", "auto", "ask"].map(l => p.tools.filter(t => t.level === l).length))}`),
-    h("p.quiet", null, T.accessText),
-    h("ul.access", null, p.tools.map(row),
+  return h("ul.access", null, p.tools.map(row),
       h("li", null, h("div", null, h("b", null, T.otherTools), h("small", null, T.otherToolsHint)),
-        pick("*", p.other === "ask" ? "" : p.other, { level: "ask", text: T.suggested(T.level.ask) }, T.otherTools))));
+        pick("*", p.other === "ask" ? "" : p.other, { level: "ask", text: T.suggested(T.level.ask) }, T.otherTools)));
+}
+
+function accessPage() {
+  return [head(T.tab.access), h("section.box.pad", null, h("dl.levels", null, ["allow", "auto", "ask", "off"].map(l => [h("dt", null, h(`span.level.${l}`, null, T.level[l])), h("dd", null, T.levelText[l])])), h("p.quiet", null, T.accessText)),
+    state.plugins.map(p => { const e = h("details.box.group", { "data-id": p.id }, h("summary", null, face(p.state), h("h2", null, p.name), h("span.quiet", null, T.accessCount(...counts(p)))), access(p)); return e; })];
 }
 
 /* ---- calls that wait, and calls that were made ---- */
@@ -236,7 +245,7 @@ function waiting(a) {
   setTimeout(() => yes.forEach(b => b.disabled = false), 1200); // against a click meant for what was here before
   return h("section.question", { "data-ask": a.id, role: "alert" },
     h("h2", null, `${a.name} · ${a.tool}`), h("p", null, T.askText, say(a.note)),
-    a.why && h("div.why", null, h("ul", null, a.why.map(w => h("li", null, say(w)))), h("p", null, a.always ? T.alwaysText(a.always.map(say)) : T.onceOnly)),
+    a.why && h(a.always ? "div.why" : "div.why.careful", null, h("ul", null, a.why.map(w => h("li", null, say(w)))), h("p", null, a.always ? T.alwaysText(a.always.map(say)) : T.onceOnly)),
     h("pre.args", { tabIndex: 0 }, a.text || T.noArgs),
     h("div.buttons", null, h("button", { onclick: say1("deny", T.denied1) }, T.deny), h("span.grow"),
       h("small", { "data-until": a.until }, T.askLeft(left(a.until))),
@@ -281,29 +290,89 @@ const field = (label, input, hint) => h("label.field", null, h("span", null, lab
 const toggle = (label, on, set) => h("label.toggle", null,
   h("input", { type: "checkbox", checked: on, onchange: act(async e => { await set(e.target.checked); await refresh(); }) }), label);
 
-function card(p) {
-  const on = p.state !== "stopped", isOpen = open.has(p.id), showLog = logOpen.has(p.id);
-  const verb = p.connectOnly || (p.external && on) ? [T.connect, T.disconnect] : [T.start, T.stop];
-  const glyph = h("div.socket"); glyph.innerHTML = SOCKET; // a constant, see above
-  return h(`article.plugin.${p.state}`, null,
-    h("div.row", null, glyph,
-      h("div.who", null, h("h2", null, p.name), h("p", null, say(p.description)), h("p.state", null, statusLine(p)),
-        p.last && h("p.last", null, T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`)),
-      p.supported && (on
-        ? h("button.big", { onclick: act(async () => { await api(`plugins/${p.id}/stop`, {}); await refresh(); }) }, verb[1])
-        : h("button.big.main", { onclick: act(() => start(p, "start")) }, verb[0]))),
-    reason(p),
-    (p.missing || []).map(m => h("div.notice", null, m.install ? T.missing(m.command) : T.missingNoCmd(m.command),
-      m.install && h("div.line", null, h("code", null, m.install), h("button.small", { onclick: act(() => copy(m.install)) }, T.copy)))),
-    (p.checks || []).map(c => h(`div.check.${c.ok ? "ok" : "off"}`, null, `${say(c.name)} · ${c.ok ? T.checkOn : T.checkOff}`, !c.ok && on && say(c.hint) && h("span.quiet", null, say(c.hint)))),
-    h("div.tools", null,
-      p.supported && h(`button.copy${p.state === "running" ? ".main" : ""}`, { onclick: act(() => connect(p)) }, T.copyForAI),
-      on && !p.connectOnly && h("button", { onclick: act(() => start(p, "restart")) }, T.restart),
-      h("button", { "aria-expanded": String(showLog), onclick: act(async () => { showLog ? logOpen.delete(p.id) : logOpen.add(p.id); await refresh(true); }) }, T.logs),
-      h("button", { "aria-expanded": String(isOpen), onclick: act(async () => { isOpen ? open.delete(p.id) : open.add(p.id); await refresh(true); }) }, isOpen ? T.less : T.more)),
-    showLog && h("pre.log", { "data-log": p.id, tabIndex: 0 }, (logs[p.id] || []).join("\n") || T.noLogs),
-    isOpen && details(p));
+// what stands in the way of a plugin, if anything does
+const trouble = p => [reason(p),
+  (p.missing || []).map(m => h("div.notice", null, m.install ? T.missing(m.command) : T.missingNoCmd(m.command),
+    m.install && h("div.line", null, h("code", null, m.install), h("button.small", { onclick: act(() => copy(m.install)) }, T.copy)))),
+  (p.checks || []).filter(c => !c.ok && p.state !== "stopped").map(c => h("div.notice", null, `${say(c.name)} · ${T.checkOff}`, say(c.hint) && h("span.quiet", null, " ", say(c.hint))))];
+
+// onOff starts and stops a plugin.
+function onOff(p) {
+  const on = p.state !== "stopped", verb = p.connectOnly || (p.external && on) ? [T.connect, T.disconnect] : [T.start, T.stop];
+  return p.supported && h("button.switch", { role: "switch", "aria-checked": String(on), "aria-label": `${verb[on ? 1 : 0]} ${p.name}`, title: verb[on ? 1 : 0],
+    onclick: act(async () => { if (on) { await api(`plugins/${p.id}/stop`, {}); await refresh(); } else await start(p, "start"); }) });
 }
+const newer = p => p.update && h("button", { onclick: updatePlugin(p) }, T.updateTo(p.update.version));
+
+function card(p) {
+  return h(`article.plugin.${p.state}`, null,
+    h("div.row", null,
+      h("a.open", { href: "#/plugins/" + p.id }, face(p.state),
+        h("div.who", null, h("h2", null, p.name, p.update && h("span.pill", null, T.hasNew)), h("p.state", null, statusLine(p)),
+          h("p.last", null, p.last ? [T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`] : say(p.description)))),
+      newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI), onOff(p)),
+    trouble(p));
+}
+
+function pluginPage(p) {
+  const on = p.state !== "stopped";
+  return [h("a.back", { href: "#/plugins" }, pixel("back", 2), T.tab.plugins),
+    h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, p.name), h("p.state", null, statusLine(p))), h("span.grow"),
+      newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI),
+      on && !p.connectOnly && h("button", { onclick: act(() => start(p, "restart")) }, T.restart), onOff(p)),
+    say(p.description) && h("p.quiet.about", null, say(p.description)),
+    trouble(p).flat().some(Boolean) && h("section.box.plugin", null, trouble(p)),
+    details(p)].flat().filter(Boolean);
+}
+
+/* ---- new versions ---- */
+
+let later = localStorage.getItem("later") || "";
+
+// Notes are written as a list with "- " in front of each line.
+const notes = t => h("ul", null, say(t).split("\n").map(l => l.replace(/^[-*]\s+/, "").trim()).filter(Boolean).map(l => h("li", null, l)));
+
+// release is the box about this program's own versions, or nothing.
+function release() {
+  const u = state.update;
+  const seen = h("button", { onclick: act(async () => { await api("update/seen", {}); await refresh(true); }) }, T.ok);
+  const page = h("a", { href: u.page, target: "_blank", rel: "noreferrer" }, T.releasePage);
+  const install = force => act(async () => {
+    const r = await api("update/install", { on: force === true });
+    if (r.busy) return ask(T.updateNow, T.updateBusy, T.updateNow, () => install(true)());
+    await refresh(true);
+  });
+  if (u.doing === "downloading") return h("section.box.release", null, h("h2", null, T.downloading(u.version)), h("progress", { max: u.size, value: u.got }), h("p.quiet", null, T.updateKeep));
+  if (u.doing === "installing") return h("section.box.release", null, h("h2", null, T.updating(u.version)), h("p", null, T.updatingHint));
+  if (u.done) return h("section.box.release", null, h("h2", null, T.updatedTo(u.done.to)), notes(u.done.notes), h("div.buttons", null, seen));
+  const raw = t => t && t[""] && h("small.raw", null, t[""]);
+  if (u.failed && (!u.version || u.failed.version === u.version)) return h("section.box.release", null, h("h2", null, T.notUpdated(u.failed.version)), h("p", null, say(u.failed.why)), raw(u.failed.why),
+    h("div.buttons", null, u.version && h("button", { onclick: install() }, T.again), seen, page));
+  if (!u.version || (later === u.version && !u.problem)) return null;
+  return h("section.box.release", null, h("h2", null, T.newVersion(u.version), h("small", null, u.date)), notes(u.notes),
+    u.problem && h("p", null, h("b", null, say(u.problem))), raw(u.problem),
+    h("div.buttons", null, u.can && h("button.main.big", { onclick: install() }, u.problem ? T.again : T.updateNow),
+      u.can && h("button", { onclick: () => { localStorage.setItem("later", later = u.version); render(true); } }, T.later), page),
+    u.can && h("p.quiet", null, T.updateKeep));
+}
+
+// checkAll asks after this program and every plugin.
+const checkAll = act(async e => {
+  const b = e.currentTarget, text = b.textContent;
+  b.textContent = T.checking;
+  try {
+    const r = await api("update/check", {});
+    later = ""; localStorage.removeItem("later");
+    await refresh(true);
+    const u = state.update, n = r.plugins + (u.version ? 1 : 0), bad = [...(u.problem ? [`${state.name}：${say(u.problem)}`] : []), ...(r.failed || []).map(T.notAsked)];
+    toast(bad.length ? bad.join("  ") : n ? T.foundNew(n) : T.allNew, bad.length > 0);
+  } finally { b.textContent = text; }
+});
+const checked = () => {
+  const git = state.plugins.some(p => p.source && p.source.kind === "git"), t = state.update.checked;
+  return h("p.quiet.look", null, t ? [T.checkedAt, h("span", { "data-ago": t }, ago(t))] : T.notChecked, !git && ` · ${T.noGit}`);
+};
+const updatePlugin = p => act(async () => { toast(T.fetchingNew); await preview(await api(`plugins/${p.id}/update`, {}), true); });
 
 /* ---- adding and updating ---- */
 
@@ -328,6 +397,11 @@ async function preview(v, update) {
     return;
   }
   if (v.same) { drop(); return toast(update ? T.upToDate : T.sameFiles); }
+  if (update && v.replaces.same) { // the click was for this, and it asks for nothing new
+    await api(`stages/${v.stage}/install`, { digest: v.digest, values: {} });
+    toast(T.updated);
+    return refresh(true);
+  }
   const values = {}, r = v.replaces, warn = [
     !v.supported && T.unsupported, r && r.moved && T.wMoved(r.name), v.loose && T.wLoose,
   ].filter(Boolean);
@@ -347,9 +421,7 @@ async function preview(v, update) {
       done = true;
       toast(r ? T.updated : T.created);
       await refresh(true);
-      if (view !== "plugins") go("plugins");
-      const c = $app.querySelector(`article[data-id="${x.id}"]`);
-      if (c && c.scrollIntoView) c.scrollIntoView({ block: "center" });
+      if (route()[1] !== x.id) go("plugins/" + x.id);
     }, r ? T.updateGo : v.supported ? T.approveGo : T.create, false, () => { if (!done) drop(); });
   d.classList.add("wide");
 }
@@ -386,94 +458,129 @@ function addPage() {
   const show = () => { for (const k in parts) parts[k].hidden = k !== way; busy.hidden = true; };
   const kind = (k, label, hint) => h("label.kind", null, h("input", { type: "radio", name: "way", checked: k === way, onchange: () => { way = k; show(); } }), h("span", null, h("b", null, label), h("small", null, hint)));
   show();
-  return [h("section.pad", null, h("h2", null, T.addTitle), h("p.quiet.lead", null, T.addText),
+  return [head(T.addTitle, h("p", null, T.addText)), h("section.box.pad", null,
     h("div.kinds", null, kind("text", T.wayText, T.wayTextHint), kind("files", T.wayFiles, T.wayFilesHint), kind("git", T.wayGit, T.wayGitHint)),
     parts.text, parts.files, parts.git, busy),
   // The plugin market will have its place here, below the ways to add one by hand.
-  state.builtin.length > 0 && h("section.pad.shelf", null, h("h2", null, T.builtin), h("p.quiet.lead", null, T.builtinText),
+  state.builtin.length > 0 && h("section.box.pad.shelf", null, h("h2", null, T.builtin), h("p.quiet.lead", null, T.builtinText),
     state.builtin.map(b => h("div.item", null, h("div.who", null, h("b", null, b.name), h("p", null, say(b.description))),
       h("button", { onclick: act(async () => preview(await api("install/builtin", { id: b.path }))) }, T.create))))];
 }
 
+const themes = ["", "light", "dark"];
+function theme(t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; }
+theme(localStorage.getItem("theme"));
+
 function settingsPage() {
-  const f = { publicBase: state.publicBase, rootPlugin: (state.plugins.find(p => p.root) || {}).id || "" };
-  return h("section.pad", null, h("h2", null, T.sTitle),
+  const f = { publicBase: state.publicBase, rootPlugin: (state.plugins.find(p => p.root) || {}).id || "" }, n = { ...state.network }, u = state.update;
+  const choose = (list, now, set) => h("select", { onchange: act(e => set(e.target.value)) }, list.map(([v, text]) => h("option", { value: v, selected: v === now }, text)));
+  return [head(T.sTitle), h("section.box.pad", null, h("h2", null, T.sPublicTitle),
     h("form", { onsubmit: act(async e => { e.preventDefault(); await api("settings", f); toast(T.saved); await refresh(true); }) },
       field(T.sPublic, h("input", { value: f.publicBase, placeholder: "https://mcp.example.com", spellcheck: false, oninput: e => { f.publicBase = e.target.value; } }), T.sPublicHint),
       field(T.sRoot, h("select", { onchange: e => { f.rootPlugin = e.target.value; } }, h("option", { value: "" }, T.sNone),
         state.plugins.map(p => h("option", { value: p.id, selected: p.id === f.rootPlugin }, p.name))), T.sRootHint),
-      h("button.main", { type: "submit" }, T.save)),
-    h("div.rest", null,
+      h("button.main", { type: "submit" }, T.save))),
+    h("section.box.pad", null, h("h2", null, T.uTitle),
+      field(T.uMode, choose([["tell", T.uTell], ...(u.can ? [["auto", T.uAuto]] : []), ["off", T.uOff]], u.mode, async v => { await api("update/mode", { which: v }); toast(T.saved); await refresh(); }), T.uModeHint),
+      h("div.buttons", null, h("button", { onclick: checkAll }, T.checkAll)), checked()),
+    h("section.box.pad", null, h("h2", null, T.nTitle),
+      h("form", { onsubmit: act(async e => { e.preventDefault(); await api("network", { network: n }); toast(T.savedRestart); await refresh(true); render(true); }) },
+        field(T.nProxy, h("input", { value: n.proxy || "", placeholder: "127.0.0.1:7890", spellcheck: false, "data-key": "proxy", oninput: e => { n.proxy = e.target.value; } }), T.nProxyHint),
+        field(T.nPrefix, h("input", { value: n.prefix || "", placeholder: "https://…/", spellcheck: false, "data-key": "prefix", oninput: e => { n.prefix = e.target.value; } }), T.nPrefixHint),
+        h("label.toggle", null, h("input", { type: "checkbox", checked: !!n.china, onchange: e => { n.china = e.target.checked; } }), T.nChina),
+        h("div.buttons", null, h("button", { type: "submit" }, T.save)))),
+    h("section.box.pad", null, h("h2", null, T.tab.program),
+      field(T.look, choose(themes.map(t => [t, T.theme[t]]), localStorage.getItem("theme") || "", v => { v ? localStorage.setItem("theme", v) : localStorage.removeItem("theme"); theme(v); })),
       state.canLoginStart && toggle(T.sLogin, state.loginStart, on => api("login-start", { on })),
       h("div.buttons", null,
         h("button", { onclick: act(() => api("open-folder", { which: "plugins" })) }, T.openFolder),
         h("button", { onclick: act(() => api("open-folder", { which: "data" })) }, T.dataFolder),
         h("button", { onclick: act(async () => { await api("rescan", {}); toast(T.rescanned); await refresh(true); }) }, T.rescan),
         h("button.quiet", { onclick: () => ask(T.quit, T.quitAsk, T.quit, async () => { await api("quit", {}); dead = true; message(T.gone, T.goneHint); }) }, T.quit))),
-    h("p.quiet.gap", null, `${state.name} ${state.version}`, state.denied > 0 && ` · ${T.denied(state.denied)}`));
+    h("p.quiet", null, `${state.name} ${state.version} · `, h("a", { href: "third-party.txt", target: "_blank" }, T.licenses), state.denied > 0 && ` · ${T.denied(state.denied)}`)];
 }
 
 /* ---- page ---- */
 
-// The bar holds the parts of the page. A plugin market gets a tab of its own.
-const TABS = ["plugins", "add", "calls", "settings"];
-const route = () => { const v = location.hash.replace(/^#\/?/, ""); return TABS.includes(v) ? v : "plugins"; };
+// The bar on the left holds the parts of the page. A plugin market will get a
+// line of its own here.
+const TABS = ["plugins", "add", "access", "calls", "settings"];
+const route = () => { const [v, id] = location.hash.replace(/^#\/?/, "").split("/"); return TABS.includes(v) ? [v, v === "plugins" && state.plugins.some(p => p.id === id) ? id : ""] : ["plugins", ""]; };
 function go(v) { location.hash = "/" + v; render(true); }
-addEventListener("hashchange", () => { if (state && !dead) { render(); window.scrollTo(0, 0); } });
+addEventListener("hashchange", () => { if (state && !dead) { refresh(true).catch(() => {}); window.scrollTo(0, 0); } });
 
 function health() {
   const bad = state.plugins.filter(p => p.state === "failed" || p.state === "retrying"), on = state.plugins.filter(p => p.state === "running").length;
-  if (state.mcpError) return ["bad", T.mcpOff];
-  if (bad.length) return ["bad", T.someBad(bad.map(p => p.name))];
-  return ["ok", on ? T.allFine(on) : T.noneOn];
+  if (state.mcpError) return ["bad", T.mcpOff, 1];
+  if (bad.length) return ["bad", T.someBad(bad.map(p => p.name)), bad.length];
+  return [on ? "ok" : "", on ? T.allFine(on) : T.noneOn, 0];
+}
+
+const head = (title, below, ...right) => h("div.head", null, h("div", null, h("h1", null, title), below), h("span.grow"), right);
+
+function side() {
+  const [now] = route(), [, , bad] = health(), u = state.update;
+  const item = t => h("a", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: T.tab[t] }, pixel(t, 1.5), h("span", null, T.tab[t]), t === "plugins" && bad > 0 && h("em", null, bad));
+  const logo = h("img", { src: "icon.svg", alt: "", width: 40, height: 40 });
+  return h("aside.side", null, h("a.brand", { href: "#/plugins", "aria-label": state.name }, logo, pixel("word", 2)),
+    h("nav", null, item("plugins"), item("add"), h("span.group", null, T.tab.control), item("access"), item("calls"), h("span.group", null, T.tab.program), item("settings")),
+    h("div.foot", null, u.version && !u.done && h("a.new", { href: "#/plugins", title: T.isOut(u.version), onclick: () => { later = ""; localStorage.removeItem("later"); if (route()[0] === "plugins") render(true); } }, h("span", null, T.isOut(u.version))), h("b", null, state.version)));
 }
 
 function render(force) {
-  const next = route(), [mood, text] = health();
-  const bar = h("header", null, h("img", { src: "icon.svg", alt: "" }), h("h1", null, state.name), h(`span.mood.${mood}`, { role: "status" }, text), h("span.grow"),
-    h("nav", null, TABS.map(t => h("a", { href: "#/" + t, "aria-current": t === next ? "page" : null }, T.tab[t]))));
-  const old = $app.querySelector("header");
-  if (!old) $app.replaceChildren(bar, h("main"));
+  const [name, id] = route(), next = name + "/" + id, bar = side();
+  const old = $app.querySelector(".side");
+  if (!old) $app.replaceChildren(bar, h("main", { id: "page" }, h("div", { id: "asks" }), h("div", { id: "view" })));
   else if (old.outerHTML !== bar.outerHTML) old.replaceWith(bar);
-  const main = $app.querySelector("main"), changed = next !== view;
+  renderAsks();
+  const main = document.getElementById("view"), changed = next !== view;
   view = next;
-  if (view === "plugins") return pluginsPage(main, changed || force);
-  if (view === "calls") {
-    if (changed) main.replaceChildren(h("section.pad", null, h("h2", null, T.record), h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));
+  if (name === "plugins" || name === "access") return live(main, changed || force, () => id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : pluginsPage());
+  if (name === "calls") {
+    if (changed) main.replaceChildren(head(T.record), h("section.box.pad", null, h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));
     return calls(changed).catch(() => {});
   }
   // The other two hold forms, which stay as they are while someone fills them in.
-  if (changed || force) main.replaceChildren(...[view === "add" ? addPage() : settingsPage()].flat().filter(Boolean));
+  if (changed || force) main.replaceChildren(...[name === "add" ? addPage() : settingsPage()].flat(Infinity).filter(Boolean));
 }
 
-function pluginsPage(main, force) {
+// live draws a page that follows the state, and keeps what its reader does:
+// forms that have the keyboard, what is folded out, and where logs stand.
+function live(main, force, make) {
   const focus = document.activeElement;
-  // Leave a form alone while someone is typing in it.
   if (!force && focus && main.contains(focus) && /INPUT|TEXTAREA|SELECT/.test(focus.tagName) && focus.type !== "checkbox") return;
-  const scroll = {}, y = window.scrollY, shown = new Set([...main.querySelectorAll("details[open]")].map(d => d.closest("article").dataset.id));
+  const scroll = {}, y = window.scrollY, shown = [...main.querySelectorAll("details[open][data-id]")].map(d => d.dataset.id);
   main.querySelectorAll("[data-log]").forEach(l => { scroll[l.dataset.log] = l.scrollTop + l.clientHeight >= l.scrollHeight - 8 ? -1 : l.scrollTop; });
-  const reserved = /10013|forbidden/.test(state.mcpError);
-  main.replaceChildren(...[
-    state.mcpError && h("div.banner", null, h("b", null, reserved ? T.portReserved(state.mcpAddr) : T.portTaken(state.mcpAddr)), h("span", null, reserved ? T.portReservedHint : T.portHint), h("small", null, state.mcpError)),
-    ...(state.plugins.length ? state.plugins.map(p => { const c = card(p); c.dataset.id = p.id; return c; })
-      : [h("div.empty", null, h("b", null, T.empty), h("p", null, T.emptyHint), h("button.main.big", { onclick: () => go("add") }, T.tab.add))]),
-    ...(state.broken || []).map(b => h("article.plugin.failed", null, h("div.row", null, h("div.who", null, h("h2", null, b.folder), h("p.state", null, `${T.broken}：${b.error}`))))),
-  ].filter(Boolean));
-  shown.forEach(id => { const d = main.querySelector(`article[data-id="${id}"] details`); if (d) d.open = true; });
+  main.replaceChildren(...make().flat(Infinity).filter(Boolean));
+  shown.forEach(id => { const d = main.querySelector(`details[data-id="${id}"]`); if (d) d.open = true; });
   main.querySelectorAll("[data-log]").forEach(l => { const s = scroll[l.dataset.log]; l.scrollTop = s == null || s === -1 ? l.scrollHeight : s; });
   window.scrollTo(0, y);
+}
+
+function pluginsPage() {
+  const reserved = /10013|forbidden/.test(state.mcpError), [mood, text] = health();
+  return [head(T.tab.plugins, h(`p.status.${mood || "none"}`, { role: "status" }, h("span", null, "STATUS"), h("i.dot"), text),
+      state.plugins.length > 0 && h("button", { onclick: checkAll, disabled: state.looking || state.update.doing === "checking" }, T.checkAll),
+      h("button.main", { onclick: () => go("add") }, T.addTitle)),
+    release(),
+    state.mcpError && h("section.box.release", null, h("h2", null, reserved ? T.portReserved(state.mcpAddr) : T.portTaken(state.mcpAddr)), h("p", null, reserved ? T.portReservedHint : T.portHint), h("small.raw", null, state.mcpError)),
+    h("section.box", null, state.plugins.length ? state.plugins.map(p => { const c = card(p); c.dataset.id = p.id; return c; })
+      : h("div.empty", null, face("stopped"), h("h2", null, T.empty), h("p.quiet", null, T.emptyHint), h("button.main", { onclick: () => go("add") }, T.tab.add)),
+      (state.broken || []).map(b => h("article.plugin.failed", null, h("div.row", null, face("failed"), h("div.who", null, h("h2", null, b.folder), h("p.state", null, `${T.broken}：${b.error}`)))))),
+    state.plugins.length > 0 && checked()];
 }
 
 let last = "";
 async function refresh(force) {
   const next = await api("state");
-  await Promise.all([...logOpen].map(async id => { try { logs[id] = await api("logs/" + id); } catch { logOpen.delete(id); } }));
-  const now = JSON.stringify([next, [...logOpen].map(id => logs[id])]);
+  if (!state) state = next;
+  const id = route()[1];
+  if (id) try { logs[id] = await api("logs/" + id); } catch { }
+  const now = JSON.stringify([next, logs[id]]);
   if (dead || (!force && now === last)) return;
   last = now; state = next;
   document.title = (state.asks.length ? `(${state.asks.length}) ` : "") + state.name;
-  renderAsks();
-  render(force && route() === "plugins");
+  render(force && (route()[0] === "plugins" || route()[0] === "access"));
 }
 
 (async () => {

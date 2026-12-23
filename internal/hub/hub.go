@@ -20,6 +20,7 @@ import (
 
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
+	"hub.local/internal/dial"
 	"hub.local/internal/plugin"
 )
 
@@ -50,6 +51,8 @@ type Hub struct {
 	stageMu   sync.Mutex
 	stages    map[string]*stage // plugins that the user looks at before they are put in place
 	installMu sync.Mutex
+
+	updates updates // of plugins, found at their Git addresses
 }
 
 // Broken is a plugin folder that could not be read.
@@ -63,6 +66,7 @@ func New(opt Options) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
+	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main")}
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
@@ -310,8 +314,9 @@ type View struct {
 	Checks      []CheckView   `json:"checks"`
 	Missing     []NeedView    `json:"missing"`
 	Source      *Source       `json:"source,omitempty"`
-	Last        *Entry        `json:"last,omitempty"` // the latest call
-	Why         plugin.Text   `json:"why,omitempty"`  // what a failure means, as far as it can be told
+	Update      *Newer        `json:"update,omitempty"` // at its Git address
+	Last        *Entry        `json:"last,omitempty"`   // the latest call
+	Why         plugin.Text   `json:"why,omitempty"`    // what a failure means, as far as it can be told
 }
 
 // ToolView is a tool with its level. Set is the user's own choice, Suggested
@@ -379,6 +384,10 @@ type StateView struct {
 	DataDir    string   `json:"dataDir"`
 	Asks       []*Ask   `json:"asks"`
 	Builtin    []Choice `json:"builtin"` // that come with the program and are not in place
+
+	Network dial.Settings `json:"network"`
+	Looked  int64         `json:"looked,omitempty"`  // when the plugins were last checked for updates
+	Looking bool          `json:"looking,omitempty"` // right now
 }
 
 func (h *Hub) View() StateView {
@@ -422,7 +431,7 @@ func (h *Hub) View() StateView {
 			v.Checks = append(v.Checks, CheckView{c.Name, c.Hint, port, err == nil && Listening("127.0.0.1:"+port)})
 		}
 		v.Missing = missing(p)
-		v.Source, v.Last = c.Source, last[p.ID]
+		v.Source, v.Last, v.Update = c.Source, last[p.ID], h.updates.of(p.ID, p.Digest)
 		if v.Source == nil && h.builtin(p.ID) {
 			v.Source = &Source{Kind: "builtin"}
 		}
@@ -431,7 +440,8 @@ func (h *Hub) View() StateView {
 		}
 		out.Plugins = append(out.Plugins, v)
 	}
-	out.Builtin = h.Builtin()
+	out.Builtin, out.Network = h.Builtin(), h.store.Network()
+	out.Looked, out.Looking = h.updates.when()
 	slices.SortFunc(out.Plugins, func(a, b View) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out
 }
@@ -473,7 +483,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	e := bridge.Endpoint{
 		Note:    h.note(run),
-		Backend: func() (bridge.Backend, error) { return run.get(r.Context()) },
+		Backend: func(quick bool) (bridge.Backend, error) { return run.get(r.Context(), quick) },
 		Visible: func(tool string) bool { return h.visible(run, tool) },
 		Gate:    func(ctx context.Context, c bridge.Call) (func(string), string) { return h.gate(ctx, run, c) },
 		Log: func(what string, took time.Duration, problem string) {
@@ -498,7 +508,7 @@ func (h *Hub) Test(ctx context.Context, id string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	b, err := r.get(ctx)
+	b, err := r.get(ctx, true)
 	if err != nil {
 		return 0, err
 	}

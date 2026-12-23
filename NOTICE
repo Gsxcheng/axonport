@@ -1,11 +1,9 @@
 AxonPort
 Copyright (c) 2026 AxonPort contributors. MIT License, see LICENSE.
 
-The program contains these libraries, each under its own license:
+The program contains libraries of others, each under its own license. Their
+names and license texts are in web/third-party.txt, which the program shows
+under Settings > Licenses. It is made by: go run ./tools/licenses
 
-fyne.io/systray            Apache-2.0      https://github.com/fyne-io/systray
-github.com/godbus/dbus/v5  BSD-2-Clause    https://github.com/godbus/dbus
-golang.org/x/sys           BSD-3-Clause    https://cs.opensource.google/go/x/sys
-The Go standard library    BSD-3-Clause    https://go.dev/LICENSE
-
-Their license texts are in the LICENSES folder.
+internal/update/trusted_root.json holds the public roots of trust of Sigstore
+(https://www.sigstore.dev), as given in its npm package @sigstore/tuf.

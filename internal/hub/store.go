@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"hub.local/internal/brand"
+	"hub.local/internal/dial"
 	"hub.local/internal/plugin"
 )
 
@@ -33,6 +34,7 @@ type configFile struct {
 	RootPlugin string                   `json:"rootPlugin,omitempty"`
 	Seeded     bool                     `json:"seeded,omitempty"`
 	Shown      bool                     `json:"shown,omitempty"` // the page was opened once
+	Network    dial.Settings            `json:"network,omitzero"`
 	Plugins    map[string]*PluginConfig `json:"plugins,omitempty"`
 }
 
@@ -292,6 +294,25 @@ func (s *Store) SetGlobal(publicBase, rootPlugin string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cfg.PublicBase, s.cfg.RootPlugin = publicBase, rootPlugin
+	return s.save()
+}
+
+func (s *Store) Network() dial.Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cfg.Network
+}
+
+// SetNetwork stores how to reach the internet, and uses it from now on.
+func (s *Store) SetNetwork(n dial.Settings) error {
+	n, err := dial.Clean(n)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.Network = n
+	dial.Set(n)
 	return s.save()
 }
 

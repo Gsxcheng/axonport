@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
+	"hub.local/internal/dial"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 )
@@ -335,7 +337,9 @@ func (r *runner) spec(p *plugin.Plugin, v plugin.Vars) (proc.Spec, error) {
 	if info, err := os.Stat(c.Cwd); err != nil || !info.IsDir() {
 		return proc.Spec{}, &settingErr{"folder", c.Cwd}
 	}
-	return proc.Spec{Command: c.Command, Args: c.Args, Dir: c.Cwd, Env: c.Env, Stderr: r.log}, nil
+	env := dial.Env() // what the plugin says itself comes first
+	maps.Copy(env, c.Env)
+	return proc.Spec{Command: c.Command, Args: c.Args, Dir: c.Cwd, Env: env, Stderr: r.log}, nil
 }
 
 func (r *runner) openStdio(ctx context.Context, p *plugin.Plugin, v plugin.Vars) (bridge.Backend, error) {
@@ -433,10 +437,22 @@ func (r *runner) openHTTP(ctx context.Context, p *plugin.Plugin, v plugin.Vars, 
 	return b, pr, nil
 }
 
-// get returns the open connection. When the plugin is just reconnecting it
-// waits a few seconds rather than turning the caller away.
-func (r *runner) get(ctx context.Context) (bridge.Backend, error) {
-	deadline := time.After(6 * time.Second)
+// How long a caller waits for a plugin that is starting. Proxies drop a silent
+// request after about 100 s; one that shows signs of life may take longer, but
+// the program on the other side gives up at some point as well.
+const (
+	startQuick = 25 * time.Second
+	startSlow  = 2 * time.Minute
+)
+
+// get returns the open connection. While the plugin is starting it waits rather
+// than turning the caller away.
+func (r *runner) get(ctx context.Context, quick bool) (bridge.Backend, error) {
+	wait := startSlow
+	if quick {
+		wait = startQuick
+	}
+	deadline := time.After(wait)
 	for {
 		r.mu.Lock()
 		b, state, changed, name, arg := r.backend, r.state, r.changed, r.plug.Name, r.arg
@@ -460,7 +476,7 @@ func (r *runner) get(ctx context.Context) (bridge.Backend, error) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
-			return nil, fmt.Errorf("%s is still starting, try again in a moment", name)
+			return nil, fmt.Errorf("%s is still starting on that computer, and a first start downloads a lot. Nothing was done. Try again in a minute", name)
 		}
 	}
 }
