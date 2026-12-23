@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -25,12 +26,22 @@ type module struct {
 	Main               bool
 }
 
+// licensed says whether a folder holds a license of its own.
+func licensed(dir string) bool {
+	files, _ := os.ReadDir(dir)
+	return slices.ContainsFunc(files, func(f os.DirEntry) bool { return isLicense(f) })
+}
+
+func isLicense(f os.DirEntry) bool {
+	return !f.IsDir() && licenseFile.MatchString(f.Name()) && !strings.HasSuffix(f.Name(), ".go")
+}
+
 func run() error {
 	check := flag.Bool("check", false, "only compare")
 	flag.Parse()
 	mods := map[string]module{}
 	for _, sys := range []string{"windows", "linux"} {
-		c := exec.Command("go", "list", "-deps", "-json=Module", ".")
+		c := exec.Command("go", "list", "-deps", "-json=ImportPath,Dir,Module", ".")
 		c.Env = append(os.Environ(), "GOOS="+sys, "GOARCH=amd64", "CGO_ENABLED=0")
 		c.Stderr = os.Stderr
 		out, err := c.Output()
@@ -38,7 +49,10 @@ func run() error {
 			return err
 		}
 		for d := json.NewDecoder(bytes.NewReader(out)); ; {
-			var p struct{ Module *module }
+			var p struct {
+				ImportPath, Dir string
+				Module          *module
+			}
 			if err := d.Decode(&p); err == io.EOF {
 				break
 			} else if err != nil {
@@ -46,6 +60,12 @@ func run() error {
 			}
 			if p.Module != nil && !p.Module.Main {
 				mods[p.Module.Path] = *p.Module
+				// Some libraries hold a part by someone else, with a license of its own.
+				for dir, path := p.Dir, p.ImportPath; len(dir) > len(p.Module.Dir); dir, path = filepath.Dir(dir), pathpkg.Dir(path) {
+					if licensed(dir) {
+						mods[path] = module{Path: path, Dir: dir}
+					}
+				}
 			}
 		}
 	}
@@ -71,7 +91,7 @@ func run() error {
 		}
 		found := false
 		for _, f := range files {
-			if f.IsDir() || !licenseFile.MatchString(f.Name()) {
+			if !isLicense(f) {
 				continue
 			}
 			b, err := os.ReadFile(filepath.Join(m.Dir, f.Name()))

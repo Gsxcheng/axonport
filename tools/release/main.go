@@ -75,7 +75,7 @@ func main() {
 	z, err := os.Create(filepath.Join(*out, brand.ID+"-windows.zip"))
 	check(err)
 	w := zip.NewWriter(z)
-	for _, x := range [][2]string{{exe, brand.ID + ".exe"}, {"docs/start.txt", "使用说明 Read me.txt"}, {"LICENSE", "LICENSE.txt"}, {"NOTICE", "NOTICE.txt"}} {
+	for _, x := range [][2]string{{exe, brand.ID + ".exe"}, {"docs/start.txt", "使用说明 Read me.txt"}, {"LICENSE", "LICENSE.txt"}, {"NOTICE", "NOTICE.txt"}, {"web/third-party.txt", "THIRD-PARTY LICENSES.txt"}} {
 		b, err := os.ReadFile(x[0])
 		check(err)
 		if strings.HasSuffix(x[1], ".txt") { // for Notepad
