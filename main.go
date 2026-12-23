@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -23,12 +25,14 @@ import (
 	"hub.local/internal/admin"
 	"hub.local/internal/brand"
 	"hub.local/internal/desktop"
+	"hub.local/internal/dial"
 	"hub.local/internal/hub"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
+	"hub.local/internal/update"
 )
 
-var version = "0.4.0"
+var version = "0.5.0"
 
 //go:embed web
 var webFS embed.FS
@@ -90,6 +94,7 @@ type desk struct {
 	headless bool
 	quit     chan struct{}
 	once     sync.Once
+	plan     *update.Plan // the version that takes over when this one ends
 }
 
 func (d *desk) OpenPage() {
@@ -116,6 +121,11 @@ func (d *desk) SetLoginStart(on bool) error {
 	return desktop.SetLoginStart(on, []string{exe, "--hidden"})
 }
 func (d *desk) Quit() { d.once.Do(func() { close(d.quit) }) }
+
+// restart lets a new version take over.
+func (d *desk) restart(p *update.Plan) {
+	d.once.Do(func() { d.plan = p; close(d.quit) })
+}
 
 // status words the state of everything for the tray icon.
 func status(h hub.Health, chinese bool) (string, bool) {
@@ -234,7 +244,17 @@ func question(a *hub.Ask, chinese bool) desktop.Question {
 	for _, w := range a.Why {
 		q.Why = append(q.Why, "· "+say(w))
 	}
+	q.Name, q.Wants = a.Name, pick("AI 想用它做：", "An AI wants it to:")
+	q.Queue = pick("还有 %d 个在等", "%d more waiting")
+	q.Details = pick(fmt.Sprintf("看完整内容（%d 行）", lines), fmt.Sprintf("See everything (%d lines)", lines))
+	for _, b := range a.Brief {
+		q.Brief = append(q.Brief, say(b))
+	}
+	if n := len(q.Brief); n > 4 {
+		q.Brief = append(q.Brief[:3], pick(fmt.Sprintf("还有 %d 样，看完整内容", n-3), fmt.Sprintf("and %d more things, see everything", n-3)))
+	}
 	if len(a.Always) == 0 {
+		q.Careful = pick("这类操作只能一次一次地允许。看清楚再点，看不懂就拒绝。", "This kind can only be allowed one call at a time. Look twice, and refuse if you cannot tell what it does.")
 		q.Why = append(q.Why, pick("这类操作只能一次一次地允许。", "This kind can only be allowed one call at a time."))
 		return q
 	}
@@ -243,6 +263,7 @@ func question(a *hub.Ask, chinese bool) desktop.Question {
 		what = append(what, say(w))
 	}
 	q.Always = pick("始终允许", "Always allow")
+	q.Hint = pick("选「始终允许」，以后不再问："+strings.Join(what, "；"), "\"Always allow\" means no more questions about: "+strings.Join(what, "; "))
 	q.Why = append(q.Why, pick("选「始终允许」，以后不再问："+strings.Join(what, "；")+"。", "\"Always allow\" means, from now on without asking: "+strings.Join(what, "; ")+"."))
 	return q
 }
@@ -269,6 +290,34 @@ func unpack(dir string) error {
 	})
 }
 
+// news is the line in the tray menu about a new version.
+func news(v update.View, chinese bool) string {
+	switch {
+	case v.Version == "":
+		return ""
+	case v.Doing == "downloading" && chinese:
+		return "正在下载新版 " + v.Version
+	case v.Doing == "downloading":
+		return "Downloading version " + v.Version
+	case chinese:
+		return "有新版 " + v.Version + "，点开看"
+	}
+	return "Version " + v.Version + " is out, open the page"
+}
+
+// listen takes a port. After an update the version before may need a moment to
+// let go of it.
+func listen(addr string, wait bool) (l net.Listener, err error) {
+	for until := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if l, err = net.Listen("tcp", addr); err == nil || !wait || time.Now().After(until) {
+			return l, err
+		}
+	}
+}
+
+// before is the version that this one takes over from, if it does.
+var before *update.Successor
+
 func run() error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -283,8 +332,17 @@ func run() error {
 		mcpAddr   = flag.String("mcp-listen", env("MCP_LISTEN", "127.0.0.1:9192"), "address for MCP clients")
 		adminAddr = flag.String("admin-listen", env("ADMIN_LISTEN", "127.0.0.1:9191"), "address of the management page, on this computer only")
 		showVer   = flag.Bool("version", false, "print the version")
+		trial     = flag.Bool(update.TryFlag[2:], false, "used by an update: check that this version starts, and print its version")
+		takesOver = flag.Bool(update.TakeOverFlag[2:], false, "used by an update: take over from the version before")
 	)
 	flag.Parse()
+	if *trial {
+		if _, err := hub.OpenStore(*dataDir); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		*showVer = true
+	}
 	if *showVer {
 		fmt.Println(version)
 		return nil
@@ -297,8 +355,14 @@ func run() error {
 	}
 	keyFile := filepath.Join(*dataDir, "window.key")
 
-	adminL, err := net.Listen("tcp", *adminAddr)
+	if *takesOver {
+		before = update.TakeOver()
+	}
+	adminL, err := listen(*adminAddr, before != nil)
 	if err != nil {
+		if before != nil {
+			return err
+		}
 		if done, problem := handOver(*adminAddr, keyFile); done || problem != nil {
 			return problem
 		}
@@ -335,7 +399,14 @@ func run() error {
 	if err := os.WriteFile(keyFile, []byte(d.srv.Key()), 0o600); err != nil {
 		return err
 	}
-	defer os.Remove(keyFile)
+	updater := update.New(update.Options{Version: version, DataDir: *dataDir, Exe: exe, Can: runtime.GOOS == "windows" && !*headless,
+		Client: dial.Client, Prefix: func() string { return dial.Get().Prefix }, Log: h.Log.Print,
+		Idle:    func() bool { return h.Idle(5*time.Minute) && !d.srv.Watched() },
+		Restart: d.restart, Also: func(ctx context.Context) { h.CheckPlugins(ctx) }})
+	d.srv.Update = updater
+	if before != nil {
+		d.srv.Resume(before.Sessions)
+	}
 	h.OnAsk(func(a *hub.Ask) {
 		if *headless {
 			return
@@ -351,46 +422,67 @@ func run() error {
 			}
 		}()
 	})
-	go serve(adminL, d.srv.Handler())
-	go listenMCP(h, *mcpAddr, d.quit)
+	page := &http.Server{Handler: d.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go page.Serve(adminL)
+	ctx, cancel := context.WithCancel(context.Background())
+	var mcp sync.WaitGroup
+	mcp.Go(func() { listenMCP(ctx, h, *mcpAddr) })
+	mcp.Go(func() { updater.Run(ctx) })
 
 	h.Rescan()
 	h.Autostart()
-	defer h.Close()
+	end := func() {
+		cancel()
+		page.Close()
+		h.Close()
+		mcp.Wait()
+		os.Remove(keyFile)
+	}
 	if *headless {
+		defer end()
 		d.OpenPage()
 		desktop.Wait(d.quit)
 		return nil
 	}
 	// It starts quietly and waits in the tray. Only the very first time does it
 	// open the page, because a new icon there is easy to miss.
-	if !*hidden && h.Store().First() {
+	if !*hidden && before == nil && h.Store().First() {
 		d.OpenPage()
 	}
 	desktop.Tray(desktop.TrayOptions{Open: d.OpenPage, SetLoginStart: d.SetLoginStart,
-		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) }}, d.quit)
-	return nil
-}
-
-func serve(l net.Listener, h http.Handler) {
-	s := http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	s.Serve(l)
+		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) },
+		News:   func(chinese bool) string { return news(updater.View(), chinese) },
+		Ready: func() {
+			if before != nil {
+				before.Ready()
+			}
+		}}, d.quit)
+	end()
+	if d.plan == nil {
+		return nil
+	}
+	settings := []string{filepath.Join(*dataDir, "config.json"), filepath.Join(*dataDir, "secrets.json")}
+	manifests, _ := filepath.Glob(filepath.Join(*plugins, "*", plugin.ManifestName))
+	args := slices.DeleteFunc(slices.Clone(os.Args[1:]), func(a string) bool { return a == update.TakeOverFlag })
+	return updater.Replace(d.plan, args, append(settings, manifests...), update.Handover{Sessions: d.srv.Sessions()})
 }
 
 // listenMCP keeps trying, because the port may be held by a program that the
 // user is about to close.
-func listenMCP(h *hub.Hub, addr string, quit <-chan struct{}) {
+func listenMCP(ctx context.Context, h *hub.Hub, addr string) {
 	for {
 		l, err := net.Listen("tcp", addr)
 		if err == nil {
 			h.SetMCP(addr, "")
 			h.Log.Print("MCP on " + addr)
-			serve(l, h.MCP())
+			s := http.Server{Handler: h.MCP(), ReadHeaderTimeout: 10 * time.Second}
+			defer context.AfterFunc(ctx, func() { s.Close() })()
+			s.Serve(l)
 			return
 		}
 		h.SetMCP(addr, err.Error())
 		select {
-		case <-quit:
+		case <-ctx.Done():
 			return
 		case <-time.After(2 * time.Second):
 		}
@@ -399,6 +491,9 @@ func listenMCP(h *hub.Hub, addr string, quit <-chan struct{}) {
 
 func main() {
 	if err := run(); err != nil {
+		if before != nil && before.Failed(err) {
+			os.Exit(1) // the version before is told, and comes back
+		}
 		desktop.Alert(err.Error())
 		os.Exit(1)
 	}

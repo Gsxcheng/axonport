@@ -44,6 +44,7 @@ type Ask struct {
 	// covers. It is empty when only this one call can be allowed.
 	Why    []plugin.Text `json:"why,omitempty"`
 	Always []plugin.Text `json:"always,omitempty"`
+	Brief  []plugin.Text `json:"-"` // Why in fewer words, for the small window
 
 	kinds  []string
 	answer chan string
@@ -218,7 +219,7 @@ func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string),
 			e.Decision = Always
 			break
 		}
-		answer := h.ask(ctx, p, question(ru.Note, left), c)
+		answer := h.ask(ctx, p, question(ru.Note, left, c), c)
 		switch answer {
 		case Once, Always:
 			e.Decision = answer

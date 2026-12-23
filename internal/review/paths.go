@@ -400,11 +400,21 @@ func (s *scan) write(i, line int, folder bool) bool {
 		s.say(once, line, "会覆盖已经有的文件："+shown(v), "it overwrites a file that is already there: "+shown(v))
 		return false
 	}
-	s.say("write:"+spot.Dir, line, "会在 "+spot.Dir+" 里写文件", "it writes files in "+spot.Dir)
+	s.writeIn(spot.Dir, shown(v), line)
 	if !folder {
 		s.writes = append(s.writes, Write{v.v, v.end, more})
 	}
 	return true
+}
+
+// writeIn notes that a file goes to a folder. Several files are one finding.
+func (s *scan) writeIn(dir, file string, line int) {
+	s.say("write:"+dir, line, "会在 "+dir+" 里写文件", "it writes files in "+dir)
+	i := slices.IndexFunc(s.found, func(f Finding) bool { return f.Kind == "write:"+dir })
+	name := file[strings.LastIndexAny(file, `/\`)+1:]
+	if name != "" && !slices.Contains(s.found[i].Files, name) {
+		s.found[i].Files = append(s.found[i].Files, name)
+	}
 }
 
 // fill judges a folder that files with names of their own will go to.
@@ -416,7 +426,7 @@ func (s *scan) fill(i, line int) {
 	}
 	v.v = strings.TrimRight(v.v, `/\`) + "/"
 	if spot := s.disk.Look(v.v, v.v+"0", "", true, false); spot.State == Free {
-		s.say("write:"+spot.Dir, line, "会在 "+spot.Dir+" 里写文件", "it writes files in "+spot.Dir)
+		s.writeIn(spot.Dir, "", line)
 		s.writes = append(s.writes, Write{v.v, "", true})
 		return
 	}

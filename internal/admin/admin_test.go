@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 
 	"hub.local/internal/hub"
+	"hub.local/internal/update"
 )
 
 type desk struct{ shown int }
@@ -32,6 +33,7 @@ func TestWhoMayUseThePage(t *testing.T) {
 	d := &desk{}
 	const addr = "127.0.0.1:9191"
 	s := New(h, d, addr, fstest.MapFS{"index.html": {Data: []byte("page")}})
+	s.Update = update.New(update.Options{Version: "1.0.0", DataDir: t.TempDir()})
 	do := func(method, path, body string, hdr ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Host = addr

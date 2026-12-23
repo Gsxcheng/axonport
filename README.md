@@ -10,15 +10,16 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **不懂 MCP 也能用**：每个插件一个按钮，复制好 AI 软件要的连接信息。没跑起来的，用大白话写出原因。
 - **互不影响**：每个插件是独立的进程，一个崩了会自己重启，别的照常。
 - **接隧道方便**：只开一个端口。加插件不用再改隧道，地址是 `https://你的域名/<插件>/mcp`。
-- **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在这台电脑上弹窗，显示完整内容，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
+- **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在屏幕右下角弹一个小窗，说清要做什么，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
+- **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
 
-> **早期版本（v0.4）。** 自动测试在 Windows 和 Linux 上都通过。网页、弹窗和托盘只在模拟的 Windows（Wine）上点过，Blender 和另外三个插件连的都是假的替身，还没有在真实的电脑上验收。
+> **早期版本（v0.5）。** 自动测试在 Windows 和 Linux 上都通过。0.4 在一台 Windows 11 上连着真的 Blender 用过；0.5 的新页面、小窗和更新功能目前只在模拟的 Windows（Wine）上点过。
 
 ## 开始用
 
-1. 还没有发布现成的下载，先按[下面的方法](#从源码构建)构建出 `axonport.exe`，放到固定的文件夹里双击。它会待在任务栏右下角的托盘里，第一次还会打开管理页面。程序没有代码签名，Windows 可能会拦：「更多信息 → 仍要运行」。
-2. 选一个插件，点「启动」。第一次会给你看它要运行的命令，确认后才运行。
+1. 到 [Releases](https://github.com/Gsxcheng/axonport/releases) 下载压缩包，解压到固定的文件夹，双击 `axonport.exe`。那里还是空的话，先按[下面的方法](#从源码构建)自己构建。它会待在任务栏右下角的托盘里，第一次还会打开管理页面。程序没有代码签名，Windows 可能会拦：「更多信息 → 仍要运行」。
+2. 选一个插件，打开右边的开关。第一次会给你看它要运行的命令，确认后才运行。
 3. 点「复制给 AI 用」，粘贴到 AI 软件的 MCP 设置里。
 
 之后点托盘图标就能再打开页面。右键图标能看到状态、设开机自动启动、退出。退出时开着的插件，下次打开软件会自己恢复。
@@ -50,14 +51,16 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 ## 权限
 
-点插件的「更多」，再点「权限」，每个工具有四档：
+在左侧的「权限」里，或者点开一个插件，每个工具有四档：
 
 | 档 | 会怎样 |
 | --- | --- |
 | 直接放行 | 立刻执行 |
 | 自动审批 | 先由固定规则读一遍代码，普通建模直接执行，别的弹窗问你，见下 |
-| 先问你 | 电脑上弹出置顶窗口，显示工具名和完整参数（比如整段代码）。可以仅本次允许、始终允许，或者拒绝。2 分钟没人回答就当拒绝 |
+| 先问你 | 右下角弹出小窗，说清是哪个插件、要做什么，点「看完整内容」能看到全部参数（比如整段代码）。可以仅本次允许、始终允许，或者拒绝。2 分钟没人回答就当拒绝 |
 | 禁止 | AI 看不到，也调不了 |
+
+小窗不会抢走键盘，所以你在别的软件里打字，不会误点到允许。几个调用一起来时排成一个窗口，一个一个问。
 
 - 插件自带一套默认值。插件没说明、你也没设过的工具，一律先问你，包括以后新增的。
 - 有的工具只放行普通用法。例如 Blender 的 `look` 看场景直接放行，要它打开你硬盘上的图片就会先问你。
@@ -91,6 +94,14 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - 只管经过本软件端口的调用。别的转接程序、直接连 Blender 端口的本机程序，都不经过这里。
 - 想要更强的隔离，给 Blender 单独开一个权限低的 Windows 账号，或者放进虚拟机。
 
+## 更新
+
+- 每 6 小时看一眼 GitHub 上有没有新版，有就在页面和托盘菜单里提示。你点「更新并重启」才装；也可以在「设置」里改成电脑空闲时自动更新，或者不检查。
+- 装之前会核对 GitHub 签的编译证明（[artifact attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)），确认这个文件是 GitHub 用本仓库那个版本的代码编译的。对不上就不装，只换掉发布页上的文件骗不过它。
+- 旧版先把插件停好，把正在用的会话交给新版。新版启动不了或者没反应，会自动退回旧版，设置和 token 也恢复成更新前的样子。
+- 从 Git 地址装的插件有新版，会在列表上标出来。运行的命令没变，点一下就更新；变了会再给你看一遍。
+- 连 GitHub 慢的话，「设置」里能填代理或镜像前缀，也能让插件的依赖从国内镜像下载。经镜像下载的新版照样要过上面的核对。
+
 ## 安全
 
 - 插件会在你的电脑上运行程序，只装信得过的。新插件、文件有变化的插件，都要你看过命令、点了确认才会运行。
@@ -116,12 +127,14 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 ## 从源码构建
 
-要 Go 1.26 以上。
+要 Go 1.27.3 以上。
 
 ```sh
 go test ./...
 GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 ```
+
+发布用的压缩包由 `.github/workflows/release.yml` 编译、签证明并核对，推一个 `v` 开头的标签才会发布。加了或换了依赖，跑一遍 `go run ./tools/licenses`，更新打包进程序的许可证。
 
 图标和版本信息在 `winres/`，改完用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64` 重新生成。
 
@@ -132,7 +145,7 @@ GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 - 支持 MCP 2026-07-28 的无状态协议（现在的新客户端会自动退回旧协议）
 - macOS 和 Linux 的托盘
 
-插件加本地网关的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
+插件加本地网关、自己更新和左侧选项栏的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
 
 自动审批的做法参考了 [OpenAI Codex](https://github.com/openai/codex)（Apache-2.0）和 [toolgate](https://github.com/RiskAverseTech/toolgate)（MIT）：先过固定规则，代码里写的话只当证据、不当指令，拿不准就问人。规则和代码都是自己写的，没有复制它们的内容。
 
@@ -140,7 +153,7 @@ GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 
 ## 许可证
 
-[MIT](LICENSE)。打包进程序的第三方库各有自己的许可证，见 [NOTICE](NOTICE) 和 [LICENSES](LICENSES)；发布编译好的程序时把它们一起带上。
+[MIT](LICENSE)。打包进程序的第三方库各有自己的许可证，见 [NOTICE](NOTICE)；全文在 [web/third-party.txt](web/third-party.txt)，也打包在程序里，设置页能打开。
 
 ---
 
@@ -154,16 +167,18 @@ It is a single Windows executable that sits quietly in the tray: the icon opens 
 
 The page only listens on this computer and opens through a one-time ticket from the tray icon.
 
-**You decide what a client may do.** Every tool is set to allow, auto, ask or off. "Ask" opens a window on that computer with the full arguments, such as all of the code, and the call goes on only when you agree; no answer within two minutes means no. Tools that nobody classified are asked about. The levels can only be changed on that computer, never through MCP, and every call is kept in a local record. This does not make approved code safe: code you allow has all the rights of your account.
+**You decide what a client may do.** Every tool is set to allow, auto, ask or off. "Ask" opens a small window at the bottom right of the screen that says which plugin wants to do what, with the full arguments one click away, and the call goes on only when you agree. It never takes the keyboard, so typing elsewhere cannot answer it; no answer within two minutes means no. Tools that nobody classified are asked about. The levels can only be changed on that computer, never through MCP, and every call is kept in a local record. This does not make approved code safe: code you allow has all the rights of your account.
 
 **Auto** is for tools that run Python, such as Blender's. Fixed rules read the code: ordinary modelling in the open scene runs at once, and nothing is sent anywhere. Everything else opens a window that says in one line what the code does, with three buttons: refuse, allow once, always allow. "Always" remembers that kind of action, such as making new files in one folder or reaching one site, and not the whole tool; code with several kinds passes only when each one is remembered. Deleting or overwriting existing files, starting programs, installs, credentials and code put together at run time can only be allowed one call at a time. What was remembered is listed on the page and can be taken back there. **This is not a security boundary**: rules that read Python can be got round.
+
+**It keeps itself up to date.** New versions show on the page and in the tray menu, and one click installs them; it can also do that by itself while the computer is idle, or not look at all. Before anything is installed it checks the [attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that GitHub built the file from this repository at that version. If the new version does not start, the old one and its settings come back by themselves. A proxy, a mirror for GitHub and package mirrors in China are in the settings.
 
 The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The plugin idea comes from [Magpie](https://github.com/yetone/magpie).
 
 For stronger isolation, run Blender under a separate limited account or in a virtual machine.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.4). The automated tests pass on Windows and Linux. The page, the confirmation window and the tray have only been tried on a simulated Windows (Wine), against stand-ins for Blender and the other programs, and not yet on a real computer.
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.5). The automated tests pass on Windows and Linux. Version 0.4 has been used on a Windows 11 computer with a real Blender; the new page, the small window and the updates of 0.5 have only been tried on a simulated Windows (Wine) so far.
 
 Planned: a plugin market fed by a public, reviewed index, a server version with Docker and a login, and MCP 2026-07-28.
 
-License: [MIT](LICENSE). The libraries in the program keep their own licenses, see [NOTICE](NOTICE).
+License: [MIT](LICENSE). The libraries in the program keep their own licenses, see [NOTICE](NOTICE) and [web/third-party.txt](web/third-party.txt).

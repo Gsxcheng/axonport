@@ -1,0 +1,25 @@
+AxonPort
+https://github.com/Gsxcheng/axonport
+
+中文
+
+1. 把整个文件夹解压到固定的位置，比如 D:\axonport，不要在压缩包里直接双击。
+2. 双击 axonport.exe。程序没有代码签名，Windows 可能会拦一下：点「更多信息」，再点「仍要运行」。
+3. 浏览器里会打开管理页面。打开一个插件右边的开关，核对要运行的命令，确认。
+4. 点「复制给 AI 用」，粘贴到你的 AI 软件的 MCP 设置里。
+5. 以后它待在任务栏右下角的托盘里，点图标打开页面，右键退出。
+
+以后有新版会在页面上提示，点一下就更新。设置和 token 在 %LOCALAPPDATA%\axonport，用你的 Windows 账号加密。
+不想用了：右键托盘图标，去掉「开机自动启动」的勾，退出，再删掉这个文件夹和 %LOCALAPPDATA%\axonport。
+
+
+English
+
+1. Unpack the whole folder to a place where it stays, such as D:\axonport. Do not start it from inside the archive.
+2. Double-click axonport.exe. It has no code signature, so Windows may stop it: choose "More info", then "Run anyway".
+3. The management page opens in your browser. Turn on the switch of a plugin, check the command that it runs, and agree.
+4. Press "Copy for AI" and paste the result into the MCP settings of your AI program.
+5. From then on it stays in the tray. Click the icon for the page, right-click it to quit.
+
+The page tells you about new versions, and one click installs them. Settings and tokens are in %LOCALAPPDATA%\axonport, encrypted for your Windows account.
+To remove it: right-click the icon, untick "Start with Windows", quit, and delete this folder and %LOCALAPPDATA%\axonport.

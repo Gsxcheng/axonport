@@ -33,7 +33,10 @@ func MoveLoginStart(_, _ []string) error { return nil }
 func Alert(text string)                  { fmt.Fprintln(os.Stderr, text) }
 
 // Tray has no icon here yet; it waits for a signal or for quit.
-func Tray(_ TrayOptions, quit <-chan struct{}) { Wait(quit) }
+func Tray(t TrayOptions, quit <-chan struct{}) {
+	t.Ready()
+	Wait(quit)
+}
 
 func Wait(quit <-chan struct{}) {
 	sig := make(chan os.Signal, 1)

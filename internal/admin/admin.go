@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,9 +21,11 @@ import (
 	"time"
 
 	"hub.local/internal/brand"
+	"hub.local/internal/dial"
 	"hub.local/internal/fetch"
 	"hub.local/internal/hub"
 	"hub.local/internal/plugin"
+	"hub.local/internal/update"
 )
 
 // Desktop is what the page can ask of the system it runs on.
@@ -45,6 +49,7 @@ type Server struct {
 	seen    time.Time            // last sign of an open page
 	opened  time.Time            // the last time someone without a session asked for the page
 	pages   http.Handler
+	Update  *update.Updater // of this program; set before Handler is used
 }
 
 func random() string {
@@ -77,6 +82,19 @@ func (s *Server) Ticket() string {
 	t := random()
 	s.tickets[t] = time.Now().Add(5 * time.Minute)
 	return "http://" + s.addr + "/#" + t
+}
+
+// Sessions is for the next version of this program, so that open pages go on.
+func (s *Server) Sessions() map[string]time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.session)
+}
+
+func (s *Server) Resume(sessions map[string]time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	maps.Copy(s.session, sessions)
 }
 
 func (s *Server) redeem(t string) string {
@@ -174,6 +192,7 @@ type request struct {
 	ID         string            `json:"id"`
 	URL        string            `json:"url"`
 	Path       string            `json:"path"`
+	Network    dial.Settings     `json:"network"`
 }
 
 type call func(r *http.Request, q request) (any, error)
@@ -211,10 +230,30 @@ func (s *Server) Handler() http.Handler {
 		on, can := s.desk.LoginStart()
 		return struct {
 			hub.StateView
-			LoginStart    bool `json:"loginStart"`
-			CanLoginStart bool `json:"canLoginStart"`
-		}{h.View(), on, can}, nil
+			LoginStart    bool        `json:"loginStart"`
+			CanLoginStart bool        `json:"canLoginStart"`
+			Update        update.View `json:"update"`
+		}{h.View(), on, can, s.Update.View()}, nil
 	})
+	on("POST /api/update/check", func(r *http.Request, q request) (any, error) {
+		var found int
+		var failed []string
+		if q.Which != "program" {
+			found, failed = h.CheckPlugins(r.Context())
+		}
+		s.Update.Check(r.Context(), true) // what went wrong is in the state
+		return map[string]any{"plugins": found, "failed": failed}, nil
+	})
+	on("POST /api/update/install", func(_ *http.Request, q request) (any, error) {
+		if !q.On && !h.Idle(0) {
+			return map[string]bool{"busy": true}, nil
+		}
+		go s.Update.Install(context.Background())
+		return nil, nil
+	})
+	on("POST /api/update/mode", func(_ *http.Request, q request) (any, error) { return nil, s.Update.SetMode(update.Mode(q.Which)) })
+	on("POST /api/update/seen", func(*http.Request, request) (any, error) { return nil, s.Update.Seen() })
+	on("POST /api/network", func(_ *http.Request, q request) (any, error) { return nil, h.Store().SetNetwork(q.Network) })
 	on("GET /api/logs/{id}", func(r *http.Request, _ request) (any, error) { return h.Logs(r.PathValue("id")) })
 	on("POST /api/rescan", func(*http.Request, request) (any, error) { h.Rescan(); return nil, nil })
 	// Adding a plugin has two steps: one that shows what would run, and Install

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -52,6 +53,7 @@ type Replaced struct {
 	Version string   `json:"version"`
 	Command []string `json:"command,omitempty"` // when it is another one
 	Moved   bool     `json:"moved"`             // the new one comes from somewhere else
+	Same    bool     `json:"same"`              // what it runs and may do is as the user agreed to
 }
 
 type Choice struct {
@@ -347,11 +349,20 @@ func (h *Hub) Choose(key, at string) (*Preview, error) {
 		if was == nil && h.builtin(p.ID) {
 			was = &Source{Kind: "builtin"}
 		}
+		v.Replaces.Same = agreed(approval(old), v)
 		v.Replaces.Moved = from.Kind != "text" && was != nil && (was.Kind != from.Kind || was.URL != from.URL)
 		// The same files from a Git address are worth taking: they can be updated from it.
 		v.Same = old.Digest == p.Digest && !(from.Kind == "git" && v.Replaces.Moved)
 	}
 	return v, nil
+}
+
+// agreed says whether a new version runs the same thing, with no more rights
+// and nothing new to fill in.
+func agreed(old *NeedsApproval, v *Preview) bool {
+	return slices.Equal(old.Command, v.Command) && old.URL == v.URL && maps.Equal(old.Env, v.Env) &&
+		slices.Equal(old.Free, v.Free) && slices.Equal(old.Auto, v.Auto) && len(v.Missing) == 0 && v.Supported &&
+		!slices.ContainsFunc(v.Settings, func(s SettingView) bool { return s.Required && !s.Set && s.Default == "" })
 }
 
 // approval is what a plugin would run, for the user to agree to.

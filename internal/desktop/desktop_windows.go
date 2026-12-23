@@ -135,6 +135,8 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 		systray.SetOnTapped(t.Open)
 		status := systray.AddMenuItem(brand.Name, "")
 		status.Disable()
+		news := systray.AddMenuItem("", "")
+		news.Hide()
 		systray.AddSeparator()
 		open := systray.AddMenuItem(pick("打开管理页面", "Open the management page"), "")
 		on, _ := LoginStart()
@@ -144,7 +146,7 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 		go func() {
 			tick := time.NewTicker(1500 * time.Millisecond)
 			defer tick.Stop()
-			var text string
+			var text, told string
 			var bad bool
 			for {
 				if now, wrong := t.Status(zh); now != text || wrong != bad {
@@ -155,6 +157,14 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 					status.SetTitle(text)
 					systray.SetTooltip(cut(brand.Name+"\n"+text, 120))
 				}
+				if now := t.News(zh); now != told {
+					if told = now; now == "" {
+						news.Hide()
+					} else {
+						news.SetTitle(now)
+						news.Show()
+					}
+				}
 				if now, _ := LoginStart(); now != on { // changed on the page
 					if on = now; on {
 						login.Check()
@@ -164,6 +174,8 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 				}
 				select {
 				case <-tick.C:
+				case <-news.ClickedCh:
+					t.Open()
 				case <-open.ClickedCh:
 					t.Open()
 				case <-login.ClickedCh:
@@ -179,6 +191,7 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 				}
 			}
 		}()
+		t.Ready()
 	}, nil)
 }
 

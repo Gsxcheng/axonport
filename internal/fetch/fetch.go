@@ -5,6 +5,7 @@ package fetch
 
 import (
 	"archive/zip"
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -17,9 +18,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"hub.local/internal/dial"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 )
@@ -231,7 +234,7 @@ func Get(ctx context.Context, a Address, dir string) (string, error) {
 }
 
 func offline(err error) error {
-	return plugin.NewProblem("下载不下来，检查一下网络或代理："+err.Error(), "The download failed. Check the network or proxy: "+err.Error())
+	return plugin.NewProblem("下载不下来，检查一下网络，或在设置里填代理："+err.Error(), "The download failed. Check the network or proxy: "+err.Error())
 }
 
 func archive(ctx context.Context, repo, ref, dir string) (string, error) {
@@ -242,7 +245,7 @@ func archive(ctx context.Context, repo, ref, dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := dial.Client().Do(req)
 	if err != nil {
 		return "", offline(err)
 	}
@@ -285,6 +288,9 @@ func clone(ctx context.Context, a Address, dir string) (string, error) {
 		c := exec.CommandContext(ctx, git, append([]string{"-c", "core.symlinks=false", "-c", "core.autocrlf=false", "-c", "core.hooksPath=" + filepath.Join(dir, "none"),
 			"-c", "protocol.allow=never", "-c", "protocol.https.allow=always"}, args...)...)
 		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1")
+		for k, v := range dial.Env() {
+			c.Env = append(c.Env, k+"="+v)
+		}
 		c.WaitDelay = 5 * time.Second
 		proc.Hide(c)
 		return c.CombinedOutput()
@@ -345,4 +351,65 @@ func Plugins(dir, only string) ([]string, error) {
 			fmt.Sprintf("There is no %s in it, so it is no AxonPort plugin. For an ordinary MCP server use \"Enter a command\" with the command from its instructions.", plugin.ManifestName))
 	}
 	return out, nil
+}
+
+// Head asks which commit an address is at, without downloading it. An empty
+// answer means that this cannot be told, or that the address names a commit.
+func Head(ctx context.Context, a Address) (string, error) {
+	if hashRe.MatchString(a.Ref) {
+		return a.Ref, nil
+	}
+	at := a.URL
+	if repo, ok := strings.CutPrefix(a.URL, "https://github.com/"); ok {
+		at = GitHub + "/" + repo
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at+".git/info/refs?service=git-upload-pack", nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := dial.Client().Do(req)
+	if err != nil {
+		return "", offline(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK { // private, perhaps: the download asks Git
+		return "", nil
+	}
+	return head(io.LimitReader(resp.Body, 32<<20), a.Ref)
+}
+
+// head reads the list of references that a Git server gives first: lines that
+// begin with their length as four hex digits, and hold a commit and a name.
+func head(r io.Reader, ref string) (string, error) {
+	want := map[string]int{"refs/heads/" + ref: 2, "refs/tags/" + ref + "^{}": 3, "refs/tags/" + ref: 1}
+	if ref == "" {
+		want = map[string]int{"HEAD": 3}
+	}
+	found, best := "", 0
+	b := bufio.NewReader(r)
+	size := make([]byte, 4)
+	for {
+		if _, err := io.ReadFull(b, size); err != nil {
+			break
+		}
+		n, err := strconv.ParseUint(string(size), 16, 16)
+		if err != nil {
+			return "", nil // no Git server
+		}
+		if n < 4 {
+			continue // a pause between two parts
+		}
+		line := make([]byte, n-4)
+		if _, err := io.ReadFull(b, line); err != nil {
+			break
+		}
+		text, _, _ := strings.Cut(strings.TrimRight(string(line), "\n"), "\x00")
+		commit, name, _ := strings.Cut(text, " ")
+		if w := want[name]; w > best && hashRe.MatchString(commit) {
+			if found, best = commit, w; w == 3 {
+				break
+			}
+		}
+	}
+	return found, nil
 }

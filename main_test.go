@@ -8,6 +8,7 @@ import (
 
 	"hub.local/internal/hub"
 	"hub.local/internal/plugin"
+	"hub.local/internal/update"
 )
 
 func TestTakeOver(t *testing.T) {
@@ -134,5 +135,24 @@ func TestQuestion(t *testing.T) {
 	}
 	if q := question(a, false); !strings.Contains(q.Note, "careful") || strings.Count(q.Countdown, "%") != 1 {
 		t.Errorf("%+v", q)
+	}
+}
+
+// The version is in three places: the program, its file properties and what
+// people read about it.
+func TestVersionIsTheSameEverywhere(t *testing.T) {
+	b, err := os.ReadFile("winres/winres.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), `"`+version+`.0"`) + strings.Count(string(b), `"`+version+`"`); n != 5 {
+		t.Errorf("winres/winres.json names %s %d times", version, n)
+	}
+	b, err = os.ReadFile("CHANGELOG.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := update.Notes(string(b), version); err != nil {
+		t.Error(err)
 	}
 }

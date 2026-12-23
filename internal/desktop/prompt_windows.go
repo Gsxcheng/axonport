@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -31,6 +32,7 @@ var (
 	pPostMessage      = user32.NewProc("PostMessageW")
 	pPostQuit         = user32.NewProc("PostQuitMessage")
 	pDestroyWindow    = user32.NewProc("DestroyWindow")
+	pMoveWindow       = user32.NewProc("MoveWindow")
 	pShowWindow       = user32.NewProc("ShowWindow")
 	pSetWindowText    = user32.NewProc("SetWindowTextW")
 	pEnableWindow     = user32.NewProc("EnableWindow")
@@ -38,7 +40,11 @@ var (
 	pSendMessage      = user32.NewProc("SendMessageW")
 	pGetDpi           = user32.NewProc("GetDpiForSystem")
 	pSystemParameters = user32.NewProc("SystemParametersInfoW")
-	pFlashWindow      = user32.NewProc("FlashWindowEx")
+	pGetCursorPos     = user32.NewProc("GetCursorPos")
+	pMonitorFromPoint = user32.NewProc("MonitorFromPoint")
+	pGetMonitorInfo   = user32.NewProc("GetMonitorInfoW")
+	pMonitorDpi       = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
+	pSetForeground    = user32.NewProc("SetForegroundWindow")
 	pMessageBeep      = user32.NewProc("MessageBeep")
 	pLoadCursor       = user32.NewProc("LoadCursorW")
 	pLoadIcon         = user32.NewProc("LoadIconW")
@@ -85,7 +91,8 @@ const (
 	wmTimer       = 0x0113
 	wmColorStatic = 0x0138
 	wmGone        = 0x8001 // ours: the call no longer waits
-	idDeny        = 2      // also what the Esc key sends
+	idEsc         = 2      // what the Esc key sends
+	idDeny        = 100
 	idOnce        = 101
 	idAlways      = 102
 	idText        = 103
@@ -132,6 +139,8 @@ func promptProc(hwnd, msg, w, l uintptr) uintptr {
 		switch uint32(msg) {
 		case wmCommand:
 			switch w & 0xffff {
+			case idEsc:
+				p.answer = answerBack
 			case idDeny:
 				p.answer = AnswerDeny
 			case idOnce:
@@ -143,8 +152,8 @@ func promptProc(hwnd, msg, w, l uintptr) uintptr {
 			}
 			pDestroyWindow.Call(hwnd)
 			return 0
-		case wmClose:
-			p.answer = AnswerDeny
+		case wmClose: // back to the small one
+			p.answer = answerBack
 			pDestroyWindow.Call(hwnd)
 			return 0
 		case wmGone:
@@ -166,6 +175,39 @@ func promptProc(hwnd, msg, w, l uintptr) uintptr {
 	return r
 }
 
+// screen is the part of the screen in use, the one with the mouse, that the
+// taskbar leaves free, and how many dots an inch has there.
+func screen() (area rect, dpi int) {
+	area, dpi = rect{right: 1024, bottom: 768}, 96
+	pSystemParameters.Call(0x30, 0, uintptr(unsafe.Pointer(&area)), 0)
+	if pGetDpi.Find() == nil {
+		if d, _, _ := pGetDpi.Call(); d != 0 {
+			dpi = int(d)
+		}
+	}
+	var at struct{ x, y int32 }
+	if ok, _, _ := pGetCursorPos.Call(uintptr(unsafe.Pointer(&at))); ok == 0 {
+		return area, dpi
+	}
+	m, _, _ := pMonitorFromPoint.Call(uintptr(uint32(at.x))|uintptr(uint32(at.y))<<32, 2) // the nearest
+	info := struct {
+		size       uint32
+		full, work rect
+		flags      uint32
+	}{}
+	info.size = uint32(unsafe.Sizeof(info))
+	if ok, _, _ := pGetMonitorInfo.Call(m, uintptr(unsafe.Pointer(&info))); m != 0 && ok != 0 {
+		area = info.work
+		var x, y uint32
+		if pMonitorDpi.Find() == nil {
+			if r, _, _ := pMonitorDpi.Call(m, 0, uintptr(unsafe.Pointer(&x)), uintptr(unsafe.Pointer(&y))); r == 0 && x != 0 {
+				dpi = int(x)
+			}
+		}
+	}
+	return area, dpi
+}
+
 func registerPrompt() {
 	inst, _, _ := pGetModule.Call(0)
 	arrow, _, _ = pLoadCursor.Call(0, 32512)
@@ -178,29 +220,47 @@ func registerPrompt() {
 	}
 }
 
-// Prompt shows the question above the other windows, without taking the
-// keyboard, and waits. It returns "" when gone closed first.
+// Prompt asks in a small window at the bottom right, above the other windows
+// and without taking the keyboard, and waits. The user can go on from it to a
+// large one with everything. It returns "" when gone closed first.
 func Prompt(q Question, gone <-chan struct{}) (string, error) {
+	queued.Add(1)
 	promptMu.Lock() // one after another
 	defer promptMu.Unlock()
-	select {
-	case <-gone:
-		return "", nil
-	default:
-	}
+	queued.Add(-1)
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	for {
+		select {
+		case <-gone:
+			return "", nil
+		default:
+		}
+		answer, err := small(q, gone)
+		if answer != answerDetails {
+			return answer, err
+		}
+		if answer, err = large(q, gone); answer != answerBack {
+			return answer, err
+		}
+	}
+}
+
+// The windows also end with these.
+const (
+	answerDetails = "details"
+	answerBack    = "back"
+)
+
+var queued atomic.Int32 // questions behind the one that shows
+
+func large(q Question, gone <-chan struct{}) (string, error) {
 	promptOnce.Do(registerPrompt)
 	if promptErr != nil {
 		return "", promptErr
 	}
-	dpi, _, _ := pGetDpi.Call()
-	if pGetDpi.Find() != nil || dpi == 0 {
-		dpi = 96
-	}
-	px := func(n int) uintptr { return uintptr(n * int(dpi) / 96) }
-	area := rect{right: 1024, bottom: 768}
-	pSystemParameters.Call(0x30, 0, uintptr(unsafe.Pointer(&area)), 0)
+	area, dpi := screen()
+	px := func(n int) uintptr { return uintptr(n * dpi / 96) }
 	const width, height = 760, 580
 	w := min(px(width), uintptr(area.right-area.left))
 	h := min(px(height), uintptr(area.bottom-area.top))
@@ -233,7 +293,7 @@ func Prompt(q Question, gone <-chan struct{}) (string, error) {
 	// The inside is a little smaller than the window; take the frame off.
 	inW, inH := width-16, height-39
 	if int(w) < int(px(width)) || int(h) < int(px(height)) {
-		inW, inH = int(w)*96/int(dpi)-16, int(h)*96/int(dpi)-39
+		inW, inH = int(w)*96/dpi-16, int(h)*96/dpi-39
 	}
 	child := func(class, text string, style, ex uintptr, x, y, w, h, id int, f uintptr) uintptr {
 		c, _, _ := pCreateWindow.Call(ex, uintptr(unsafe.Pointer(u16(class))), uintptr(unsafe.Pointer(u16(text))),
@@ -248,12 +308,12 @@ func Prompt(q Question, gone <-chan struct{}) (string, error) {
 	child("STATIC", q.Note, noPrefix, 0, 20, 46, inW-40, noteH, 0, normal)
 	top := 46 + noteH + 6
 	if len(q.Why) > 0 {
-		n := 0
-		for _, w := range q.Why {
-			n += rows(w, fits)
-		}
-		whyH := 21 * min(9, n)
-		child("STATIC", strings.Join(q.Why, "\r\n"), noPrefix, 0, 20, top, inW-40, whyH, 0, strong)
+		all := strings.Join(q.Why, "\r\n")
+		m := smallWindow{dpi: dpi}
+		dc, _, _ := pGetDC.Call(hwnd)
+		whyH := min(9*21, m.draw(dc, strong, 0, all, rect{right: int32(px(inW - 40))}, dtWrap|dtMeasure)*96/dpi+2)
+		pReleaseDC.Call(hwnd, dc)
+		child("STATIC", all, noPrefix, 0, 20, top, inW-40, whyH, 0, strong)
 		top += whyH + 8
 	}
 	// ES_MULTILINE | ES_READONLY | WS_VSCROLL. Without a horizontal scroll long
@@ -280,16 +340,8 @@ func Prompt(q Question, gone <-chan struct{}) (string, error) {
 	defer func() { promptNow = nil }()
 	p.tick()
 	pSetTimer.Call(hwnd, 1, 400, 0)
-	pShowWindow.Call(hwnd, 4) // SW_SHOWNOACTIVATE
-	flash := struct {
-		size         uint32
-		hwnd         uintptr
-		flags, count uint32
-		timeout, _   uint32
-	}{hwnd: hwnd, flags: 0xF} // until it is in front
-	flash.size = uint32(unsafe.Sizeof(flash))
-	pFlashWindow.Call(uintptr(unsafe.Pointer(&flash)))
-	pMessageBeep.Call(0x30)
+	pShowWindow.Call(hwnd, 5) // SW_SHOW: the user asked for it
+	pSetForeground.Call(hwnd)
 
 	over := make(chan struct{})
 	defer close(over)
