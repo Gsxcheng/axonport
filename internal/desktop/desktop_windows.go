@@ -3,11 +3,10 @@ package desktop
 import (
 	_ "embed"
 	"os"
-	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
@@ -19,35 +18,19 @@ import (
 //go:embed icon.ico
 var icon []byte
 
+//go:embed icon-bad.ico
+var iconBad []byte // with a red dot
+
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
-// OpenWindow shows the page in a window without tabs, in Edge or Chrome, or in
-// the default browser when neither is there.
-func OpenWindow(url string) error {
-	var names []string
-	for _, exe := range []string{"msedge.exe", "chrome.exe"} {
-		for _, root := range []registry.Key{registry.CURRENT_USER, registry.LOCAL_MACHINE} {
-			k, err := registry.OpenKey(root, `SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\`+exe, registry.QUERY_VALUE)
-			if err == nil {
-				if p, _, err := k.GetStringValue(""); err == nil {
-					names = append(names, strings.Trim(p, `"`))
-				}
-				k.Close()
-			}
-		}
-	}
-	for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
-		names = append(names, filepath.Join(os.Getenv(env), `Microsoft\Edge\Application\msedge.exe`))
-	}
-	for _, p := range names {
-		if _, err := os.Stat(p); err == nil {
-			if exec.Command(p, "--app="+url, "--window-size=1080,800").Start() == nil {
-				return nil
-			}
-		}
-	}
-	return shell(url)
-}
+// OpenPage shows the page in the user's usual browser.
+func OpenPage(url string) error { return shell(url) }
+
+// LetFront lets the copy of this program that runs already bring a browser to
+// the front. Windows allows that only to the program the user just used.
+func LetFront() { allowForeground.Call(^uintptr(0)) }
+
+var allowForeground = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
 
 func shell(target string) error {
 	verb, _ := windows.UTF16PtrFromString("open")
@@ -88,6 +71,20 @@ func SetLoginStart(on bool, command []string) error {
 	return k.SetStringValue(brand.ID, strings.Join(command, " "))
 }
 
+// KeepLoginStart points an entry that is there at this copy of the program,
+// after the user put a new version in another folder.
+func KeepLoginStart(command []string) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	if _, _, err := k.GetStringValue(brand.ID); err != nil {
+		return nil
+	}
+	return SetLoginStart(true, command)
+}
+
 // MoveLoginStart lets this program start at login in place of the earlier
 // builds with these names, if one of them did.
 func MoveLoginStart(earlier, command []string) error {
@@ -123,20 +120,56 @@ func Alert(text string) {
 	windows.MessageBox(0, t, c, windows.MB_OK|windows.MB_ICONWARNING|windows.MB_SETFOREGROUND)
 }
 
-// Tray shows the icon until quit closes or the user picks 退出.
-func Tray(show func(), quit <-chan struct{}) {
+// Tray shows the icon until quit closes or the user picks the last item.
+func Tray(t TrayOptions, quit <-chan struct{}) {
+	zh := Chinese()
+	pick := func(a, b string) string {
+		if zh {
+			return a
+		}
+		return b
+	}
 	systray.Run(func() {
 		systray.SetIcon(icon)
 		systray.SetTooltip(brand.Name)
-		systray.SetOnTapped(show)
-		open := systray.AddMenuItem("打开管理界面", "")
+		systray.SetOnTapped(t.Open)
+		status := systray.AddMenuItem(brand.Name, "")
+		status.Disable()
 		systray.AddSeparator()
-		end := systray.AddMenuItem("退出（所有插件都会停止）", "")
+		open := systray.AddMenuItem(pick("打开管理页面", "Open the management page"), "")
+		on, _ := LoginStart()
+		login := systray.AddMenuItemCheckbox(pick("开机自动启动", "Start with Windows"), "", on)
+		systray.AddSeparator()
+		end := systray.AddMenuItem(pick("退出（所有插件都会停止）", "Quit (stops every plugin)"), "")
 		go func() {
+			tick := time.NewTicker(1500 * time.Millisecond)
+			defer tick.Stop()
+			var text string
+			var bad bool
 			for {
+				if now, wrong := t.Status(zh); now != text || wrong != bad {
+					if wrong != bad {
+						systray.SetIcon(map[bool][]byte{false: icon, true: iconBad}[wrong])
+					}
+					text, bad = now, wrong
+					status.SetTitle(text)
+					systray.SetTooltip(cut(brand.Name+"\n"+text, 120))
+				}
+				if now, _ := LoginStart(); now != on { // changed on the page
+					if on = now; on {
+						login.Check()
+					} else {
+						login.Uncheck()
+					}
+				}
 				select {
+				case <-tick.C:
 				case <-open.ClickedCh:
-					show()
+					t.Open()
+				case <-login.ClickedCh:
+					if err := t.SetLoginStart(!on); err != nil {
+						Alert(err.Error())
+					}
 				case <-end.ClickedCh:
 					systray.Quit()
 					return
@@ -147,6 +180,14 @@ func Tray(show func(), quit <-chan struct{}) {
 			}
 		}()
 	}, nil)
+}
+
+// cut keeps a tooltip within what Windows takes.
+func cut(s string, n int) string {
+	if u := windows.StringToUTF16(s); len(u) > n {
+		return windows.UTF16ToString(u[:n-2]) + "…"
+	}
+	return s
 }
 
 func Wait(quit <-chan struct{}) {

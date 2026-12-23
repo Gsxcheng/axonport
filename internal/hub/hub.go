@@ -5,10 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,7 +21,6 @@ import (
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
 	"hub.local/internal/plugin"
-	"hub.local/internal/proc"
 )
 
 type Options struct {
@@ -29,6 +28,7 @@ type Options struct {
 	DataDir    string
 	PluginsDir string
 	Headless   bool
+	Builtin    fs.FS         // the plugins that come with the program, one folder each
 	AskTimeout time.Duration // changed only by tests
 }
 
@@ -46,6 +46,10 @@ type Hub struct {
 	asks    asks
 	calls   *calls
 	made    *made
+
+	stageMu   sync.Mutex
+	stages    map[string]*stage // plugins that the user looks at before they are put in place
+	installMu sync.Mutex
 }
 
 // Broken is a plugin folder that could not be read.
@@ -59,8 +63,11 @@ func New(opt Options) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, made: openMade(opt.DataDir),
+	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main")}
+	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
+		h.Log.Print("cannot clean up: " + err.Error())
+	}
 	return h, os.MkdirAll(opt.PluginsDir, 0o755)
 }
 
@@ -115,7 +122,10 @@ func (h *Hub) runner(id string) (*runner, error) {
 
 // NeedsApproval is returned by Start for a plugin whose files the user has not
 // agreed to run yet, or whose files changed since.
-type NeedsApproval struct {
+type NeedsApproval struct{ Details }
+
+// Details is what a plugin would run on this computer.
+type Details struct {
 	Digest  string            `json:"digest"`
 	Changed bool              `json:"changed"`
 	Folder  string            `json:"folder"`
@@ -137,10 +147,7 @@ func (h *Hub) Start(id, digest string) error {
 	if err != nil {
 		return err
 	}
-	r.mu.Lock()
-	dir := r.plug.Dir
-	r.mu.Unlock()
-	p, err := plugin.Load(dir) // as it is now, not as it was at the last scan
+	p, err := plugin.Load(r.dir()) // as it is now, not as it was at the last scan
 	if err != nil {
 		return err
 	}
@@ -153,39 +160,33 @@ func (h *Hub) Start(id, digest string) error {
 	was := h.store.Plugin(id).Approved
 	if was != p.Digest {
 		if digest != p.Digest {
-			n := &NeedsApproval{Digest: p.Digest, Changed: was != "", Folder: p.Dir, Source: p.Homepage, License: p.License, Version: p.Version}
-			if p.Run != nil {
-				n.Command, n.Env = append([]string{p.Run.Command}, p.Run.Args...), p.Run.Env
-			}
-			if p.HTTP != nil {
-				n.URL = p.HTTP.URL
-			}
-			for _, r := range p.Access {
-				if r.Level == plugin.Allow {
-					n.Free = append(n.Free, r.Tools...)
-				} else if r.Level == plugin.Auto {
-					n.Auto = append(n.Auto, r.Tools...)
-				}
-			}
+			n := approval(p)
+			n.Changed = was != ""
 			return n
 		}
 		if err := h.store.Update(id, func(c *PluginConfig) { c.Approved = digest }); err != nil {
 			return err
 		}
 	}
+	// What runs now runs again the next time this program starts.
+	if err := h.store.Update(id, func(c *PluginConfig) { c.Autostart = true }); err != nil {
+		return err
+	}
 	r.start(p)
 	return nil
 }
 
+// Stop stops a plugin until the user starts it again.
 func (h *Hub) Stop(id string) error {
 	r, err := h.runner(id)
-	if err == nil {
-		r.stop()
+	if err != nil {
+		return err
 	}
-	return err
+	r.stop()
+	return h.store.Update(id, func(c *PluginConfig) { c.Autostart = false })
 }
 
-// Autostart starts what the user marked, as long as its files are unchanged.
+// Autostart starts what ran the last time, as long as its files are unchanged.
 func (h *Hub) Autostart() {
 	h.mu.Lock()
 	var ids []string
@@ -226,49 +227,12 @@ func (h *Hub) Remove(id string) error {
 		return err
 	}
 	r.stop()
-	bin := filepath.Join(h.opt.PluginsDir, ".removed")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		return err
-	}
-	to := filepath.Join(bin, filepath.Base(r.plug.Dir)+"-"+time.Now().Format("20060102-150405"))
-	if err := os.Rename(r.plug.Dir, to); err != nil {
+	if _, err := h.putAway(r.dir()); err != nil {
 		return err
 	}
 	err = h.store.Forget(id)
 	h.Rescan()
 	return err
-}
-
-// Create writes a new plugin folder from the form in the interface. The user
-// typed the command, so it counts as approved.
-func (h *Hub) Create(m plugin.Manifest) error {
-	m.Schema = 1
-	if m.Version == "" {
-		m.Version = "0.1.0"
-	}
-	if err := m.Validate(); err != nil {
-		return err
-	}
-	if _, err := h.runner(m.ID); err == nil {
-		return fmt.Errorf("there is already a plugin with the id %s", m.ID)
-	}
-	dir := filepath.Join(h.opt.PluginsDir, m.ID)
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		return err
-	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, plugin.ManifestName), append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	p, err := plugin.Load(dir)
-	if err != nil {
-		return err
-	}
-	if err := h.store.Update(m.ID, func(c *PluginConfig) { c.Approved = p.Digest }); err != nil {
-		return err
-	}
-	h.Rescan()
-	return nil
 }
 
 // SetSettings stores values from the interface. Unknown keys are refused.
@@ -345,6 +309,9 @@ type View struct {
 	Settings    []SettingView `json:"settings"`
 	Checks      []CheckView   `json:"checks"`
 	Missing     []NeedView    `json:"missing"`
+	Source      *Source       `json:"source,omitempty"`
+	Last        *Entry        `json:"last,omitempty"` // the latest call
+	Why         plugin.Text   `json:"why,omitempty"`  // what a failure means, as far as it can be told
 }
 
 // ToolView is a tool with its level. Set is the user's own choice, Suggested
@@ -411,12 +378,14 @@ type StateView struct {
 	PluginsDir string   `json:"pluginsDir"`
 	DataDir    string   `json:"dataDir"`
 	Asks       []*Ask   `json:"asks"`
+	Builtin    []Choice `json:"builtin"` // that come with the program and are not in place
 }
 
 func (h *Hub) View() StateView {
 	base, root := h.store.Global()
+	last := h.calls.last()
 	h.mu.Lock()
-	out := StateView{Name: brand.Name, Version: h.opt.Version, Plugins: []View{}, Broken: h.broken, MCPAddr: h.mcpAddr, MCPError: h.mcpErr,
+	out := StateView{Name: brand.Name, Version: h.opt.Version, Plugins: []View{}, Broken: slices.Clone(h.broken), MCPAddr: h.mcpAddr, MCPError: h.mcpErr,
 		PublicBase: base, Denied: h.denied.Load(), PluginsDir: h.opt.PluginsDir, DataDir: h.opt.DataDir, Asks: h.Asks()}
 	var rs []*runner
 	for _, r := range h.runners {
@@ -452,13 +421,17 @@ func (h *Hub) View() StateView {
 			port, err := vars.Expand(c.Port)
 			v.Checks = append(v.Checks, CheckView{c.Name, c.Hint, port, err == nil && Listening("127.0.0.1:"+port)})
 		}
-		for _, n := range p.Needs {
-			if _, err := proc.Look(n.Command); err != nil {
-				v.Missing = append(v.Missing, NeedView{n.Command, n.Install[plugin.System()]})
-			}
+		v.Missing = missing(p)
+		v.Source, v.Last = c.Source, last[p.ID]
+		if v.Source == nil && h.builtin(p.ID) {
+			v.Source = &Source{Kind: "builtin"}
+		}
+		if (v.State == Failed || v.State == Retrying) && v.Detail == "error" {
+			v.Why = explain(v.Arg, r.log.Lines())
 		}
 		out.Plugins = append(out.Plugins, v)
 	}
+	out.Builtin = h.Builtin()
 	slices.SortFunc(out.Plugins, func(a, b View) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out
 }

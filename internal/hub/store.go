@@ -16,20 +16,23 @@ import (
 
 // PluginConfig is what the user decided about one plugin on this computer.
 type PluginConfig struct {
-	Autostart bool              `json:"autostart,omitempty"`
-	Approved  string            `json:"approved,omitempty"` // digest the user agreed to run
+	Autostart bool              `json:"autostart,omitempty"` // it ran when the user last looked
+	Approved  string            `json:"approved,omitempty"`  // digest the user agreed to run
 	Settings  map[string]string `json:"settings,omitempty"`
 	// Access is the user's own level by tool. "*" is for the tools that neither
 	// the user nor the plugin says anything about.
 	Access map[string]plugin.Level `json:"access,omitempty"`
 	// Always is what the user allowed for good, by tool: kinds of review.
 	Always map[string][]string `json:"always,omitempty"`
+	// Source is where the plugin came from, unless it came with the program.
+	Source *Source `json:"source,omitempty"`
 }
 
 type configFile struct {
 	PublicBase string                   `json:"publicBase,omitempty"`
 	RootPlugin string                   `json:"rootPlugin,omitempty"`
 	Seeded     bool                     `json:"seeded,omitempty"`
+	Shown      bool                     `json:"shown,omitempty"` // the page was opened once
 	Plugins    map[string]*PluginConfig `json:"plugins,omitempty"`
 }
 
@@ -290,6 +293,17 @@ func (s *Store) SetGlobal(publicBase, rootPlugin string) error {
 	defer s.mu.Unlock()
 	s.cfg.PublicBase, s.cfg.RootPlugin = publicBase, rootPlugin
 	return s.save()
+}
+
+// First says, once, that the page has never been opened on this computer.
+func (s *Store) First() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.Shown {
+		return false
+	}
+	s.cfg.Shown = true
+	return s.save() == nil
 }
 
 // LocalFile is an optional file beside the program that fills in the first

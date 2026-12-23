@@ -51,3 +51,8 @@ func adopt(cmd *exec.Cmd) (group, error) {
 }
 
 func (g group) kill() { windows.TerminateJobObject(g.job, 1) }
+
+// Hide keeps a helper program from opening a console window.
+func Hide(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}
