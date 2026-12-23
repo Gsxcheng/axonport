@@ -120,7 +120,7 @@ function whatRuns(a, settings) {
 
 function approve(p, a) {
   dialog(a.changed ? T.approveChanged(p.name) : T.approveTitle(p.name),
-    h("div", null, h("p", null, T.approveText),
+    h("div", null, a.withdrawn && h("p.warn.bad", null, h("b", null, T.pulledOn), " ", say(a.withdrawn)), h("p", null, T.approveText),
       h("dl", null, whatRuns(a, p.settings),
         row(T.aFolder, a.folder), row(T.aSource, a.source), row(T.aVersion, a.version), row(T.aLicense, a.license), row(T.aFree, (a.free || []).join("  ")), row(T.aAuto, (a.auto || []).join("  ")))),
     () => start(p, "start", a.digest), T.approveGo);
@@ -291,7 +291,9 @@ const toggle = (label, on, set) => h("label.toggle", null,
   h("input", { type: "checkbox", checked: on, onchange: act(async e => { await set(e.target.checked); await refresh(); }) }), label);
 
 // what stands in the way of a plugin, if anything does
-const trouble = p => [reason(p),
+const trouble = p => [
+  p.withdrawn && h("div.reason", null, h("b", null, p.state === "stopped" ? T.pulledOff : T.pulledOn), h("span", null, say(p.withdrawn))),
+  reason(p),
   (p.missing || []).map(m => h("div.notice", null, m.install ? T.missing(m.command) : T.missingNoCmd(m.command),
     m.install && h("div.line", null, h("code", null, m.install), h("button.small", { onclick: act(() => copy(m.install)) }, T.copy)))),
   (p.checks || []).filter(c => !c.ok && p.state !== "stopped").map(c => h("div.notice", null, `${say(c.name)} · ${T.checkOff}`, say(c.hint) && h("span.quiet", null, " ", say(c.hint))))];
@@ -374,6 +376,68 @@ const checked = () => {
 };
 const updatePlugin = p => act(async () => { toast(T.fetchingNew); await preview(await api(`plugins/${p.id}/update`, {}), true); });
 
+/* ---- the market ---- */
+
+let shop = null, asked = "";
+
+// The search box stays while the list below is drawn again.
+function marketPage(main) {
+  const load = async how => { shop = await api("market" + how); if (route()[0] === "market") drawMarket(); };
+  const again = act(async e => { const b = e.currentTarget; b.textContent = T.checking; try { await load("?now"); toast(shop.problem ? T.mOffline : T.mFresh, !!shop.problem); } finally { b.textContent = T.mAgain; } });
+  main.replaceChildren(head(T.tab.market, h("p", null, T.mText), h("button", { onclick: again }, T.mAgain)),
+    h("input.search", { type: "search", placeholder: T.mSearch, "aria-label": T.mSearch, value: asked, spellcheck: false, autocomplete: "off", oninput: e => { asked = e.target.value; drawMarket(); } }),
+    h("div", { id: "shop" }));
+  drawMarket();
+  load("").then(() => load("?look")).catch(() => {});
+}
+
+const system = { windows: "Windows", linux: "Linux", macos: "macOS" };
+
+function listing(l) {
+  const p = l.plugin, here = state.plugins.find(x => x.id === p.id);
+  const get = act(async e => {
+    const b = e.currentTarget, text = b.textContent;
+    b.textContent = T.mGetting;
+    try { await preview(await api("install/market", { id: l.key }), false, !l.tried && l.by); } finally { b.textContent = text; }
+    drawMarket();
+  });
+  return h("details.item", { "data-id": l.key, open: shown.has(l.key), ontoggle: e => { e.target.open ? shown.add(l.key) : shown.delete(l.key); } },
+    h("summary.row", null, face(l.installed && here ? here.state : "stopped"),
+      h("div.who", null, h("h2", null, p.name), h("p", null, say(p.description) || T.mNoWords),
+        h("p.last", null, [l.tried ? p.author || l.by : l.repo, p.license || T.mNoLicense, l.stars > 0 && `★ ${l.stars}`].filter(Boolean).join(" · "))),
+      l.installed ? h("a.pill.on", { href: "#/plugins/" + p.id }, T.mHere)
+        : h("button", { onclick: e => { e.preventDefault(); get(e); }, disabled: !l.supported || !!l.taken }, l.supported ? T.mGet : T.mNotHere)),
+    h("div.more", null, h("dl", null,
+      row(T.aCommand, l.command && readable(l.command.join(" "), p.settings)),
+      row(T.mNeeds, (p.needs || []).map(n => n.command).join("  ")),
+      row(T.fill, (p.settings || []).map(s => say(s.label)).join("　")),
+      row(T.aAuthor, l.tried && p.author), row(T.aVersion, p.version),
+      l.tried && row(T.mTried, `${l.tried.date} · ${l.tried.systems.map(s => system[s] || s).join(", ")}${l.tried.note ? "\n" + say(l.tried.note) : ""}`)),
+      l.taken && h("p.warn", null, T.mTaken(l.taken)), l.loose && h("p.warn", null, T.wLoose),
+      h("p.quiet", null, h("a", { href: l.url, target: "_blank", rel: "noreferrer" }, T.mSource), p.homepage && [" · ", h("a", { href: p.homepage, target: "_blank", rel: "noreferrer" }, T.mHome)])));
+}
+const shown = new Set();
+
+function drawMarket() {
+  const box = document.getElementById("shop");
+  if (!box) return;
+  if (!shop) return box.replaceChildren(h("p.busy", null, T.reading));
+  // What the program knows about its plugins is newer than what the list said.
+  const at = shop.plugins.map(l => ({ ...l, installed: l.installed && state.plugins.some(p => p.id === l.plugin.id), taken: state.plugins.some(p => p.id === l.plugin.id) && l.taken }));
+  const words = asked.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = l => [l.key, l.plugin.id, l.plugin.name, l.plugin.author, ...Object.values(typeof l.plugin.description === "string" ? { x: l.plugin.description } : l.plugin.description || {})].join(" ").toLowerCase();
+  const found = at.filter(l => words.every(w => text(l).includes(w)));
+  const part = (title, hint, list, none) => h("section.shop", null, h("h2", null, title), h("p.quiet", null, hint), list.length ? h("div.box", null, list.map(listing)) : none && h("p.box.pad.quiet", null, none));
+  const ours = found.filter(l => l.tried), others = found.filter(l => !l.tried);
+  box.replaceChildren(...[
+    (ours.length || !words.length) && part(T.mOurs, T.mOursHint, ours),
+    (others.length || !words.length) && part(T.mOthers, T.mOthersHint, others, T.mNobody),
+    !found.length && h("p.box.pad.quiet", null, T.mNothing),
+    h("p.quiet.look", null, shop.from === "builtin" ? T.mBuiltin : [shop.from === "github" ? T.mDirect : T.mMade, h("span", { "data-ago": shop.made }, ago(shop.made))],
+      " · ", h("a", { href: `https://github.com/Gsxcheng/axonport/blob/main/docs/${LANG === "zh" ? "publish.md" : "publish.en.md"}`, target: "_blank", rel: "noreferrer" }, T.mPublish)),
+  ].filter(Boolean));
+}
+
 /* ---- adding and updating ---- */
 
 let way = "text";
@@ -385,7 +449,7 @@ function editCommand(p) {
 }
 
 // preview shows a plugin that came in, before anything of it is in place.
-async function preview(v, update) {
+async function preview(v, update, stranger) {
   const drop = () => api(`stages/${v.stage}/discard`, {}).catch(() => {});
   if (v.choices) {
     let chosen = false;
@@ -403,11 +467,12 @@ async function preview(v, update) {
     return refresh(true);
   }
   const values = {}, r = v.replaces, warn = [
-    !v.supported && T.unsupported, r && r.moved && T.wMoved(r.name), v.loose && T.wLoose,
+    stranger && T.wStranger(stranger), !v.supported && T.unsupported, r && r.moved && T.wMoved(r.name), v.loose && T.wLoose,
   ].filter(Boolean);
   let done = false;
   const d = dialog(r ? T.updateTitle(r.name) : T.installTitle(v.name), h("div", null,
     h("p", null, r ? T.updateText : T.approveText),
+    v.withdrawn && h("p.warn.bad", null, h("b", null, T.pulledOn), " ", say(v.withdrawn)),
     warn.map(w => h("p.warn", null, w)),
     (v.missing || []).map(m => h("div.notice.flat", null, m.install ? T.missing(m.command) : T.missingNoCmd(m.command),
       m.install && h("div.line", null, h("code", null, m.install), h("button.small", { type: "button", onclick: act(() => copy(m.install)) }, T.copy)))),
@@ -461,10 +526,7 @@ function addPage() {
   return [head(T.addTitle, h("p", null, T.addText)), h("section.box.pad", null,
     h("div.kinds", null, kind("text", T.wayText, T.wayTextHint), kind("files", T.wayFiles, T.wayFilesHint), kind("git", T.wayGit, T.wayGitHint)),
     parts.text, parts.files, parts.git, busy),
-  // The plugin market will have its place here, below the ways to add one by hand.
-  state.builtin.length > 0 && h("section.box.pad.shelf", null, h("h2", null, T.builtin), h("p.quiet.lead", null, T.builtinText),
-    state.builtin.map(b => h("div.item", null, h("div.who", null, h("b", null, b.name), h("p", null, say(b.description))),
-      h("button", { onclick: act(async () => preview(await api("install/builtin", { id: b.path }))) }, T.create))))];
+  h("p.quiet.look", null, T.lookInMarket, " ", h("a", { href: "#/market" }, T.tab.market))];
 }
 
 const themes = ["", "light", "dark"];
@@ -502,9 +564,8 @@ function settingsPage() {
 
 /* ---- page ---- */
 
-// The bar on the left holds the parts of the page. A plugin market will get a
-// line of its own here.
-const TABS = ["plugins", "add", "access", "calls", "settings"];
+// The bar on the left holds the parts of the page.
+const TABS = ["plugins", "market", "add", "access", "calls", "settings"];
 const route = () => { const [v, id] = location.hash.replace(/^#\/?/, "").split("/"); return TABS.includes(v) ? [v, v === "plugins" && state.plugins.some(p => p.id === id) ? id : ""] : ["plugins", ""]; };
 function go(v) { location.hash = "/" + v; render(true); }
 addEventListener("hashchange", () => { if (state && !dead) { refresh(true).catch(() => {}); window.scrollTo(0, 0); } });
@@ -523,7 +584,7 @@ function side() {
   const item = t => h("a", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: T.tab[t] }, pixel(t, 1.5), h("span", null, T.tab[t]), t === "plugins" && bad > 0 && h("em", null, bad));
   const logo = h("img", { src: "icon.svg", alt: "", width: 40, height: 40 });
   return h("aside.side", null, h("a.brand", { href: "#/plugins", "aria-label": state.name }, logo, pixel("word", 2)),
-    h("nav", null, item("plugins"), item("add"), h("span.group", null, T.tab.control), item("access"), item("calls"), h("span.group", null, T.tab.program), item("settings")),
+    h("nav", null, item("plugins"), item("market"), item("add"), h("span.group", null, T.tab.control), item("access"), item("calls"), h("span.group", null, T.tab.program), item("settings")),
     h("div.foot", null, u.version && !u.done && h("a.new", { href: "#/plugins", title: T.isOut(u.version), onclick: () => { later = ""; localStorage.removeItem("later"); if (route()[0] === "plugins") render(true); } }, h("span", null, T.isOut(u.version))), h("b", null, state.version)));
 }
 
@@ -540,6 +601,7 @@ function render(force) {
     if (changed) main.replaceChildren(head(T.record), h("section.box.pad", null, h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));
     return calls(changed).catch(() => {});
   }
+  if (name === "market") return changed ? marketPage(main) : drawMarket();
   // The other two hold forms, which stay as they are while someone fills them in.
   if (changed || force) main.replaceChildren(...[name === "add" ? addPage() : settingsPage()].flat(Infinity).filter(Boolean));
 }

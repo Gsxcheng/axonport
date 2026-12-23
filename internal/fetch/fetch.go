@@ -219,8 +219,17 @@ var errMissing = errors.New("not found")
 // Get downloads the files at an address and returns the commit they are from.
 // Public repositories on GitHub need no Git on this computer.
 func Get(ctx context.Context, a Address, dir string) (string, error) {
+	return GetVia(ctx, "", a, dir)
+}
+
+// GetVia is Get through a mirror whose address goes before the usual one. Only
+// for files that are checked afterwards.
+func GetVia(ctx context.Context, mirror string, a Address, dir string) (string, error) {
 	if repo, ok := strings.CutPrefix(a.URL, "https://github.com/"); ok {
-		commit, err := archive(ctx, repo, a.Ref, dir)
+		commit, err := archive(ctx, mirror, repo, a.Ref, dir)
+		if mirror != "" {
+			return commit, err
+		}
 		if !errors.Is(err, errMissing) {
 			return commit, err
 		}
@@ -237,11 +246,11 @@ func offline(err error) error {
 	return plugin.NewProblem("下载不下来，检查一下网络，或在设置里填代理："+err.Error(), "The download failed. Check the network or proxy: "+err.Error())
 }
 
-func archive(ctx context.Context, repo, ref, dir string) (string, error) {
+func archive(ctx context.Context, mirror, repo, ref, dir string) (string, error) {
 	if ref == "" {
 		ref = "HEAD"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, GitHub+"/"+repo+"/archive/"+ref+".zip", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mirror+GitHub+"/"+repo+"/archive/"+ref+".zip", nil)
 	if err != nil {
 		return "", err
 	}

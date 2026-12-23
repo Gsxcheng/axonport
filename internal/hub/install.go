@@ -319,6 +319,9 @@ func (h *Hub) Choose(key, at string) (*Preview, error) {
 	h.stageMu.Unlock()
 	v := &Preview{Details: approval(p).Details, Stage: key, ID: p.ID, Name: p.Name, Description: p.Description, From: from,
 		Loose: p.Loose(), Supported: p.Supported(h.opt.Headless), Settings: []SettingView{}, Missing: missing(p)}
+	if h.opt.Market != nil && from.Kind == "git" {
+		v.Withdrawn = h.opt.Market.Why(from.URL, from.Commit)
+	}
 	filepath.WalkDir(p.Dir, func(_ string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			v.Files++
@@ -361,7 +364,7 @@ func (h *Hub) Choose(key, at string) (*Preview, error) {
 // and nothing new to fill in.
 func agreed(old *NeedsApproval, v *Preview) bool {
 	return slices.Equal(old.Command, v.Command) && old.URL == v.URL && maps.Equal(old.Env, v.Env) &&
-		slices.Equal(old.Free, v.Free) && slices.Equal(old.Auto, v.Auto) && len(v.Missing) == 0 && v.Supported &&
+		v.Withdrawn == nil && slices.Equal(old.Free, v.Free) && slices.Equal(old.Auto, v.Auto) && len(v.Missing) == 0 && v.Supported &&
 		!slices.ContainsFunc(v.Settings, func(s SettingView) bool { return s.Required && !s.Set && s.Default == "" })
 }
 

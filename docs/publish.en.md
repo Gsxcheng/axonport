@@ -1,0 +1,77 @@
+# Put your plugin in the market
+
+[中文](publish.md)
+
+Your plugin stays in **your own GitHub repository**. Give the repository a topic, and the market finds it by itself and shows it under your name. There is nothing to apply for, no pull request, and no review.
+
+## Three steps
+
+1. **Write a `plugin.json`** in a public GitHub repository, best at the top. For most MCP servers this one file is all it takes:
+
+   ```json
+   {
+     "schema": 1,
+     "id": "my-tool",
+     "name": "My Tool",
+     "version": "1.0.0",
+     "description": {
+       "zh": "一句话说清它让 AI 能做什么",
+       "en": "One line on what it lets an AI do"
+     },
+     "author": "Your name",
+     "homepage": "https://github.com/you/my-tool",
+     "license": "MIT",
+     "transport": "stdio",
+     "run": { "command": "uvx", "args": ["some-mcp-server==1.2.3"] },
+     "needs": [
+       { "command": "uvx", "install": { "windows": "winget install --id astral-sh.uv -e" } }
+     ]
+   }
+   ```
+
+   A server that you wrote yourself can lie next to it; start from [`examples/hello`](../examples/hello). A `description` in one language is fine too. The [plugin guide](plugin-guide.md) has every field, in Chinese for now.
+
+2. **Install it yourself first.** In AxonPort, choose Add, then a Git address, and enter your repository. You see whether the command is right and whether it runs.
+
+3. **Give the repository the topic `axonport-plugin`**: the gear next to About on its front page, then Topics. After about an hour it shows in the market under "From everyone".
+
+To take it out, remove the topic. It is gone the next time the list is made, and those who have it keep it.
+
+## What shows up
+
+- The repository is public and not archived.
+- Its `plugin.json` can be read. A misspelled field makes it unreadable; step 2 tells you why.
+- A repository can hold several plugins, one folder each. Up to 20 are listed.
+- The repository as a whole must not be large, so keep models and videos out of it.
+
+When the list cannot be had, the program asks GitHub directly, and then only sees a `plugin.json` at the top.
+
+## New versions
+
+Push your change and raise `version`. The market names an exact commit and is made anew every hour. People who have the plugin see that there is a new version. **If the command changed, they are shown it again**; if not, one click updates it.
+
+## Please
+
+- **Name exact versions**, like `==1.2.3` or `@1.2.3`. Without one, the market warns that each start may run different code.
+- Make passwords, tokens and paths [settings](plugin-guide.md#设置) for the user to fill in, and keep them out of the files.
+- Let only those tools run without asking that surely never touch the user's files, cost money or send anything out. Leave the others out; the user is asked about them.
+- Choose an `id` of your own. Someone who already has a plugin with that id has to remove it before yours can be installed.
+- For someone else's program, give the command that downloads it. Do not copy its code unless its license allows that.
+
+## What the market says, and what it does not
+
+- "Tried by us" are the plugins in `plugins/` and `market/` of this repository. We ran them, and say on which day, on which systems and how. That is no promise that they are safe.
+- "From everyone" has been **looked at by nobody**. The page says so, says it again when you install, and shows the command first.
+- [`market.yml`](../.github/workflows/market.yml) makes the list, with proof signed through GitHub. Programs take a list from nowhere else, and never go back to an older one. It holds a fingerprint of each plugin, so files from a mirror that do not match are not installed.
+
+## A plugin that does harm
+
+[Open an issue](https://github.com/Gsxcheng/axonport/issues) here with the address of the repository and what you saw. If it is urgent or about security, please report the repository to GitHub as well.
+
+Once it is confirmed, we add it to `withdrawn` in [`market/book.json`](../market/book.json):
+
+```json
+{ "repo": "someone/bad-tool", "date": "2026-01-02", "why": { "zh": "它会……", "en": "It …" } }
+```
+
+`path` limits this to one folder and `commits` to certain commits. The plugin then leaves the market. Where it is installed, the program stops it the next time it reads the list and says why; after reading that, the user can still decide to start it again.

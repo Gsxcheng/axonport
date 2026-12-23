@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "git",
+  "name": "Git 仓库",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看一个 Git 仓库的改动和历史，提交和切分支要你同意",
+    "en": "Lets the AI read the changes and history of one Git repository; commits and branches need your yes"
+  },
+  "author": "Model Context Protocol",
+  "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+  "license": "MIT AND Apache-2.0",
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": [
+      "--python",
+      "3.13",
+      "mcp-server-git==2026.12.18",
+      "--repository",
+      "${set:folder}"
+    ]
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "folder",
+      "label": {
+        "zh": "仓库文件夹",
+        "en": "Repository folder"
+      },
+      "hint": {
+        "zh": "里面有 .git 的那个文件夹，它只能看这一个",
+        "en": "The folder that holds .git; it can only reach this one"
+      },
+      "required": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "git_status",
+        "git_diff_unstaged",
+        "git_diff_staged",
+        "git_diff",
+        "git_diff_summary",
+        "git_log",
+        "git_show",
+        "git_branch",
+        "git_remote"
+      ],
+      "level": "allow"
+    }
+  ]
+}

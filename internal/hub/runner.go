@@ -76,6 +76,25 @@ func (r *runner) dir() string {
 	return r.plug.Dir
 }
 
+func (r *runner) id() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.plug.ID
+}
+
+func (r *runner) name() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.plug.Name
+}
+
+// on says whether it runs or tries to.
+func (r *runner) on() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.cancel != nil
+}
+
 func (r *runner) set(s State, detail, arg string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

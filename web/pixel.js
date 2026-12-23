@@ -33,6 +33,18 @@ c..........c
 .....cc.....
 .....cc.....
 .....cc.....`,
+  market: `
+.ccccccccc.
+.c.c.c.c.c.
+ccccccccccc
+c..cc.cc..c
+.cc..c..cc.
+.c.......c.
+.c.ccc...c.
+.c.c.c.c.c.
+.c.c.c...c.
+.c.c.c...c.
+.ccccccccc.`,
   add: `
 cccccccccccc
 c..........c
