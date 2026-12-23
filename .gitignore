@@ -1,0 +1,6 @@
+# Values of one computer. Never commit them.
+axonport.local.json
+/plugins/.removed/
+/dist/
+*.exe
+*.log

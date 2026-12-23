@@ -1,0 +1,7 @@
+{
+  "publicBase": "https://mcp.example.com",
+  "rootPlugin": "blender",
+  "settings": {
+    "telegram": { "folder": "D:\\telegram-mcp" }
+  }
+}

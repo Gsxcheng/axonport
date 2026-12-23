@@ -1,0 +1,11 @@
+AxonPort
+Copyright (c) 2026 AxonPort contributors. MIT License, see LICENSE.
+
+The program contains these libraries, each under its own license:
+
+fyne.io/systray            Apache-2.0      https://github.com/fyne-io/systray
+github.com/godbus/dbus/v5  BSD-2-Clause    https://github.com/godbus/dbus
+golang.org/x/sys           BSD-3-Clause    https://cs.opensource.google/go/x/sys
+The Go standard library    BSD-3-Clause    https://go.dev/LICENSE
+
+Their license texts are in the LICENSES folder.

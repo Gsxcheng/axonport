@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "telegram",
+  "name": "Telegram",
+  "version": "1.1.0",
+  "description": {
+    "zh": "读取你放行的 Telegram 频道和群，需要先装好 telegram-mcp 并登录",
+    "en": "Reads the Telegram chats you allow; needs an installed and signed-in telegram-mcp"
+  },
+  "homepage": "https://github.com/chigwell/telegram-mcp",
+  "license": "Apache-2.0",
+  "transport": "http",
+  "run": {
+    "command": "uv",
+    "args": ["run", "--extra", "proxy", "main.py"],
+    "cwd": "${set:folder}",
+    "env": {
+      "MCP_TRANSPORT": "http",
+      "MCP_HOST": "127.0.0.1",
+      "MCP_PORT": "${set:port}"
+    }
+  },
+  "http": {
+    "url": "http://127.0.0.1:${set:port}/mcp",
+    "headers": { "Host": "${set:host}" }
+  },
+  "needs": [
+    {
+      "command": "uv",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "folder",
+      "label": { "zh": "telegram-mcp 文件夹", "en": "telegram-mcp folder" },
+      "hint": {
+        "zh": "里面有 main.py、.env 和登录会话的那个文件夹",
+        "en": "The folder with main.py, .env and the session file"
+      },
+      "required": true
+    },
+    {
+      "key": "port",
+      "label": { "zh": "端口", "en": "Port" },
+      "default": "18765"
+    },
+    {
+      "key": "host",
+      "label": { "zh": "允许的主机名", "en": "Allowed host name" },
+      "hint": {
+        "zh": "只有 .env 里设了 MCP_ALLOWED_HOSTS 才要填，填其中一个",
+        "en": "Only if .env sets MCP_ALLOWED_HOSTS: one of the names in it"
+      }
+    }
+  ],
+  "access": [
+    {"tools": ["get_admins", "get_bot_info", "get_chat", "get_chats", "get_custom_emoji_pack", "get_custom_emoji_packs", "get_folder", "get_folder_limits", "get_full_chat", "get_full_user", "get_gif_search", "get_history", "get_me", "get_media_info", "get_member_admin_status", "get_message_context", "get_message_link", "get_message_reactions", "get_message_read_by", "get_messages", "get_messages_after", "get_messages_after_batch", "get_participants", "get_photo_sheet", "get_pinned_messages", "get_post_comments", "get_recent_actions", "get_scheduled_messages", "get_send_as", "get_sticker_sets", "get_user_photos", "get_user_status", "incoming_feed_status", "inspect_document", "list_accounts", "list_chats", "list_folders", "list_forum_topic_icons", "list_inline_buttons", "list_messages", "list_photos", "list_topics", "resolve_username", "search_messages", "wait_for_chat_message", "wait_for_events", "wait_for_new_message", "wait_for_settled_message"], "level": "allow"},
+    {"tools": ["open_photo"], "level": "allow", "only": ["chat_id", "photo_id", "message_id", "account"]},
+    {"tools": ["preview_custom_emoji"], "level": "allow", "only": ["document_id", "thumbnail", "account"]}
+  ]
+}

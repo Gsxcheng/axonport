@@ -1,0 +1,298 @@
+// Package admin serves the management page. It only ever listens on this
+// computer, on a port of its own, and is never reachable through the MCP port.
+package admin
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"hub.local/internal/brand"
+	"hub.local/internal/hub"
+	"hub.local/internal/plugin"
+)
+
+// Desktop is what the page can ask of the system it runs on.
+type Desktop interface {
+	ShowWindow()
+	OpenFolder(dir string) error
+	// LoginStart reports whether the program starts at login, and whether it can.
+	LoginStart() (on, can bool)
+	SetLoginStart(on bool) error
+	Quit()
+}
+
+type Server struct {
+	hub     *hub.Hub
+	desk    Desktop
+	addr    string
+	key     string // lets a second start of the program ask this one for its window
+	mu      sync.Mutex
+	tickets map[string]time.Time
+	session map[string]bool
+	seen    time.Time // last sign of an open page
+	pages   http.Handler
+}
+
+func random() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func New(h *hub.Hub, d Desktop, addr string, web fs.FS) *Server {
+	return &Server{hub: h, desk: d, addr: addr, key: random(), tickets: map[string]time.Time{},
+		session: map[string]bool{}, pages: http.FileServerFS(web)}
+}
+
+func (s *Server) Key() string { return s.key }
+
+// Watched says whether a page is open and looking.
+func (s *Server) Watched() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.seen) < 5*time.Second
+}
+
+// Ticket makes an address that opens the page once, within a few minutes. The
+// ticket is after the #, so the browser never sends it as part of the address.
+func (s *Server) Ticket() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := random()
+	s.tickets[t] = time.Now().Add(5 * time.Minute)
+	return "http://" + s.addr + "/#" + t
+}
+
+func (s *Server) redeem(t string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	until, ok := s.tickets[t]
+	delete(s.tickets, t)
+	if !ok || time.Now().After(until) {
+		return ""
+	}
+	id := random()
+	s.session[id] = true
+	return id
+}
+
+// local refuses anything that did not come from the page itself: a name that
+// was pointed at this computer, another site's script, or a tunnel.
+func (s *Server) local(r *http.Request) bool {
+	_, port, _ := net.SplitHostPort(s.addr)
+	host, p, err := net.SplitHostPort(r.Host)
+	if err != nil || p != port || (host != "127.0.0.1" && host != "localhost") {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme != "http" || u.Host != r.Host {
+			return false
+		}
+	}
+	for _, h := range []string{"Cf-Ray", "Cf-Connecting-Ip", "X-Forwarded-For", "Forwarded"} {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func same(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+func reply(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+type request struct {
+	Digest     string            `json:"digest"`
+	On         bool              `json:"on"`
+	Values     map[string]string `json:"values"`
+	Manifest   plugin.Manifest   `json:"manifest"`
+	PublicBase string            `json:"publicBase"`
+	RootPlugin string            `json:"rootPlugin"`
+	Which      string            `json:"which"`
+	Ticket     string            `json:"ticket"`
+	Tool       string            `json:"tool"`
+	Level      plugin.Level      `json:"level"`
+	Answer     string            `json:"answer"`
+	Kind       string            `json:"kind"`
+}
+
+type call func(r *http.Request, q request) (any, error)
+
+func (s *Server) Handler() http.Handler {
+	api := http.NewServeMux()
+	on := func(pattern string, f call) {
+		api.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			var q request
+			if r.Method == http.MethodPost {
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&q); err != nil {
+					reply(w, 400, map[string]string{"error": "bad request: " + err.Error()})
+					return
+				}
+			}
+			v, err := f(r, q)
+			var ask *hub.NeedsApproval
+			switch {
+			case errors.As(err, &ask):
+				reply(w, http.StatusConflict, map[string]any{"approve": ask})
+			case err != nil:
+				reply(w, 400, map[string]string{"error": err.Error()})
+			case v == nil:
+				reply(w, 200, map[string]bool{"ok": true})
+			default:
+				reply(w, 200, v)
+			}
+		})
+	}
+	h := s.hub
+	on("GET /api/state", func(*http.Request, request) (any, error) {
+		on, can := s.desk.LoginStart()
+		return struct {
+			hub.StateView
+			LoginStart    bool `json:"loginStart"`
+			CanLoginStart bool `json:"canLoginStart"`
+		}{h.View(), on, can}, nil
+	})
+	on("GET /api/logs/{id}", func(r *http.Request, _ request) (any, error) { return h.Logs(r.PathValue("id")) })
+	on("POST /api/rescan", func(*http.Request, request) (any, error) { h.Rescan(); return nil, nil })
+	on("POST /api/plugins", func(_ *http.Request, q request) (any, error) { return nil, h.Create(q.Manifest) })
+	on("POST /api/plugins/{id}/start", func(r *http.Request, q request) (any, error) {
+		return nil, h.Start(r.PathValue("id"), q.Digest)
+	})
+	on("POST /api/plugins/{id}/stop", func(r *http.Request, _ request) (any, error) { return nil, h.Stop(r.PathValue("id")) })
+	on("POST /api/plugins/{id}/restart", func(r *http.Request, q request) (any, error) {
+		if err := h.Stop(r.PathValue("id")); err != nil {
+			return nil, err
+		}
+		return nil, h.Start(r.PathValue("id"), q.Digest)
+	})
+	on("POST /api/plugins/{id}/test", func(r *http.Request, _ request) (any, error) {
+		n, err := h.Test(r.Context(), r.PathValue("id"))
+		return map[string]int{"tools": n}, err
+	})
+	token := func(get func(string) (string, error)) call {
+		return func(r *http.Request, _ request) (any, error) {
+			if !h.Has(r.PathValue("id")) {
+				return nil, errors.New("no such plugin")
+			}
+			t, err := get(r.PathValue("id"))
+			return map[string]string{"token": t}, err
+		}
+	}
+	on("POST /api/plugins/{id}/token", token(h.Store().Token))
+	on("POST /api/plugins/{id}/reset-token", token(h.Store().ResetToken))
+	on("POST /api/plugins/{id}/autostart", func(r *http.Request, q request) (any, error) {
+		if !h.Has(r.PathValue("id")) {
+			return nil, errors.New("no such plugin")
+		}
+		return nil, h.Store().Update(r.PathValue("id"), func(c *hub.PluginConfig) { c.Autostart = q.On })
+	})
+	on("POST /api/plugins/{id}/settings", func(r *http.Request, q request) (any, error) {
+		return nil, h.SetSettings(r.PathValue("id"), q.Values)
+	})
+	on("POST /api/plugins/{id}/access", func(r *http.Request, q request) (any, error) {
+		return nil, h.SetAccess(r.PathValue("id"), q.Tool, q.Level)
+	})
+	on("POST /api/plugins/{id}/forget", func(r *http.Request, q request) (any, error) {
+		return nil, h.Forget(r.PathValue("id"), q.Tool, q.Kind)
+	})
+	on("POST /api/asks/{ask}", func(r *http.Request, q request) (any, error) {
+		return nil, h.Answer(r.PathValue("ask"), q.Answer)
+	})
+	on("GET /api/calls", func(*http.Request, request) (any, error) { return h.Calls(), nil })
+	on("GET /api/calls/{call}", func(r *http.Request, _ request) (any, error) {
+		t, err := h.CallArgs(r.PathValue("call"))
+		return map[string]string{"text": t}, err
+	})
+	on("POST /api/plugins/{id}/remove", func(r *http.Request, _ request) (any, error) { return nil, h.Remove(r.PathValue("id")) })
+	on("POST /api/settings", func(_ *http.Request, q request) (any, error) {
+		base := strings.TrimRight(strings.TrimSpace(q.PublicBase), "/")
+		if base != "" {
+			u, err := url.Parse(base)
+			if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.User != nil {
+				return nil, errors.New("the public address must look like https://name.example.com")
+			}
+		}
+		if q.RootPlugin != "" && !h.Has(q.RootPlugin) {
+			return nil, errors.New("no such plugin")
+		}
+		return nil, h.Store().SetGlobal(base, q.RootPlugin)
+	})
+	on("POST /api/login-start", func(_ *http.Request, q request) (any, error) { return nil, s.desk.SetLoginStart(q.On) })
+	on("POST /api/open-folder", func(_ *http.Request, q request) (any, error) {
+		v := h.View()
+		if q.Which == "data" {
+			return nil, s.desk.OpenFolder(v.DataDir)
+		}
+		return nil, s.desk.OpenFolder(v.PluginsDir)
+	})
+	on("POST /api/quit", func(*http.Request, request) (any, error) {
+		time.AfterFunc(300*time.Millisecond, s.desk.Quit)
+		return nil, nil
+	})
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hd := w.Header()
+		hd.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+		hd.Set("X-Content-Type-Options", "nosniff")
+		hd.Set("Referrer-Policy", "no-referrer")
+		hd.Set("Cache-Control", "no-store")
+		if !s.local(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		switch {
+		case r.URL.Path == "/api/hello" && r.Method == http.MethodGet: // for a second start of the program
+			reply(w, 200, map[string]string{"app": brand.ID, "name": brand.Name})
+		case r.URL.Path == "/api/show" && r.Method == http.MethodPost:
+			if !same(r.Header.Get("X-Key"), s.key) {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			s.desk.ShowWindow()
+			reply(w, 200, map[string]bool{"ok": true})
+		case r.URL.Path == "/api/session" && r.Method == http.MethodPost:
+			var q request
+			json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&q)
+			if id := s.redeem(q.Ticket); id != "" {
+				reply(w, 200, map[string]string{"session": id})
+				return
+			}
+			reply(w, http.StatusUnauthorized, map[string]string{"error": "session"})
+		case strings.HasPrefix(r.URL.Path, "/api/"):
+			// The session goes in a header and not in a cookie: cookies are
+			// shared by every port of 127.0.0.1.
+			s.mu.Lock()
+			ok := s.session[r.Header.Get("X-Session")]
+			if ok {
+				s.seen = time.Now()
+			}
+			s.mu.Unlock()
+			if !ok {
+				reply(w, http.StatusUnauthorized, map[string]string{"error": "session"})
+				return
+			}
+			api.ServeHTTP(w, r)
+		case r.Method == http.MethodGet:
+			s.pages.ServeHTTP(w, r)
+		default:
+			http.Error(w, "not found", http.StatusNotFound)
+		}
+	})
+}

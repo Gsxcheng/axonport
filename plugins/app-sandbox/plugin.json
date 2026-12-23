@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "app-sandbox",
+  "name": "App Sandbox",
+  "version": "1.1.0",
+  "description": {
+    "zh": "连接这台电脑上开着的 App Sandbox 虚拟机。它每次启动换的端口和令牌会自动跟上",
+    "en": "Connects to App Sandbox on this computer and follows the port and token it changes at each start"
+  },
+  "homepage": "https://github.com/jamesstringer90/appsandbox",
+  "license": "MIT",
+  "platforms": ["windows"],
+  "transport": "http",
+  "http": {
+    "url": "${json:%ProgramData%/AppSandbox/host.json#mcpEndpoint}",
+    "headers": {
+      "Authorization": "Bearer ${json:%ProgramData%/AppSandbox/host.json#token}"
+    }
+  },
+  "tools": { "deny": ["vm_delete", "host_shutdown"] },
+  "access": [
+    {"tools": ["api_version", "host_status", "host_monitors", "grid_status", "vm_list", "vm_status", "template_list", "template_status", "display_status", "snapshot_list", "file_transfer_list", "file_transfer_status", "screenshot", "input_status", "input_wait_for_control", "input_finish", "ssh_read", "ssh_close"], "level": "allow"},
+    {"tools": ["file_transfer_start", "file_transfer_batch"], "level": "ask", "note": {"zh": "会在虚拟机和这台电脑之间复制文件，看清两边的路径。", "en": "Copies files between the VM and this computer; check both paths."}}
+  ]
+}
