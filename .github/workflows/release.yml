@@ -90,11 +90,16 @@ jobs:
         with:
           name: release
           path: dist
-      # A draft until every file is there, so that nobody finds half a release.
+      # The tag can come from a push, or from "Publish release" on the web, and
+      # then the release is there already. Programs look for update.json, so it
+      # comes last: nobody finds half a release.
       - run: |
-          mv dist/notes.md .
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "AxonPort $GITHUB_REF_NAME" --notes-file notes.md
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          mv dist/notes.md dist/update.json .
+          tag="$GITHUB_REF_NAME"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --verify-tag --title "AxonPort $tag" --notes-file notes.md
+          gh release upload "$tag" dist/* --clobber
+          gh release upload "$tag" update.json --clobber
+          gh release edit "$tag" --draft=false --latest --title "AxonPort $tag" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
