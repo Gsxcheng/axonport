@@ -2,8 +2,9 @@ AxonPort
 Copyright (c) 2026 AxonPort contributors. MIT License, see LICENSE.
 
 The program contains libraries of others, each under its own license. Their
-names and license texts are in web/third-party.txt, which the program shows
-under Settings > Licenses. It is made by: go run ./tools/licenses
+names and license texts are in web/third-party.txt. The program shows them under
+Settings > Licenses, and the zip of a release holds them as THIRD-PARTY
+LICENSES.txt. The file is made by: go run ./tools/licenses
 
 internal/update/trusted_root.json holds the public roots of trust of Sigstore
 (https://www.sigstore.dev), as given in its npm package @sigstore/tuf.
