@@ -14,7 +14,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
 
-> **早期版本（v0.5）。** 自动测试在 Windows 和 Linux 上都通过。0.4 在一台 Windows 11 上连着真的 Blender 用过；0.5 的新页面、小窗和更新功能目前只在模拟的 Windows（Wine）上点过。
+> **早期版本（v0.5）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
 
 ## 开始用
 
@@ -177,7 +177,7 @@ The approach draws on the automatic review in [OpenAI Codex](https://github.com/
 
 For stronger isolation, run Blender under a separate limited account or in a virtual machine.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.5). The automated tests pass on Windows and Linux. Version 0.4 has been used on a Windows 11 computer with a real Blender; the new page, the small window and the updates of 0.5 have only been tried on a simulated Windows (Wine) so far.
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.5). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
 
 Planned: a plugin market fed by a public, reviewed index, a server version with Docker and a login, and MCP 2026-07-28.
 
