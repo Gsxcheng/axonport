@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "filesystem",
-  "name": "文件夹 Filesystem",
+  "name": "Filesystem",
   "version": "1.0.0",
   "description": {
     "zh": "让 AI 读你选的一个文件夹，改动里面的文件要你同意",

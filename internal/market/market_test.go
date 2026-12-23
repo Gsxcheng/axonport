@@ -118,7 +118,7 @@ func TestOwn(t *testing.T) {
 			t.Error("twice:", m.ID)
 		}
 		ids[m.ID] = true
-		if p.Tried == nil || len(p.Tried.Systems) == 0 || m.License == "" || m.Homepage == "" || m.Description["zh"] == "" || m.Description["en"] == "" {
+		if p.Tried == nil || len(p.Tried.Systems) == 0 || m.License == "" || m.Author == "" || m.Homepage == "" || m.Description["zh"] == "" || m.Description["en"] == "" {
 			t.Errorf("%s says too little: %+v", p.Key(), p)
 		}
 		if m.Loose() {

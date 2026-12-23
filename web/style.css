@@ -118,10 +118,11 @@ select.level { width: auto; max-width: 260px; font: 600 13.5px "Segoe UI", "Micr
 .access li:has(.known) { flex-wrap: wrap; } .known { list-style: none; flex: 1 0 100%; margin: 0; padding: 2px 0 2px 14px; border-left: 4px solid var(--green); } .known li { border: 0; padding: 3px 0; font-size: 13.5px; } .known span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- the market ---- */
-input.search:not([type=checkbox]):not([type=radio]) { max-width: 420px; font-family: inherit; margin-bottom: 22px; }
+input.search:not([type=checkbox]):not([type=radio]) { max-width: 420px; font-family: inherit; } #shop { margin-top: 22px; }
 .shop > h2 { margin-bottom: 2px; } .shop > .quiet { font-size: 14px; margin-bottom: 12px; max-width: 760px; } .shop > p.box { max-width: none; font-size: 14px; margin-bottom: 26px; }
 details.item { display: block; padding: 0; border: 0; } details.item + details.item { border-top: 1.5px solid var(--thin); }
 .item > summary { list-style: none; color: inherit; font-weight: 400; } .item > summary::-webkit-details-marker { display: none; } .item > summary:hover h2 { color: var(--blue); } .item .socket svg { width: 42px; height: 42px; }
+.item > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin-left: 4px; border: solid var(--soft); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translate(-2px, -2px); } .item[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); }
 .item .more { padding: 0 18px 16px 74px; font-size: 14px; } .item .more .warn { margin-bottom: 10px; }
 a.pill.on { background: none; color: var(--live); border: 1.5px solid currentColor; font-size: 13px; padding: 3px 10px; text-decoration: none; }
 .warn.bad { background: var(--wrong); border-color: var(--red); }

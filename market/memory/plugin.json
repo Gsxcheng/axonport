@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "memory",
-  "name": "记事本 Memory",
+  "name": "Memory",
   "version": "1.0.0",
   "description": {
     "zh": "给 AI 一个存在你电脑上的记事本，下次对话还能查",

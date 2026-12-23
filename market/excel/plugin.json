@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "excel",
-  "name": "Excel 表格",
+  "name": "Excel",
   "version": "1.0.0",
   "description": {
     "zh": "让 AI 读写 Excel 文件、做图表和透视表，不用装 Excel",
