@@ -27,18 +27,32 @@ import (
 	"hub.local/internal/desktop"
 	"hub.local/internal/dial"
 	"hub.local/internal/hub"
+	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 	"hub.local/internal/update"
 )
 
-var version = "0.5.0"
+var version = "0.6.0"
 
 //go:embed web
 var webFS embed.FS
 
 //go:embed all:plugins
 var pluginsFS embed.FS
+
+//go:embed market
+var marketFS embed.FS
+
+// ownFS holds plugins/ and market/ side by side, as the repository does.
+type ownFS struct{}
+
+func (ownFS) Open(name string) (fs.File, error) {
+	if name == "plugins" || strings.HasPrefix(name, "plugins/") {
+		return pluginsFS.Open(name)
+	}
+	return marketFS.Open(name)
+}
 
 const localFile = brand.ID + ".local.json"
 
@@ -144,6 +158,8 @@ func status(h hub.Health, chinese bool) (string, bool) {
 	switch {
 	case h.PortBad:
 		return pick("外面连不进来，点开看原因", "Nothing can connect, open the page to see why"), true
+	case len(h.Pulled) > 0:
+		return fmt.Sprintf(pick("%s 被市场下架，先停了，点开看原因", "%s was withdrawn and stopped, open the page to see why"), list(h.Pulled)), true
 	case len(h.Bad) > 0:
 		return fmt.Sprintf(pick("%s 没在运行，点开看原因", "%s stopped, open the page to see why"), list(h.Bad)), true
 	case h.Running+h.Waiting == 0:
@@ -386,7 +402,13 @@ func run() error {
 		return err
 	}
 	builtin, _ := fs.Sub(pluginsFS, "plugins")
-	h, err := hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin})
+	own, err := market.Own(ownFS{})
+	if err != nil {
+		return err
+	}
+	var h *hub.Hub
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS,
+		Market: market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
 		return err
 	}
@@ -402,7 +424,7 @@ func run() error {
 	updater := update.New(update.Options{Version: version, DataDir: *dataDir, Exe: exe, Can: runtime.GOOS == "windows" && !*headless,
 		Client: dial.Client, Prefix: func() string { return dial.Get().Prefix }, Log: h.Log.Print,
 		Idle:    func() bool { return h.Idle(5*time.Minute) && !d.srv.Watched() },
-		Restart: d.restart, Also: func(ctx context.Context) { h.CheckPlugins(ctx) }})
+		Restart: d.restart, Also: func(ctx context.Context) { h.RefreshMarket(ctx, false); h.CheckPlugins(ctx) }})
 	d.srv.Update = updater
 	if before != nil {
 		d.srv.Resume(before.Sessions)

@@ -11,10 +11,11 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **互不影响**：每个插件是独立的进程，一个崩了会自己重启，别的照常。
 - **接隧道方便**：只开一个端口。加插件不用再改隧道，地址是 `https://你的域名/<插件>/mcp`。
 - **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在屏幕右下角弹一个小窗，说清要做什么，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
+- **插件市场**：能搜，看得到说明、作者、许可证和它要运行的命令，点一下就装。谁都能把自己仓库里的插件[放上来](docs/publish.md)。
 - **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
 
-> **早期版本（v0.5）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
+> **早期版本（v0.6）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
 
 ## 开始用
 
@@ -28,7 +29,14 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 ## 加插件
 
-在页面的「添加」里选一种：
+**从「插件市场」里装**：点「安装」，看过它要运行的命令再确认。分成两组：
+
+- **我们试过的**：放在本仓库里，每个都真的跑过，写着哪天、在什么系统上、怎么试的。这不是安全保证。
+- **大家做的**：作者放在自己的 GitHub 仓库里，加了标签 `axonport-plugin` 就会自动出现。**没有人审核过**，只装信得过的。
+
+出了问题的插件会从市场里拿掉；装了的人，软件会停掉它并说明原因。想把自己的放上去，见[把你的插件放进市场](docs/publish.md)。
+
+**自己填**，在页面的「添加」里选一种：
 
 | 方式 | 填什么 |
 | --- | --- |
@@ -134,18 +142,19 @@ go test ./...
 GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 ```
 
+插件市场的目录由 `.github/workflows/market.yml` 每小时更新一次，放在 `market` 分支上。GitHub 会在仓库 60 天没有动静后停掉定时任务，到 Actions 页面点一下就能恢复；停着的时候，软件会直接去问 GitHub。
+
 发布用的压缩包由 `.github/workflows/release.yml` 编译、签证明并核对，推一个 `v` 开头的标签，或者在 Releases 页面上用这样的标签新建一个发布，才会发布。加了或换了依赖，跑一遍 `go run ./tools/licenses`，更新打包进程序的许可证。
 
 图标和版本信息在 `winres/`，改完用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64` 重新生成。
 
 ## 之后
 
-- 插件市场：大家发布插件，别人在网页上浏览、一键安装。目录是 GitHub 上一份公开的、经过审核的索引；安装时照样先给你看要运行的命令
 - 服务器版：Docker 镜像，管理界面加登录
 - 支持 MCP 2026-07-28 的无状态协议（现在的新客户端会自动退回旧协议）
 - macOS 和 Linux 的托盘
 
-插件加本地网关、自己更新和左侧选项栏的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
+插件加本地网关、大家各自用自己的仓库放插件、自己更新和左侧选项栏的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
 
 自动审批的做法参考了 [OpenAI Codex](https://github.com/openai/codex)（Apache-2.0）和 [toolgate](https://github.com/RiskAverseTech/toolgate)（MIT）：先过固定规则，代码里写的话只当证据、不当指令，拿不准就问人。规则和代码都是自己写的，没有复制它们的内容。
 
@@ -167,18 +176,20 @@ It is a single Windows executable that sits quietly in the tray: the icon opens 
 
 The page only listens on this computer and opens through a one-time ticket from the tray icon.
 
+**The market** can be searched and shows what a plugin does, its author, its license and the command it runs, and installs it with one click after you have seen that command. Some plugins are tried by us: they lie in this repository, we ran each of them, and the page says when, where and how, which is no promise that they are safe. All others lie in their authors' own GitHub repositories and show up by themselves through the topic `axonport-plugin`. **Nobody has reviewed those.** A plugin that turns out to do harm is taken out, and stopped with the reason where it is installed. See [how to put yours there](docs/publish.en.md).
+
 **You decide what a client may do.** Every tool is set to allow, auto, ask or off. "Ask" opens a small window at the bottom right of the screen that says which plugin wants to do what, with the full arguments one click away, and the call goes on only when you agree. It never takes the keyboard, so typing elsewhere cannot answer it; no answer within two minutes means no. Tools that nobody classified are asked about. The levels can only be changed on that computer, never through MCP, and every call is kept in a local record. This does not make approved code safe: code you allow has all the rights of your account.
 
 **Auto** is for tools that run Python, such as Blender's. Fixed rules read the code: ordinary modelling in the open scene runs at once, and nothing is sent anywhere. Everything else opens a window that says in one line what the code does, with three buttons: refuse, allow once, always allow. "Always" remembers that kind of action, such as making new files in one folder or reaching one site, and not the whole tool; code with several kinds passes only when each one is remembered. Deleting or overwriting existing files, starting programs, installs, credentials and code put together at run time can only be allowed one call at a time. What was remembered is listed on the page and can be taken back there. **This is not a security boundary**: rules that read Python can be got round.
 
 **It keeps itself up to date.** New versions show on the page and in the tray menu, and one click installs them; it can also do that by itself while the computer is idle, or not look at all. Before anything is installed it checks the [attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that GitHub built the file from this repository at that version. If the new version does not start, the old one and its settings come back by themselves. A proxy, a mirror for GitHub and package mirrors in China are in the settings.
 
-The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The plugin idea comes from [Magpie](https://github.com/yetone/magpie).
+The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The ideas of plugins, and of authors keeping them in their own repositories, come from [Magpie](https://github.com/yetone/magpie).
 
 For stronger isolation, run Blender under a separate limited account or in a virtual machine.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.5). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.6). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
 
-Planned: a plugin market fed by a public, reviewed index, a server version with Docker and a login, and MCP 2026-07-28.
+Planned: a server version with Docker and a login, and MCP 2026-07-28.
 
 License: [MIT](LICENSE). The libraries in the program keep their own licenses, see [NOTICE](NOTICE) and [web/third-party.txt](web/third-party.txt).

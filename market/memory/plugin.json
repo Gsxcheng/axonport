@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "memory",
+  "name": "记事本 Memory",
+  "version": "1.0.0",
+  "description": {
+    "zh": "给 AI 一个存在你电脑上的记事本，下次对话还能查",
+    "en": "Gives the AI a notebook on your computer that later chats can look things up in"
+  },
+  "author": "Model Context Protocol",
+  "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+  "license": "MIT AND Apache-2.0",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@modelcontextprotocol/server-memory@2.2.4"
+    ],
+    "env": {
+      "MEMORY_FILE_PATH": "${data}/memory.jsonl"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node",
+        "linux": "sudo apt install nodejs npm"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "read_graph",
+        "search_nodes",
+        "open_nodes",
+        "create_entities",
+        "create_relations",
+        "add_observations"
+      ],
+      "level": "allow"
+    }
+  ]
+}

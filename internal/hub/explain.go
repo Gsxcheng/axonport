@@ -68,6 +68,7 @@ type Health struct {
 	Running int
 	Waiting int
 	Bad     []string // names of plugins that should run and do not
+	Pulled  []string // names of plugins that were stopped because the market took them out
 	PortBad bool     // nothing can connect
 }
 
@@ -80,6 +81,10 @@ func (h *Hub) Health() (out Health) {
 	}
 	h.mu.Unlock()
 	for _, r := range rs {
+		if id := r.id(); h.pulled(id) {
+			out.Pulled = append(out.Pulled, r.name())
+			continue
+		}
 		r.mu.Lock()
 		switch r.state {
 		case Running:

@@ -27,6 +27,8 @@ type PluginConfig struct {
 	Always map[string][]string `json:"always,omitempty"`
 	// Source is where the plugin came from, unless it came with the program.
 	Source *Source `json:"source,omitempty"`
+	// Despite names the warning of the market that the user started it despite of.
+	Despite string `json:"despite,omitempty"`
 }
 
 type configFile struct {

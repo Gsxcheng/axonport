@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "excel",
+  "name": "Excel 表格",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 读写 Excel 文件、做图表和透视表，不用装 Excel",
+    "en": "Lets the AI read and write Excel files, charts and pivot tables, without Excel"
+  },
+  "author": "Haris Musa",
+  "homepage": "https://github.com/haris-musa/excel-mcp-server",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": [
+      "--python",
+      "3.13",
+      "excel-mcp-server==2.5.8",
+      "stdio"
+    ]
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "*"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "它能读写你电脑上任何位置的 Excel 文件",
+        "en": "It can read and write Excel files anywhere on your computer"
+      }
+    }
+  ]
+}

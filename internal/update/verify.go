@@ -30,7 +30,7 @@ var trustedRoot []byte
 
 const (
 	repository = "https://github.com/Gsxcheng/axonport"
-	workflow   = repository + "/.github/workflows/release.yml"
+	workflows  = repository + "/.github/workflows/"
 	issuer     = "https://token.actions.githubusercontent.com"
 	provenance = "https://slsa.dev/provenance/"
 )
@@ -53,7 +53,11 @@ func CheckFiles(dir, ref string, names ...string) error {
 }
 
 // prove checks that proof covers a file with this SHA-256, built from ref.
-func prove(proof []byte, sum, ref string) error {
+func prove(proof []byte, sum, ref string) error { return Prove(proof, sum, "release.yml", ref) }
+
+// Prove checks that a workflow of our repository made a file with this
+// SHA-256, running for ref.
+func Prove(proof []byte, sum, workflow, ref string) error {
 	digest, err := hex.DecodeString(sum)
 	if err != nil || len(digest) != 32 {
 		return errors.New("not a SHA-256")
@@ -70,7 +74,7 @@ func prove(proof []byte, sum, ref string) error {
 	if err != nil {
 		return err
 	}
-	san, err := verify.NewSANMatcher(workflow+"@"+ref, "")
+	san, err := verify.NewSANMatcher(workflows+workflow+"@"+ref, "")
 	if err != nil {
 		return err
 	}

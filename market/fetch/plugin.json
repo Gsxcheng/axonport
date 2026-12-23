@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "fetch",
+  "name": "读网页 Fetch",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 打开一个网址，把网页内容读成文字",
+    "en": "Lets the AI open a web address and read the page as text"
+  },
+  "author": "Model Context Protocol",
+  "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+  "license": "MIT AND Apache-2.0",
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": [
+      "--python",
+      "3.13",
+      "mcp-server-fetch==2026.12.18"
+    ]
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "fetch"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "它从你的电脑上打开这个网址，包括只有你这里能打开的地址",
+        "en": "It opens the address from your computer, also one that only you can reach"
+      }
+    }
+  ]
+}

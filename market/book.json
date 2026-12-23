@@ -1,0 +1,87 @@
+{
+  "tried": {
+    "plugins/blender": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows"
+      ],
+      "note": {
+        "zh": "在 Windows 11 上连着真的 Blender 5.2 用过",
+        "en": "Used on Windows 11 with a real Blender 5.2"
+      }
+    },
+    "plugins/telegram": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows"
+      ],
+      "note": {
+        "zh": "只用替身试过，还没连过真的程序",
+        "en": "Only tried against a stand-in, not with the real program yet"
+      }
+    },
+    "plugins/openchatcut": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows"
+      ],
+      "note": {
+        "zh": "只用替身试过，还没连过真的程序",
+        "en": "Only tried against a stand-in, not with the real program yet"
+      }
+    },
+    "plugins/app-sandbox": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows"
+      ],
+      "note": {
+        "zh": "只用替身试过，还没连过真的程序",
+        "en": "Only tried against a stand-in, not with the real program yet"
+      }
+    },
+    "market/excel": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    },
+    "market/fetch": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    },
+    "market/filesystem": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    },
+    "market/git": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    },
+    "market/memory": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    },
+    "market/time": {
+      "date": "2026-12-23",
+      "systems": [
+        "windows",
+        "linux"
+      ]
+    }
+  },
+  "withdrawn": []
+}

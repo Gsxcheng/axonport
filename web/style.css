@@ -95,7 +95,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--fill); width: 17px
 .toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .gap { margin-top: 18px; } .fill { margin-top: 18px; } .rest { margin-top: 24px; padding-top: 20px; border-top: 1.5px solid var(--thin); }
 .busy { margin-top: 14px; font-weight: 700; } .busy::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 10px; background: var(--gold); animation: blink 1s steps(2) infinite; }
-.item { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-top: 1.5px solid var(--thin); }
 .choices { display: grid; gap: 8px; } .choice { text-align: left; white-space: normal; padding: 10px 14px; } .choice b, .choice small { display: block; overflow-wrap: anywhere; font-weight: 400; } .choice b { font-weight: 700; }
 .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
 .kind { display: flex; gap: 10px; padding: 10px 12px; border: var(--edge); border-radius: 6px; cursor: pointer; } .kind:has(:checked) { background: var(--tint); } .kind b, .kind small { display: block; line-height: 1.45; }
@@ -117,6 +116,15 @@ select.level { width: auto; max-width: 260px; font: 600 13.5px "Segoe UI", "Micr
 .access { list-style: none; padding: 0; margin: 0; } .access li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1.5px solid var(--thin); }
 .access li > div { flex: 1; min-width: 0; } .access small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .access b { font-size: 14px; }
 .access li:has(.known) { flex-wrap: wrap; } .known { list-style: none; flex: 1 0 100%; margin: 0; padding: 2px 0 2px 14px; border-left: 4px solid var(--green); } .known li { border: 0; padding: 3px 0; font-size: 13.5px; } .known span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- the market ---- */
+input.search:not([type=checkbox]):not([type=radio]) { max-width: 420px; font-family: inherit; margin-bottom: 22px; }
+.shop > h2 { margin-bottom: 2px; } .shop > .quiet { font-size: 14px; margin-bottom: 12px; max-width: 760px; } .shop > p.box { max-width: none; font-size: 14px; margin-bottom: 26px; }
+details.item { display: block; padding: 0; border: 0; } details.item + details.item { border-top: 1.5px solid var(--thin); }
+.item > summary { list-style: none; color: inherit; font-weight: 400; } .item > summary::-webkit-details-marker { display: none; } .item > summary:hover h2 { color: var(--blue); } .item .socket svg { width: 42px; height: 42px; }
+.item .more { padding: 0 18px 16px 74px; font-size: 14px; } .item .more .warn { margin-bottom: 10px; }
+a.pill.on { background: none; color: var(--live); border: 1.5px solid currentColor; font-size: 13px; padding: 3px 10px; text-decoration: none; }
+.warn.bad { background: var(--wrong); border-color: var(--red); }
 
 /* ---- calls that wait, and the record ---- */
 .question { background: var(--card); border: var(--edge); border-left: 8px solid var(--gold); border-radius: 6px; box-shadow: var(--hard); padding: 18px 20px; margin-bottom: 26px; } .question h2 { overflow-wrap: anywhere; }
@@ -142,6 +150,6 @@ dl { margin: 0; } dt { font-size: 13.5px; color: var(--soft); } dd { margin: 3px
 @media (max-width: 640px) {
   #app { display: block; } #page { padding: 18px 14px 40px; }
   .side { height: auto; flex-direction: row; gap: 10px; padding: 8px 12px; border-right: 0; border-bottom: var(--edge); z-index: 2; } .brand { padding: 0; } .side nav { display: flex; flex: 1; justify-content: space-between; } .side .group { display: none; } .foot { display: none; }
-  .row { flex-wrap: wrap; } .open { flex-basis: 100%; } .reason, .plugin > .notice { margin-left: 18px; } .kinds { grid-template-columns: 1fr; } .line { flex-wrap: wrap; }
+  .row { flex-wrap: wrap; } .open { flex-basis: 100%; } .reason, .plugin > .notice { margin-left: 18px; } .kinds { grid-template-columns: 1fr; } .item .more { padding-left: 18px; } .line { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

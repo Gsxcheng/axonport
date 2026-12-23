@@ -261,6 +261,14 @@ func (s *Server) Handler() http.Handler {
 	on("POST /api/install/text", func(_ *http.Request, q request) (any, error) { return some(h.PrepareText(q.Text, q.Name, q.ID)) })
 	on("POST /api/install/git", func(r *http.Request, q request) (any, error) { return some(h.PrepareGit(r.Context(), q.URL)) })
 	on("POST /api/install/builtin", func(_ *http.Request, q request) (any, error) { return some(h.PrepareBuiltin(q.ID)) })
+	on("GET /api/market", func(r *http.Request, _ request) (any, error) {
+		// What is here at once; with "look" or "now" after asking for the latest.
+		if q := r.URL.Query(); q.Has("look") || q.Has("now") {
+			h.RefreshMarket(r.Context(), q.Has("now"))
+		}
+		return h.Market(), nil
+	})
+	on("POST /api/install/market", func(r *http.Request, q request) (any, error) { return some(h.PrepareMarket(r.Context(), q.ID)) })
 	on("GET /api/plugins/{id}/command", func(r *http.Request, _ request) (any, error) {
 		t, err := h.Command(r.PathValue("id"))
 		return map[string]string{"text": t}, err

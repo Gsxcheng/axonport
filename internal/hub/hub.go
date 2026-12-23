@@ -21,6 +21,7 @@ import (
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
 	"hub.local/internal/dial"
+	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 )
 
@@ -29,8 +30,10 @@ type Options struct {
 	DataDir    string
 	PluginsDir string
 	Headless   bool
-	Builtin    fs.FS         // the plugins that come with the program, one folder each
-	AskTimeout time.Duration // changed only by tests
+	Builtin    fs.FS          // the plugins that come with the program, one folder each
+	AskTimeout time.Duration  // changed only by tests
+	Market     *market.Client // may be nil
+	Own        fs.FS          // our repository's market folder, for listings that name no commit
 }
 
 type Hub struct {
@@ -141,6 +144,8 @@ type Details struct {
 	Version string            `json:"version"`
 	Free    []string          `json:"free"` // tools it wants to use without asking
 	Auto    []string          `json:"auto"` // and those where fixed rules decide when to ask
+	// Withdrawn says why the plugin was taken out of the market.
+	Withdrawn plugin.Text `json:"withdrawn,omitempty"`
 }
 
 func (*NeedsApproval) Error() string { return "this plugin has not been approved yet" }
@@ -161,7 +166,18 @@ func (h *Hub) Start(id, digest string) error {
 	if !p.Supported(h.opt.Headless) {
 		return errors.New("this plugin does not support this system")
 	}
-	was := h.store.Plugin(id).Approved
+	c := h.store.Plugin(id)
+	was := c.Approved
+	if why := h.withdrawn(id); why != nil && c.Despite != why.key() {
+		if digest != p.Digest {
+			n := approval(p)
+			n.Withdrawn = plugin.Text(why)
+			return n
+		}
+		if err := h.store.Update(id, func(c *PluginConfig) { c.Despite = why.key() }); err != nil {
+			return err
+		}
+	}
 	if was != p.Digest {
 		if digest != p.Digest {
 			n := approval(p)
@@ -314,9 +330,10 @@ type View struct {
 	Checks      []CheckView   `json:"checks"`
 	Missing     []NeedView    `json:"missing"`
 	Source      *Source       `json:"source,omitempty"`
-	Update      *Newer        `json:"update,omitempty"` // at its Git address
-	Last        *Entry        `json:"last,omitempty"`   // the latest call
-	Why         plugin.Text   `json:"why,omitempty"`    // what a failure means, as far as it can be told
+	Update      *Newer        `json:"update,omitempty"`    // at its Git address
+	Last        *Entry        `json:"last,omitempty"`      // the latest call
+	Why         plugin.Text   `json:"why,omitempty"`       // what a failure means, as far as it can be told
+	Withdrawn   plugin.Text   `json:"withdrawn,omitempty"` // why the market no longer has it
 }
 
 // ToolView is a tool with its level. Set is the user's own choice, Suggested
@@ -435,6 +452,7 @@ func (h *Hub) View() StateView {
 		if v.Source == nil && h.builtin(p.ID) {
 			v.Source = &Source{Kind: "builtin"}
 		}
+		v.Withdrawn = plugin.Text(h.withdrawn(p.ID))
 		if (v.State == Failed || v.State == Retrying) && v.Detail == "error" {
 			v.Why = explain(v.Arg, r.log.Lines())
 		}

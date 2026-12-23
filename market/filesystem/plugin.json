@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "filesystem",
+  "name": "文件夹 Filesystem",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 读你选的一个文件夹，改动里面的文件要你同意",
+    "en": "Lets the AI read one folder you choose; changing files in it needs your yes"
+  },
+  "author": "Model Context Protocol",
+  "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+  "license": "MIT AND Apache-2.0",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@modelcontextprotocol/server-filesystem@2.5.0",
+      "${set:folder}"
+    ]
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node",
+        "linux": "sudo apt install nodejs npm"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "folder",
+      "label": {
+        "zh": "文件夹",
+        "en": "Folder"
+      },
+      "hint": {
+        "zh": "它只能碰这个文件夹里的东西。里面的文件 AI 都能读，别选放密码的地方",
+        "en": "It can only reach this folder. The AI can read every file in it, so choose none that holds passwords"
+      },
+      "required": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "read_file",
+        "read_text_file",
+        "read_media_file",
+        "read_multiple_files",
+        "list_directory",
+        "list_directory_with_sizes",
+        "directory_tree",
+        "search_files",
+        "get_file_info",
+        "list_allowed_directories"
+      ],
+      "level": "allow"
+    }
+  ]
+}

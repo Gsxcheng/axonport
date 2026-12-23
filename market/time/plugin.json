@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "time",
+  "name": "时间 Time",
+  "version": "1.0.0",
+  "description": {
+    "zh": "告诉 AI 现在几点，换算不同时区",
+    "en": "Tells the AI what time it is and converts between time zones"
+  },
+  "author": "Model Context Protocol",
+  "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+  "license": "MIT AND Apache-2.0",
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": [
+      "--python",
+      "3.13",
+      "mcp-server-time==2026.12.18"
+    ]
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "get_current_time",
+        "convert_time",
+        "get_time_ago"
+      ],
+      "level": "allow"
+    }
+  ]
+}

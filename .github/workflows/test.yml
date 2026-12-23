@@ -27,3 +27,22 @@ jobs:
         with:
           name: axonport-windows
           path: axonport.exe
+
+  # The plugins that we say we have tried, each started once by the program
+  # itself, with the versions they name.
+  market:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: go run ./tools/market -try
