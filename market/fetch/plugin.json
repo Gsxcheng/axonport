@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "fetch",
-  "name": "读网页 Fetch",
+  "name": "Fetch",
   "version": "1.0.0",
   "description": {
     "zh": "让 AI 打开一个网址，把网页内容读成文字",

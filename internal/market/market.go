@@ -61,6 +61,7 @@ type Listing struct {
 
 // Tried says what we did with a plugin of our own repository. It is no promise.
 type Tried struct {
+	Author  string   `json:"author,omitempty"` // of the program, where plugin.json does not say
 	Date    string   `json:"date"`
 	Systems []string `json:"systems"`
 	Note    Text     `json:"note,omitempty"`

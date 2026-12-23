@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "git",
-  "name": "Git 仓库",
+  "name": "Git",
   "version": "1.0.0",
   "description": {
     "zh": "让 AI 看一个 Git 仓库的改动和历史，提交和切分支要你同意",

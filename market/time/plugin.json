@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "time",
-  "name": "时间 Time",
+  "name": "Time",
   "version": "1.0.0",
   "description": {
     "zh": "告诉 AI 现在几点，换算不同时区",

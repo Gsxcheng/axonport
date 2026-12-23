@@ -8,7 +8,8 @@
       "note": {
         "zh": "在 Windows 11 上连着真的 Blender 5.2 用过",
         "en": "Used on Windows 11 with a real Blender 5.2"
-      }
+      },
+      "author": "ahujasid"
     },
     "plugins/telegram": {
       "date": "2026-12-23",
@@ -18,7 +19,8 @@
       "note": {
         "zh": "只用替身试过，还没连过真的程序",
         "en": "Only tried against a stand-in, not with the real program yet"
-      }
+      },
+      "author": "chigwell"
     },
     "plugins/openchatcut": {
       "date": "2026-12-23",
@@ -28,7 +30,8 @@
       "note": {
         "zh": "只用替身试过，还没连过真的程序",
         "en": "Only tried against a stand-in, not with the real program yet"
-      }
+      },
+      "author": "0xsline"
     },
     "plugins/app-sandbox": {
       "date": "2026-12-23",
@@ -38,49 +41,74 @@
       "note": {
         "zh": "只用替身试过，还没连过真的程序",
         "en": "Only tried against a stand-in, not with the real program yet"
-      }
+      },
+      "author": "jamesstringer90"
     },
     "market/excel": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     },
     "market/fetch": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     },
     "market/filesystem": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     },
     "market/git": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     },
     "market/memory": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     },
     "market/time": {
       "date": "2026-12-23",
       "systems": [
         "windows",
         "linux"
-      ]
+      ],
+      "note": {
+        "zh": "在 Linux 上真的调用过；在 Windows 上启动过，工具都列得出来",
+        "en": "Used with real calls on Linux; on Windows it was started and listed its tools"
+      }
     }
   },
   "withdrawn": []

@@ -66,6 +66,9 @@ func Own(root fs.FS) (*List, error) {
 			if t == nil {
 				return nil, fmt.Errorf("market/book.json does not say how %s was tried", at)
 			}
+			if m.Author == "" {
+				m.Author = t.Author
+			}
 			x := Listing{Repo: Ours, Path: at, Tried: t, Builtin: dir == "plugins", Plugin: *m}
 			if x.tidy() && l.Why(x.Address().String(), "") == nil {
 				l.Plugins = append(l.Plugins, x)
