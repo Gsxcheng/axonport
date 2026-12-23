@@ -134,7 +134,7 @@ go test ./...
 GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 ```
 
-发布用的压缩包由 `.github/workflows/release.yml` 编译、签证明并核对，推一个 `v` 开头的标签才会发布。加了或换了依赖，跑一遍 `go run ./tools/licenses`，更新打包进程序的许可证。
+发布用的压缩包由 `.github/workflows/release.yml` 编译、签证明并核对，推一个 `v` 开头的标签，或者在 Releases 页面上用这样的标签新建一个发布，才会发布。加了或换了依赖，跑一遍 `go run ./tools/licenses`，更新打包进程序的许可证。
 
 图标和版本信息在 `winres/`，改完用 `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64` 重新生成。
 
