@@ -80,7 +80,8 @@ func TestAsksBeforeItPassesOn(t *testing.T) {
 	// Yes once is for one call.
 	res = r.later("a", tok, call(2, "danger_delete", "x"))
 	r.h.Answer(r.asked().ID, Once)
-	if b := <-res; !strings.Contains(b, `"text":"x"`) || r.ran("a") != 1 {
+	b := <-res
+	if r.ranBy(1); !strings.Contains(b, `"text":"x"`) || r.ran("a") != 1 {
 		t.Fatalf("once: %s", b)
 	}
 	// Yes for good covers the same tool, and also what already waits for it.
@@ -91,7 +92,8 @@ func TestAsksBeforeItPassesOn(t *testing.T) {
 	r.h.Answer(r.asked().ID, Always)
 	<-res
 	<-res2
-	if _, b := r.post("/a/mcp", tok, call(4, "danger_delete", "z")); !strings.Contains(b, `"text":"z"`) || r.ran("a") != 4 {
+	_, b = r.post("/a/mcp", tok, call(4, "danger_delete", "z"))
+	if r.ranBy(4); !strings.Contains(b, `"text":"z"`) || r.ran("a") != 4 {
 		t.Fatalf("always: %s", b)
 	}
 	res = r.later("a", tok, call(5, "crash", "")) // another tool
