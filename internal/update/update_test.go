@@ -1,6 +1,7 @@
 package update
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -329,6 +330,29 @@ func TestProofHasToBeOne(t *testing.T) {
 	for _, p := range []string{"", "{}", "null", `{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"}`} {
 		if prove([]byte(p), sum, "refs/tags/v1.0.0") == nil {
 			t.Errorf("%q passes as a proof", p)
+		}
+	}
+}
+
+// The proof is a real one, from a run of the release workflow by hand.
+func TestRealProof(t *testing.T) {
+	proof, err := os.ReadFile("testdata/provenance.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const exe, main = "4c19f094ae4e632a6f42ddaf4e79e1aad0a6933f645c8abfe21859d154c902fe", "refs/heads/main"
+	if err := prove(proof, exe, main); err != nil {
+		t.Fatal("a real proof does not pass:", err)
+	}
+	for name, err := range map[string]error{
+		"another file":                    prove(proof, strings.Replace(exe, "4c", "4d", 1), main),
+		"a version, though it was no tag": prove(proof, exe, refOf("0.5.0")),
+		"another branch":                  prove(proof, exe, "refs/heads/main2"),
+		"a changed signature":             prove(bytes.Replace(proof, []byte(`"sig":"M`), []byte(`"sig":"N`), 1), exe, main),
+		"a changed statement":             prove(bytes.Replace(proof, []byte(`"payload":"ey`), []byte(`"payload":"eyB`), 1), exe, main),
+	} {
+		if err == nil {
+			t.Errorf("it passes for %s", name)
 		}
 	}
 }
