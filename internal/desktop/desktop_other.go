@@ -19,19 +19,21 @@ func opener() string {
 	return "xdg-open"
 }
 
-func OpenWindow(url string) error {
+func OpenPage(url string) error {
 	fmt.Println("Open this address once, on this computer:\n  " + url)
 	return exec.Command(opener(), url).Start()
 }
 
+func LetFront()                          {}
 func OpenFolder(dir string) error        { return exec.Command(opener(), dir).Start() }
 func LoginStart() (on, can bool)         { return false, false }
 func SetLoginStart(bool, []string) error { return errors.New("not supported on this system yet") }
+func KeepLoginStart([]string) error      { return nil }
 func MoveLoginStart(_, _ []string) error { return nil }
 func Alert(text string)                  { fmt.Fprintln(os.Stderr, text) }
 
 // Tray has no icon here yet; it waits for a signal or for quit.
-func Tray(_ func(), quit <-chan struct{}) { Wait(quit) }
+func Tray(_ TrayOptions, quit <-chan struct{}) { Wait(quit) }
 
 func Wait(quit <-chan struct{}) {
 	sig := make(chan os.Signal, 1)

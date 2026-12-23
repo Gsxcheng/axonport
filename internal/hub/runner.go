@@ -68,6 +68,12 @@ func newRunner(h *Hub, p *plugin.Plugin) *runner {
 		log: NewLog(filepath.Join(h.opt.DataDir, "logs"), p.ID)}
 }
 
+func (r *runner) dir() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.plug.Dir
+}
+
 func (r *runner) set(s State, detail, arg string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

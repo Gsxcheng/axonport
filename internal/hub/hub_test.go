@@ -576,13 +576,11 @@ func TestFolders(t *testing.T) {
 	if v := r.h.View(); len(v.Broken) != 1 || !strings.Contains(v.Broken[0].Error, "nmae") || len(v.Plugins) != 1 {
 		t.Fatalf("%+v", v)
 	}
-	if err := r.h.Create(plugin.Manifest{ID: "../x", Name: "x", Transport: "stdio", Run: &plugin.Command{Command: "x"}}); err == nil {
-		t.Fatal("an id with a path was accepted")
-	}
-	if err := r.h.Create(plugin.Manifest{ID: "new", Name: "New", Transport: "stdio", Run: &plugin.Command{Command: "no-such-program"}}); err != nil {
+	if v, err := r.h.PrepareText("no-such-program --x", "New", ""); err != nil {
+		t.Fatal(err)
+	} else if _, err := r.h.Install(v.Stage, v.Digest, nil); err != nil {
 		t.Fatal(err)
 	}
-	r.start("new")
 	if v := r.wait("new", Failed); v.Detail != "command" {
 		t.Fatalf("%+v", v)
 	}

@@ -13,17 +13,19 @@ import (
 const keepLines = 500
 const rotateAt = 2 << 20
 
+var tellingRe = regexp.MustCompile(`(?i)error\b.*[:：]|cannot |failed|not found|no such|denied|refused|missing|invalid|required`)
 var ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
 // Log keeps the last lines in memory and appends them to a file. Values given
 // to Hide never reach either.
 type Log struct {
-	path string
-	mu   sync.Mutex
-	hide []string
-	line []string
-	part []byte
-	last string // the program's own last line
+	path    string
+	mu      sync.Mutex
+	hide    []string
+	line    []string
+	part    []byte
+	last    string // the program's own last line
+	telling string // and its last one that speaks of an error
 }
 
 func NewLog(dir, id string) *Log {
@@ -95,7 +97,11 @@ func (l *Log) Write(b []byte) (int, error) {
 		}
 		l.print(string(l.part[:i]))
 		if t := strings.TrimSpace(string(l.part[:i])); t != "" && len(l.line) > 0 {
-			l.last = l.line[len(l.line)-1][len("15:04:05 "):]
+			line := l.line[len(l.line)-1][len("15:04:05 "):]
+			l.last = line
+			if tellingRe.MatchString(line) {
+				l.telling = line
+			}
 		}
 		l.part = l.part[i+1:]
 	}
@@ -112,12 +118,15 @@ func (l *Log) Lines() []string {
 	return append([]string(nil), l.line...)
 }
 
-// Last is the last line the program itself wrote, which tends to say why it
-// ended. Reading it clears it.
+// Last is the line of the program itself that tends to say why it ended: the
+// last one about an error, or else the last. Reading it clears it.
 func (l *Log) Last() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s := l.last
-	l.last = ""
-	return s
+	if l.telling != "" {
+		s = l.telling
+	}
+	l.last, l.telling = "", ""
+	return strings.TrimSpace(s)
 }

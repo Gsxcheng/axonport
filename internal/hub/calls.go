@@ -94,6 +94,18 @@ func (c *calls) put(e Entry) {
 	}
 }
 
+// last is the latest call of each plugin, without its arguments.
+func (c *calls) last() map[string]*Entry {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]*Entry{}
+	for _, e := range c.list {
+		e.Args = ""
+		out[e.Plugin] = &e
+	}
+	return out
+}
+
 // Calls lists the latest calls, newest first, without their arguments.
 func (h *Hub) Calls() []Entry {
 	h.calls.mu.Lock()

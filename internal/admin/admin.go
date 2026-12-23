@@ -1,4 +1,4 @@
-// Package admin serves the management page. It only ever listens on this
+// Package admin serves the management page to the user's own browser. It only ever listens on this
 // computer, on a port of its own, and is never reachable through the MCP port.
 package admin
 
@@ -8,22 +8,25 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"hub.local/internal/brand"
+	"hub.local/internal/fetch"
 	"hub.local/internal/hub"
 	"hub.local/internal/plugin"
 )
 
 // Desktop is what the page can ask of the system it runs on.
 type Desktop interface {
-	ShowWindow()
+	OpenPage() // in the user's browser, with a new ticket
 	OpenFolder(dir string) error
 	// LoginStart reports whether the program starts at login, and whether it can.
 	LoginStart() (on, can bool)
@@ -35,11 +38,12 @@ type Server struct {
 	hub     *hub.Hub
 	desk    Desktop
 	addr    string
-	key     string // lets a second start of the program ask this one for its window
+	key     string // lets a second start of the program ask this one for its page
 	mu      sync.Mutex
 	tickets map[string]time.Time
-	session map[string]bool
-	seen    time.Time // last sign of an open page
+	session map[string]time.Time // when it was last used
+	seen    time.Time            // last sign of an open page
+	opened  time.Time            // the last time someone without a session asked for the page
 	pages   http.Handler
 }
 
@@ -53,7 +57,7 @@ func random() string {
 
 func New(h *hub.Hub, d Desktop, addr string, web fs.FS) *Server {
 	return &Server{hub: h, desk: d, addr: addr, key: random(), tickets: map[string]time.Time{},
-		session: map[string]bool{}, pages: http.FileServerFS(web)}
+		session: map[string]time.Time{}, pages: http.FileServerFS(web)}
 }
 
 func (s *Server) Key() string { return s.key }
@@ -83,9 +87,44 @@ func (s *Server) redeem(t string) string {
 	if !ok || time.Now().After(until) {
 		return ""
 	}
+	for id, used := range s.session {
+		if time.Since(used) > sessionFor {
+			delete(s.session, id)
+		}
+	}
 	id := random()
-	s.session[id] = true
+	s.session[id] = time.Now()
 	return id
+}
+
+// A session is kept by the browser for this address, so that a reload, another
+// tab or a bookmark works. It ends when this program does, or when it was not
+// used for a while.
+const sessionFor = 7 * 24 * time.Hour
+
+func (s *Server) valid(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	used, ok := s.session[id]
+	if !ok || time.Since(used) > sessionFor {
+		delete(s.session, id)
+		return false
+	}
+	s.session[id] = time.Now()
+	s.seen = time.Now()
+	return true
+}
+
+// reopen lets a page without a session ask for a new one. The asker gets
+// nothing: the page opens in the browser of the user at this computer.
+func (s *Server) reopen() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Since(s.opened) < 3*time.Second {
+		return false
+	}
+	s.opened = time.Now()
+	return true
 }
 
 // local refuses anything that did not come from the page itself: a name that
@@ -122,7 +161,6 @@ type request struct {
 	Digest     string            `json:"digest"`
 	On         bool              `json:"on"`
 	Values     map[string]string `json:"values"`
-	Manifest   plugin.Manifest   `json:"manifest"`
 	PublicBase string            `json:"publicBase"`
 	RootPlugin string            `json:"rootPlugin"`
 	Which      string            `json:"which"`
@@ -131,6 +169,11 @@ type request struct {
 	Level      plugin.Level      `json:"level"`
 	Answer     string            `json:"answer"`
 	Kind       string            `json:"kind"`
+	Text       string            `json:"text"`
+	Name       string            `json:"name"`
+	ID         string            `json:"id"`
+	URL        string            `json:"url"`
+	Path       string            `json:"path"`
 }
 
 type call func(r *http.Request, q request) (any, error)
@@ -148,7 +191,10 @@ func (s *Server) Handler() http.Handler {
 			}
 			v, err := f(r, q)
 			var ask *hub.NeedsApproval
+			var problem *plugin.Problem
 			switch {
+			case errors.As(err, &problem):
+				reply(w, 400, map[string]any{"error": err.Error(), "say": problem.Say})
 			case errors.As(err, &ask):
 				reply(w, http.StatusConflict, map[string]any{"approve": ask})
 			case err != nil:
@@ -171,7 +217,27 @@ func (s *Server) Handler() http.Handler {
 	})
 	on("GET /api/logs/{id}", func(r *http.Request, _ request) (any, error) { return h.Logs(r.PathValue("id")) })
 	on("POST /api/rescan", func(*http.Request, request) (any, error) { h.Rescan(); return nil, nil })
-	on("POST /api/plugins", func(_ *http.Request, q request) (any, error) { return nil, h.Create(q.Manifest) })
+	// Adding a plugin has two steps: one that shows what would run, and Install
+	// with the digest of what was shown.
+	on("POST /api/install/text", func(_ *http.Request, q request) (any, error) { return some(h.PrepareText(q.Text, q.Name, q.ID)) })
+	on("POST /api/install/git", func(r *http.Request, q request) (any, error) { return some(h.PrepareGit(r.Context(), q.URL)) })
+	on("POST /api/install/builtin", func(_ *http.Request, q request) (any, error) { return some(h.PrepareBuiltin(q.ID)) })
+	on("GET /api/plugins/{id}/command", func(r *http.Request, _ request) (any, error) {
+		t, err := h.Command(r.PathValue("id"))
+		return map[string]string{"text": t}, err
+	})
+	on("POST /api/plugins/{id}/update", func(r *http.Request, _ request) (any, error) {
+		return some(h.PrepareUpdate(r.Context(), r.PathValue("id")))
+	})
+	on("PUT /api/install/{kind}", func(r *http.Request, _ request) (any, error) { return some(upload(h, r)) })
+	on("POST /api/stages/{stage}/choose", func(r *http.Request, q request) (any, error) {
+		return some(h.Choose(r.PathValue("stage"), q.Path))
+	})
+	on("POST /api/stages/{stage}/install", func(r *http.Request, q request) (any, error) {
+		id, err := h.Install(r.PathValue("stage"), q.Digest, q.Values)
+		return map[string]string{"id": id}, err
+	})
+	on("POST /api/stages/{stage}/discard", func(r *http.Request, _ request) (any, error) { return nil, h.Discard(r.PathValue("stage")) })
 	on("POST /api/plugins/{id}/start", func(r *http.Request, q request) (any, error) {
 		return nil, h.Start(r.PathValue("id"), q.Digest)
 	})
@@ -197,12 +263,6 @@ func (s *Server) Handler() http.Handler {
 	}
 	on("POST /api/plugins/{id}/token", token(h.Store().Token))
 	on("POST /api/plugins/{id}/reset-token", token(h.Store().ResetToken))
-	on("POST /api/plugins/{id}/autostart", func(r *http.Request, q request) (any, error) {
-		if !h.Has(r.PathValue("id")) {
-			return nil, errors.New("no such plugin")
-		}
-		return nil, h.Store().Update(r.PathValue("id"), func(c *hub.PluginConfig) { c.Autostart = q.On })
-	})
 	on("POST /api/plugins/{id}/settings", func(r *http.Request, q request) (any, error) {
 		return nil, h.SetSettings(r.PathValue("id"), q.Values)
 	})
@@ -265,7 +325,17 @@ func (s *Server) Handler() http.Handler {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			s.desk.ShowWindow()
+			s.desk.OpenPage()
+			reply(w, 200, map[string]bool{"ok": true})
+		case r.URL.Path == "/api/reopen" && r.Method == http.MethodPost:
+			// Only from the page itself, which local has checked when there is an origin.
+			if r.Header.Get("Origin") == "" {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if s.reopen() {
+				s.desk.OpenPage()
+			}
 			reply(w, 200, map[string]bool{"ok": true})
 		case r.URL.Path == "/api/session" && r.Method == http.MethodPost:
 			var q request
@@ -278,13 +348,7 @@ func (s *Server) Handler() http.Handler {
 		case strings.HasPrefix(r.URL.Path, "/api/"):
 			// The session goes in a header and not in a cookie: cookies are
 			// shared by every port of 127.0.0.1.
-			s.mu.Lock()
-			ok := s.session[r.Header.Get("X-Session")]
-			if ok {
-				s.seen = time.Now()
-			}
-			s.mu.Unlock()
-			if !ok {
+			if !s.valid(r.Header.Get("X-Session")) {
 				reply(w, http.StatusUnauthorized, map[string]string{"error": "session"})
 				return
 			}
@@ -295,4 +359,64 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "not found", http.StatusNotFound)
 		}
 	})
+}
+
+// some keeps a nil pointer from looking like an answer.
+func some(v *hub.Preview, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+const maxUpload = 210 << 20
+
+// upload takes a zip as the body, or the files of a folder as a form whose
+// field names are their paths.
+func upload(h *hub.Hub, r *http.Request) (*hub.Preview, error) {
+	body := http.MaxBytesReader(nil, r.Body, maxUpload)
+	defer body.Close()
+	switch kind := r.PathValue("kind"); kind {
+	case "zip":
+		tmp, err := os.CreateTemp("", "plugin-*.zip")
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(tmp.Name())
+		defer tmp.Close()
+		n, err := io.Copy(tmp, body)
+		if err != nil {
+			return nil, tooBig(err)
+		}
+		return h.PrepareFiles(kind, func(f *fetch.Folder) error { _, err := f.Zip(tmp, n); return err })
+	case "folder":
+		r.Body = body
+		m, err := r.MultipartReader()
+		if err != nil {
+			return nil, err
+		}
+		return h.PrepareFiles(kind, func(f *fetch.Folder) error {
+			for {
+				p, err := m.NextPart()
+				if err == io.EOF {
+					return nil
+				}
+				if err != nil {
+					return tooBig(err)
+				}
+				if err := f.Add(p.FormName(), p); err != nil {
+					return tooBig(err)
+				}
+			}
+		})
+	}
+	return nil, errors.New("no such kind")
+}
+
+func tooBig(err error) error {
+	var m *http.MaxBytesError
+	if errors.As(err, &m) {
+		return plugin.NewProblem("文件太大了。", "This is too large.")
+	}
+	return err
 }

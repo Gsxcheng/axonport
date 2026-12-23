@@ -28,7 +28,7 @@ import (
 	"hub.local/internal/proc"
 )
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 //go:embed web
 var webFS embed.FS
@@ -92,13 +92,13 @@ type desk struct {
 	once     sync.Once
 }
 
-func (d *desk) ShowWindow() {
+func (d *desk) OpenPage() {
 	if d.headless {
 		fmt.Println("Open this address once, on this computer:\n  " + d.srv.Ticket())
 		return
 	}
-	if err := desktop.OpenWindow(d.srv.Ticket()); err != nil {
-		desktop.Alert("打不开管理界面：" + err.Error())
+	if err := desktop.OpenPage(d.srv.Ticket()); err != nil {
+		desktop.Alert("打不开管理页面：" + err.Error())
 	}
 }
 func (d *desk) OpenFolder(dir string) error { return desktop.OpenFolder(dir) }
@@ -117,7 +117,34 @@ func (d *desk) SetLoginStart(on bool) error {
 }
 func (d *desk) Quit() { d.once.Do(func() { close(d.quit) }) }
 
-// handOver asks a copy that is already running to show its window.
+// status words the state of everything for the tray icon.
+func status(h hub.Health, chinese bool) (string, bool) {
+	pick := func(zh, en string) string {
+		if chinese {
+			return zh
+		}
+		return en
+	}
+	list := func(names []string) string {
+		if len(names) > 2 {
+			return fmt.Sprintf(pick("%s 等 %d 个", "%s and %d in all"), names[0], len(names))
+		}
+		return strings.Join(names, pick("、", ", "))
+	}
+	switch {
+	case h.PortBad:
+		return pick("外面连不进来，点开看原因", "Nothing can connect, open the page to see why"), true
+	case len(h.Bad) > 0:
+		return fmt.Sprintf(pick("%s 没在运行，点开看原因", "%s stopped, open the page to see why"), list(h.Bad)), true
+	case h.Running+h.Waiting == 0:
+		return pick("还没有开着的插件", "No plugin is on"), false
+	case h.Waiting > 0:
+		return fmt.Sprintf(pick("正常：%d 个在运行，%d 个在等程序打开", "Fine: %d running, %d waiting for a program"), h.Running, h.Waiting), false
+	}
+	return fmt.Sprintf(pick("全部正常：%d 个在运行", "All fine: %d running"), h.Running), false
+}
+
+// handOver asks a copy that is already running to open its page.
 func handOver(addr, keyFile string) (done bool, err error) {
 	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // no proxy
 	resp, err := c.Get("http://" + addr + "/api/hello")
@@ -134,6 +161,7 @@ func handOver(addr, keyFile string) (done bool, err error) {
 	if hello.App != brand.ID || err != nil {
 		return false, nil
 	}
+	desktop.LetFront()
 	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/api/show", nil)
 	req.Header.Set("X-Key", string(key))
 	if resp, err = c.Do(req); err != nil {
@@ -249,7 +277,7 @@ func run() error {
 	home := filepath.Dir(exe)
 	var (
 		headless  = flag.Bool("headless", env("HEADLESS", "") != "", "no window and no tray icon")
-		hidden    = flag.Bool("hidden", false, "start in the tray without opening the window")
+		hidden    = flag.Bool("hidden", false, "never open the page by itself, not even the first time")
 		dataDir   = flag.String("data", env("DATA", defaultData()), "folder for settings, tokens and logs")
 		plugins   = flag.String("plugins", env("PLUGINS", filepath.Join(home, "plugins")), "plugins folder")
 		mcpAddr   = flag.String("mcp-listen", env("MCP_LISTEN", "127.0.0.1:9192"), "address for MCP clients")
@@ -274,7 +302,7 @@ func run() error {
 		if done, problem := handOver(*adminAddr, keyFile); done || problem != nil {
 			return problem
 		}
-		return fmt.Errorf("端口 %s 被别的程序占用，管理界面打不开。\n%w", *adminAddr, err)
+		return fmt.Errorf("端口 %s 被别的程序占用，管理页面打不开。\n%w", *adminAddr, err)
 	}
 	if took, err := takeOver(*dataDir); err != nil {
 		return err
@@ -284,11 +312,17 @@ func run() error {
 			return err
 		}
 	}
+	if !*headless {
+		if err := desktop.KeepLoginStart([]string{exe, "--hidden"}); err != nil {
+			return err
+		}
+	}
 	proc.Setup()
 	if err := unpack(*plugins); err != nil {
 		return err
 	}
-	h, err := hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless})
+	builtin, _ := fs.Sub(pluginsFS, "plugins")
+	h, err := hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin})
 	if err != nil {
 		return err
 	}
@@ -310,7 +344,7 @@ func run() error {
 			answer, err := desktop.Prompt(question(a, desktop.Chinese()), a.Gone())
 			if err != nil { // no window of its own here, so the page asks
 				if !d.srv.Watched() {
-					d.ShowWindow()
+					d.OpenPage()
 				}
 			} else if answer != "" {
 				h.Answer(a.ID, answer)
@@ -324,14 +358,17 @@ func run() error {
 	h.Autostart()
 	defer h.Close()
 	if *headless {
-		d.ShowWindow()
+		d.OpenPage()
 		desktop.Wait(d.quit)
 		return nil
 	}
-	if !*hidden {
-		d.ShowWindow()
+	// It starts quietly and waits in the tray. Only the very first time does it
+	// open the page, because a new icon there is easy to miss.
+	if !*hidden && h.Store().First() {
+		d.OpenPage()
 	}
-	desktop.Tray(d.ShowWindow, d.quit)
+	desktop.Tray(desktop.TrayOptions{Open: d.OpenPage, SetLoginStart: d.SetLoginStart,
+		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) }}, d.quit)
 	return nil
 }
 
