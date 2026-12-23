@@ -1,0 +1,4 @@
+# The program compares plugin files by their hash, so they must be the same bytes everywhere.
+* text=auto eol=lf
+*.ico binary
+*.syso binary
