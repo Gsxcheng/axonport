@@ -12,7 +12,7 @@ AxonPort 是一个 Windows 软件，用来在一个窗口里管理这台电脑�
 - **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在这台电脑上弹窗，显示完整内容，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。也可以在界面里填一条命令添加。
 
-> **早期版本（v0.3）。** 目前只在 Linux 和模拟的 Windows（Wine）上测过，Blender 用的是假的替身，另外三个插件连的也是假程序。还没有在真实的 Windows 上验收。
+> **早期版本（v0.3）。** 自动测试在 Windows 和 Linux 上都通过。窗口、弹窗和托盘只在模拟的 Windows（Wine）上点过，Blender 和另外三个插件连的都是假的替身，还没有在真实的电脑上验收。
 
 ## 开始用
 
@@ -142,7 +142,7 @@ The approach draws on the automatic review in [OpenAI Codex](https://github.com/
 
 For stronger isolation, run Blender under a separate limited account or in a virtual machine.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.3). It has only been tested on Linux and on a simulated Windows (Wine), against stand-ins for Blender and the other programs, and not yet on a real Windows computer.
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.3). The automated tests pass on Windows and Linux. The windows and the tray have only been tried on a simulated Windows (Wine), against stand-ins for Blender and the other programs, and not yet on a real computer.
 
 Planned: a plugin market fed by a public, reviewed index, a server version with Docker and a login, and MCP 2026-07-28.
 
