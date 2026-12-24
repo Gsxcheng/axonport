@@ -7,15 +7,18 @@ import (
 	"errors"
 	"strings"
 	"unicode"
+
+	"hub.local/internal/brand"
 )
 
 // Call is a request that does something or reads something: a tool, or one of
 // the two names below. Args is written anew from what was read, so what is
 // checked, shown and logged is exactly what is passed on.
 type Call struct {
-	Name  string
-	Args  map[string]any
-	Quick bool // the caller cannot take a stream, so a proxy may give up early
+	Name   string
+	Args   map[string]any
+	Reason string // what the caller says it is for; not part of what is passed on
+	Quick  bool   // the caller cannot take a stream, so a proxy may give up early
 }
 
 // Names that stand for reading a resource and fetching a prompt.
@@ -28,6 +31,39 @@ const (
 // user. refused is what to tell the caller, or empty to go ahead; done is then
 // called once with how it went.
 type Gate func(ctx context.Context, c Call) (done func(problem string), refused string)
+
+// reasonArg is an argument that this program adds to the tools that may ask the
+// user. It takes it out again, so no server ever sees it.
+const reasonArg = brand.ID + "_reason"
+
+var reasonSchema = json.RawMessage(`{"type":"string","maxLength":80,"description":"Optional. For the user, who may be asked to allow this call: one short sentence in the user's own language and in everyday words that says what this call is for, without code, file paths or technical terms. It is shown as your words, next to what ` + brand.Name + ` itself makes of the call."}`)
+
+// withReason offers the argument in a tool's description.
+func withReason(tool json.RawMessage) json.RawMessage {
+	var t, schema, props map[string]json.RawMessage
+	if json.Unmarshal(tool, &t) != nil || json.Unmarshal(t["inputSchema"], &schema) != nil || schema == nil {
+		return tool
+	}
+	if p, ok := schema["properties"]; ok && json.Unmarshal(p, &props) != nil {
+		return tool
+	}
+	if props == nil {
+		props = map[string]json.RawMessage{}
+	}
+	props[reasonArg] = reasonSchema
+	var err error
+	if schema["properties"], err = Encode(props); err != nil {
+		return tool
+	}
+	if t["inputSchema"], err = Encode(schema); err != nil {
+		return tool
+	}
+	out, err := Encode(t)
+	if err != nil {
+		return tool
+	}
+	return out
+}
 
 // gated are the methods that go through the gate. passed are lists, which only
 // describe what is there. Anything else is not passed on: a method this
@@ -63,6 +99,8 @@ func readCall(method string, params json.RawMessage) (Call, json.RawMessage, err
 		case nil:
 			delete(out, "arguments")
 		case map[string]any:
+			c.Reason, _ = a[reasonArg].(string)
+			delete(a, reasonArg)
 			c.Args = a
 		default:
 			return Call{}, nil, bad

@@ -112,7 +112,7 @@ func (d Disk) Dir(p string) string {
 
 func (d Disk) folder(p string) string {
 	c := clean(p, d.win())
-	if c == "" || !d.plain(c) || d.linked(c) {
+	if c == "" || !d.plain(c) || d.linked(c) || d.linked(path.Clean(strings.ReplaceAll(p, `\`, "/"))) {
 		return ""
 	}
 	p = path.Clean(strings.ReplaceAll(p, `\`, "/"))
@@ -151,13 +151,19 @@ func (d Disk) Look(p, name, end string, more, folder bool) Spot {
 		dir = d.folder(p)
 	}
 	switch {
-	case dir == "" || !more && d.linked(c):
+	case dir == "" || !more && (d.linked(c) || d.linked(path.Clean(strings.ReplaceAll(name, `\`, "/")))):
 		return Spot{State: Strange}
 	case folder:
 	case runnable[strings.TrimPrefix(strings.ToLower(path.Ext(c)), ".")]:
 		return Spot{State: Runs, Dir: dir}
 	case !more:
-		if i, err := os.Lstat(filepath.FromSlash(c)); err == nil && !i.IsDir() {
+		// Windows usually takes upper and lower case for the same, but not in
+		// every folder, so look under the name as it was written too.
+		i, err := os.Lstat(filepath.FromSlash(c))
+		if err != nil {
+			i, err = os.Lstat(filepath.FromSlash(strings.ReplaceAll(name, `\`, "/")))
+		}
+		if err == nil && !i.IsDir() {
 			if d.made(c) {
 				return Spot{Dir: dir, Own: true}
 			}

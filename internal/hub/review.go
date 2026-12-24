@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	maxKinds = 8 // in one yes; more would be more than anyone reads
-	maxKnown = 200
-	maxMade  = 5000
+	maxKinds  = 8 // in one yes; more would be more than anyone reads
+	maxKnown  = 200
+	maxMade   = 5000
+	maxReason = 80 // characters of what an AI says about its call
 )
 
 // Known is something that the user allowed for good.
@@ -39,35 +40,41 @@ func (h *Hub) disk(id string) review.Disk {
 	return review.Disk{Avoid: []string{h.opt.DataDir, h.opt.PluginsDir}, Program: exe, Made: func(k string) bool { return h.made.has(id, k) }}
 }
 
-// look says what in a call needs the user's yes, and what files it writes.
-func (h *Hub) look(p *plugin.Plugin, ru plugin.Rule, c bridge.Call) (found []review.Finding, writes []review.Write) {
-	call := review.Finding{Kind: "call", Zh: "这个工具每次用都要你同意", En: "this tool needs your yes each time"}
+// look says what in a call needs the user's yes, what it comes to in everyday
+// words, and what files it writes.
+func (h *Hub) look(p *plugin.Plugin, ru plugin.Rule, c bridge.Call) (found []review.Finding, sum review.Summary, writes []review.Write) {
+	call := review.Finding{Kind: "call", Zh: "这个工具每次用都要你同意", En: "this tool needs your yes each time", Act: review.Uses, What: c.Name}
+	var long []review.Act
 	rest := slices.Sorted(maps.Keys(c.Args))
 	switch {
 	case ru.Level == plugin.Allow: // it has other arguments than the plugin's author had in mind
 		rest = slices.DeleteFunc(rest, func(k string) bool { return slices.Contains(ru.Only, k) })
 	case ru.Level == plugin.Ask && ru.Code != "":
 		// The user wants to see all code, so none can be allowed for good.
-		return []review.Finding{{Zh: "这个工具设成了每次都问你", En: "this tool is set to ask each time"}}, nil
+		code, _ := c.Args[ru.Code].(string)
+		r := review.Python(code, h.disk(p.ID))
+		return []review.Finding{{Zh: "这个工具设成了每次都问你", En: "this tool is set to ask each time"}}, review.Plainly(r.Findings, r.Long), nil
 	case ru.Level == plugin.Ask || ru.Code == "":
-		return []review.Finding{call}, nil
+		found = []review.Finding{call}
+		return found, review.Plainly(found, nil), nil
 	default:
 		code, ok := c.Args[ru.Code].(string)
 		if _, there := c.Args[ru.Code]; there && !ok {
-			return []review.Finding{{Zh: "代码不是一段文字", En: "the code is not a text"}}, nil
+			found = []review.Finding{{Zh: "代码不是一段文字", En: "the code is not a text", Act: review.Garbled}}
+			return found, review.Plainly(found, nil), nil
 		}
 		r := review.Python(code, h.disk(p.ID))
-		found, writes = r.Findings, r.Writes
+		found, writes, long = r.Findings, r.Writes, r.Long
 		rest = slices.DeleteFunc(rest, func(k string) bool { return k == ru.Code || slices.Contains(ru.Claims, k) })
 	}
 	for _, k := range rest {
-		f := review.Finding{Kind: "arg:" + k, Zh: "带了参数 " + plain(k), En: "it has the argument " + plain(k)}
+		f := review.Finding{Kind: "arg:" + k, Zh: "带了参数 " + plain(k), En: "it has the argument " + plain(k), Act: review.Argument, What: k}
 		if len(k) > 60 || plain(k) != k {
 			f.Kind = ""
 		}
 		found = append(found, f)
 	}
-	return found, writes
+	return found, review.Plainly(found, long), writes
 }
 
 // first is the beginning of a text on one line.
@@ -79,8 +86,26 @@ func first(s string, n int) string {
 	return string(r)
 }
 
-func question(note plugin.Text, left []review.Finding, c bridge.Call) *Ask {
-	a := &Ask{Note: note}
+// tidy keeps characters that do not show, or that turn text around, out of the
+// window: names in it come from code.
+func tidy(t map[string]string) plugin.Text {
+	out := plugin.Text{}
+	for l, v := range t {
+		out[l] = plain(v)
+	}
+	return out
+}
+
+func tidyAll(l []map[string]string) (out []plugin.Text) {
+	for _, t := range l {
+		out = append(out, tidy(t))
+	}
+	return out
+}
+
+func question(note plugin.Text, left []review.Finding, sum review.Summary, c bridge.Call) *Ask {
+	a := &Ask{Note: note, Level: sum.Level, Unsure: sum.Unsure, Do: tidyAll(sum.Do), Files: tidy(sum.Files), Net: tidy(sum.Net), Care: tidyAll(sum.Care), Reason: first(plain(c.Reason), maxReason)}
+	a.Tooled = slices.ContainsFunc(left, func(f review.Finding) bool { return f.Kind == "call" || strings.HasPrefix(f.Kind, "arg:") })
 	for i, f := range left {
 		if len(left) > maxKinds && i == maxKinds-1 {
 			a.Why = append(a.Why, plugin.Text{"zh": "还有别的，看下面的内容", "en": "and more, see below"})
@@ -92,20 +117,6 @@ func question(note plugin.Text, left []review.Finding, c bridge.Call) *Ask {
 		}
 		a.Why = append(a.Why, t)
 	}
-	for _, f := range left {
-		t := plugin.Text(f.Brief())
-		if f.Kind == "call" { // the tool says what it is about, and its arguments
-			what := first(Readable(c.Args), 160)
-			t = plugin.Text{"zh": "用工具 " + c.Name, "en": "use the tool " + c.Name}
-			if what != "" {
-				t = plugin.Text{"zh": t["zh"] + "　" + what, "en": t["en"] + "  " + what}
-			}
-		}
-		for l := range t {
-			t[l] = plain(t[l])
-		}
-		a.Brief = append(a.Brief, t)
-	}
 	if len(left) > maxKinds || slices.ContainsFunc(left, func(f review.Finding) bool { return f.Kind == "" }) {
 		return a
 	}
@@ -113,6 +124,7 @@ func question(note plugin.Text, left []review.Finding, c bridge.Call) *Ask {
 		if !slices.Contains(a.kinds, f.Kind) {
 			a.kinds = append(a.kinds, f.Kind)
 			a.Always = append(a.Always, label(f.Kind))
+			a.Often = append(a.Often, tidy(review.Often(f.Kind)))
 		}
 	}
 	return a
@@ -190,7 +202,8 @@ func (h *Hub) note(r *runner) string {
 	s := "Code for " + strings.Join(tools, ", ") + " is read before it runs. Code that only works in the open scene runs at once. " +
 		"Files, programs, network, installs, unknown modules, and code or names that are put together at run time wait for the user, so leave them out where you can. " +
 		"Write each file path in full in the code and keep to one output folder. A file that is already there is never written over without asking, " +
-		"so save under a new name with bpy.ops.wm.save_as_mainfile and not with save_mainfile."
+		"so save under a new name with bpy.ops.wm.save_as_mainfile and not with save_mainfile. " +
+		"Send the code itself instead of running a script that is stored in the .blend or in a file: the window tells the user what the code does, and it cannot see into a stored script, so it has to call it dangerous."
 	if len(dirs) > 0 {
 		s += " New files may go to: " + strings.Join(dirs, "; ") + "."
 	}

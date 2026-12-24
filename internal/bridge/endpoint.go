@@ -21,6 +21,9 @@ type Endpoint struct {
 	Backend func(quick bool) (Backend, error)
 	// Visible says whether a tool is shown to callers.
 	Visible func(tool string) bool
+	// Asks says whether a tool may wait for the user, who then sees the reason
+	// that the caller gives.
+	Asks func(tool string) bool
 	// Gate is asked about every call.
 	Gate Gate
 	// Note is told to the model at the start, after the server's own words.
@@ -234,6 +237,9 @@ func (e *Endpoint) filter(result json.RawMessage) json.RawMessage {
 			Name string `json:"name"`
 		}
 		if json.Unmarshal(t, &n) == nil && e.Visible(n.Name) {
+			if e.Asks != nil && e.Asks(n.Name) {
+				t = withReason(t)
+			}
 			kept = append(kept, t)
 		}
 	}

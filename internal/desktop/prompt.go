@@ -1,10 +1,6 @@
 package desktop
 
-import (
-	"errors"
-	"regexp"
-	"strings"
-)
+import "errors"
 
 // Question is what the confirmation window shows. The texts are ready to show.
 type Question struct {
@@ -14,14 +10,19 @@ type Question struct {
 	Countdown               string   // holds one %d for the seconds
 	Until                   int64    // unix time in ms
 
-	// For the small window, which comes first.
-	Name    string   // of the plugin
-	Wants   string   // below the name
-	Brief   []string // what it would do, one line each
-	Hint    string   // what "always" covers
-	Careful string   // in place of Hint, when each call has to be allowed by itself
-	Details string   // the way to the large window with everything
-	Queue   string   // how many more wait; holds one %d
+	// For the small window, which comes first, in everyday words.
+	Name      string      // of the plugin
+	Wants     string      // below the name
+	Level     int         // 0 is plain, 1 is worth a look, 2 is dangerous
+	LevelText string      // the same in a word
+	LevelNote string      // and in a few more
+	Do        []string    // what it would do, one line each
+	Facts     [][2]string // a short label and what it says
+	Reason    string      // what the AI says it is for
+	Unproved  string      // that nobody checked that
+	Hint      string      // what "always" covers, or that there is none
+	Details   string      // the way to the large window with everything
+	Queue     string      // how many more wait; holds one %d
 }
 
 // Answers, the same words the hub uses.
@@ -44,32 +45,6 @@ func rows(s string, width int) int {
 		}
 	}
 	return n
-}
-
-var pathRe = regexp.MustCompile(`[A-Za-z]:[\\/][^：*?"<>|\r\n]*`)
-
-// short leaves out the beginning of long paths. The large window has them whole.
-func short(s string) string {
-	return pathRe.ReplaceAllStringFunc(s, func(p string) string {
-		end := ""
-		for _, w := range []string{" 里", ": ", " ("} { // where our own words go on
-			if i := strings.Index(p, w); i > 0 {
-				p, end = p[:i], p[i:]+end
-			}
-		}
-		r, cut := []rune(p), 0
-		for i, n := len(r)-2, 0; i > 2 && len(r) > 24 && n < 2; i-- {
-			if r[i] == '\\' || r[i] == '/' {
-				if n++; n == 1 || len(r)-i <= 32 { // two names if they are not long
-					cut = i
-				}
-			}
-		}
-		if cut > 0 {
-			p = "…" + string(r[cut:])
-		}
-		return p + end
-	})
 }
 
 // ErrNoPrompt means that this system has no such window; the page asks then.
