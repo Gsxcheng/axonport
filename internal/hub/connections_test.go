@@ -76,16 +76,19 @@ func TestConnections(t *testing.T) {
 // Whatever a caller tries, only calls that the rules can read in full and that
 // harm nothing go to the reviewer at the other end.
 func TestHandedOver(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the paths below are written the other way")
-	}
 	t.Parallel()
 	r := newRig(t)
 	r.h.opt.AskTimeout = 10 * time.Second
 	own := r.automatic("a")
 	c, tok, _ := r.h.Connect("a", "Claude Code")
 	dir := t.TempDir()
-	old := filepath.Join(dir, "house.blend")
+	if runtime.GOOS == "windows" { // where that is, passwords are too, so everything there is asked about
+		here, _ := os.Getwd()
+		dir, _ = os.MkdirTemp(here, "handed")
+		defer os.RemoveAll(dir)
+	}
+	dir = filepath.ToSlash(dir)
+	old := dir + "/house.blend"
 	os.WriteFile(old, []byte("x"), 0o600)
 	code := func(s string) string {
 		return call(1, "danger_delete", strings.NewReplacer("OLD", old, "DIR", dir).Replace(s))
