@@ -6,7 +6,8 @@
 name: market
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Twice an hour, because GitHub leaves some out. A run without news ends early.
+    - cron: "8,38 * * * *"
   push:
     branches: [main]
     paths: ["market/**", "plugins/**", "internal/market/**", "tools/market/**", ".github/workflows/market.yml"]
