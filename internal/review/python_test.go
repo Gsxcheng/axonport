@@ -175,6 +175,8 @@ for name, loc in views.items():
 	{"open another file", always, "bpy.ops.wm.open_mainfile(filepath='D:/work/a.blend')"},
 	{"driver", pass, "fc.driver.expression = '1+1'"},
 	{"scripts on load", each, "f(use_scripts=True)"},
+	{"scripts on load, by a name", each, "f(use_scripts=x)"},
+	{"no scripts on load", pass, "f(use_scripts=False)"},
 	{"menu", always, "bpy.types.VIEW3D_MT_add.append(f)"},
 	{"menu by a name", always, "m = bpy.types.VIEW3D_MT_add\nm.append(f)"},
 	{"external bake", always, "bpy.ops.object.bake(type='COMBINED', save_mode='EXTERNAL', filepath='x')"},

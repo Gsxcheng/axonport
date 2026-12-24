@@ -15,7 +15,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
 
-> **早期版本（v0.6）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
+> **早期版本（v0.7）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
 
 ## 开始用
 
@@ -65,7 +65,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 | --- | --- |
 | 直接放行 | 立刻执行 |
 | 自动审批 | 先由固定规则读一遍代码，普通建模直接执行，别的弹窗问你，见下 |
-| 先问你 | 右下角弹出小窗，说清是哪个插件、要做什么，点「看完整内容」能看到全部参数（比如整段代码）。可以仅本次允许、始终允许，或者拒绝。2 分钟没人回答就当拒绝 |
+| 先问你 | 右下角弹出小窗，用大白话说清要做什么、会不会动你的文件、联不联网，点「看完整内容」能看到全部参数（比如整段代码）。可以仅本次允许、始终允许，或者拒绝。2 分钟没人回答就当拒绝 |
 | 禁止 | AI 看不到，也调不了 |
 
 小窗不会抢走键盘，所以你在别的软件里打字，不会误点到允许。几个调用一起来时排成一个窗口，一个一个问。
@@ -74,14 +74,14 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - 有的工具只放行普通用法。例如 Blender 的 `look` 看场景直接放行，要它打开你硬盘上的图片就会先问你。
 - 自带的 Blender 插件：看状态、看场景、搜素材直接放行；跑代码走自动审批；导入素材、AI 生成（可能花钱和上传文件）先问你。
 - 这些设置只能在本机的管理页面里改，经 MCP 改不了。
-- 「调用记录」列出最近 200 次调用：时间、工具、参数、谁放行的（规则、你以前选的始终允许、还是你刚点的）、结果。完整记录在数据文件夹的 `logs/calls.jsonl`，只存在本机。
+- 「调用记录」列出最近 200 次调用：时间、工具、参数、哪个 AI、谁放行的（规则、你以前选的始终允许、交给对方审的、还是你刚点的）、结果。完整记录在数据文件夹的 `logs/calls.jsonl`，只存在本机。
 
 ### 自动审批
 
 给跑 Python 代码的工具用，不用设置，也不接任何模型，代码不会发到别处。每次调用前，软件用一套固定规则把代码读一遍：
 
 - **普通建模直接执行**：增删改物体、材质、灯光、相机，调用认识的 Blender 操作和常用模块。删场景里的物体也算在内，所以重要的文件先存一份。
-- **别的先弹窗**，用一句话说清它要做什么，有三个按钮：
+- **别的先弹窗**，不用懂代码也能看：先说它要做什么，再说对你的文件有没有影响、联不联网，并标出普通、留意或危险。这些只来自规则。AI 自己写的理由单独放一格，注明没人核对过。看不准的都标危险，并直说看不准。有三个按钮：
 
 | 按钮 | 会怎样 |
 | --- | --- |
@@ -93,6 +93,24 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **这些没有「始终允许」，每次都要你点**：删除或覆盖已有的文件、启动程序、安装东西、读密码和环境变量、运行时才拼出来的代码、看不出写到哪里的文件。
 - 「在某个文件夹里新建文件」只管新文件和它自己写出来的文件。里面原来就有的、或者被别人改过的，要覆盖还是会问。
 - 记住的都列在「权限」里，随时可以收回。只能在这台电脑上点，经 MCP 改不了。
+
+### 交给对方 AI 审
+
+Claude Code 的自动模式（auto mode）、Codex 的「Approve for me」这类功能，会在 AI 调用工具之前，由它们自己那边先审一遍。你要是信得过，可以让 AxonPort 少问一些。这里不接模型，也不用填 API key。
+
+1. 点开插件，在「哪些 AI 在用」里点「给一个 AI 单独的 token」，把连接信息粘贴到那个 AI 里。
+2. 在它那一行勾上「交给对方 AI 审」。默认不勾，只能在本机的管理页面里勾。
+
+勾上以后，这把 token 来的调用：
+
+- **不再弹窗**：新建文件、读文件、打开模型、算光照、渲染。每次都记进「调用记录」，写明是交给对方审的。
+- **还是问你**：删除或覆盖文件、安装、启动程序、联网、读密码、用到规则不认识的功能，还有看不到内容的代码，比如存在 .blend 里的脚本。不是代码的工具，按你在「权限」里设的来。
+
+先知道三件事：
+
+- **AxonPort 看不到对方到底审没审。** 对方没开审核，或者把这个工具设成了一直允许，就等于没人审。
+- **软件只靠 token 认人。** 经网关（例如 Cloudflare 的 MCP Portal）进来的，用的都是网关手里那一把，所以给它勾上，网关后面的每个 AI 都算。AI 自称是谁只显示出来，不当凭据。插件自带的那把 token 不能勾。
+- 对方多半会看工具的自我说明来决定审不审。所以跑代码的工具，AxonPort 一律标成「会改东西、会联网」，不管它的服务器怎么说。
 
 **规则能被绕过。** 它只是读代码的文字，存心写的 Python 总有办法躲过去，所以它是帮你少点几下，不是隔离，也不是安全边界。
 
@@ -180,7 +198,9 @@ The page only listens on this computer and opens through a one-time ticket from 
 
 **You decide what a client may do.** Every tool is set to allow, auto, ask or off. "Ask" opens a small window at the bottom right of the screen that says which plugin wants to do what, with the full arguments one click away, and the call goes on only when you agree. It never takes the keyboard, so typing elsewhere cannot answer it; no answer within two minutes means no. Tools that nobody classified are asked about. The levels can only be changed on that computer, never through MCP, and every call is kept in a local record. This does not make approved code safe: code you allow has all the rights of your account.
 
-**Auto** is for tools that run Python, such as Blender's. Fixed rules read the code: ordinary modelling in the open scene runs at once, and nothing is sent anywhere. Everything else opens a window that says in one line what the code does, with three buttons: refuse, allow once, always allow. "Always" remembers that kind of action, such as making new files in one folder or reaching one site, and not the whole tool; code with several kinds passes only when each one is remembered. Deleting or overwriting existing files, starting programs, installs, credentials and code put together at run time can only be allowed one call at a time. What was remembered is listed on the page and can be taken back there. **This is not a security boundary**: rules that read Python can be got round.
+**Auto** is for tools that run Python, such as Blender's. Fixed rules read the code: ordinary modelling in the open scene runs at once, and nothing is sent anywhere. Everything else opens a window that says, in words for people who do not read code: what it does, what becomes of your files, whether it goes online, and whether that is ordinary, worth a look or dangerous. All of that comes from the rules; the reason that the AI gives is shown apart, as unchecked. There are three buttons: refuse, allow once, always allow. "Always" remembers that kind of action, such as making new files in one folder or reaching one site, and not the whole tool; code with several kinds passes only when each one is remembered. Deleting or overwriting existing files, starting programs, installs, credentials and code put together at run time can only be allowed one call at a time. What was remembered is listed on the page and can be taken back there. **This is not a security boundary**: rules that read Python can be got round.
+
+**Leaving it to the other side.** Some AI programs review tool calls themselves, such as auto mode in Claude Code and "Approve for me" in Codex. Give such a program a token of its own on the plugin's page and you can tick "Its own side reviews" for it: new files, reading files, opening a model, baking and rendering then run without a window and are kept in the record. Deleting or overwriting, installs, programs, network, credentials, unknown features and code that cannot be read still ask. It is off by default and can only be ticked on that page. AxonPort calls no model and needs no API key for this, and it **cannot see whether the other side really reviews**. A token is all that tells callers apart, so behind a gateway such as Cloudflare's MCP portal it goes for everyone there. Tools that run code are always announced as destructive and open to the network, whatever their server says, because the other side may decide by that.
 
 **It keeps itself up to date.** New versions show on the page and in the tray menu, and one click installs them; it can also do that by itself while the computer is idle, or not look at all. Before anything is installed it checks the [attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that GitHub built the file from this repository at that version. If the new version does not start, the old one and its settings come back by themselves. A proxy, a mirror for GitHub and package mirrors in China are in the settings.
 
@@ -188,7 +208,7 @@ The approach draws on the automatic review in [OpenAI Codex](https://github.com/
 
 For stronger isolation, run Blender under a separate limited account or in a virtual machine.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.6). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.7). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
 
 Planned: a server version with Docker and a login, and MCP 2026-07-28.
 

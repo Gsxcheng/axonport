@@ -128,8 +128,14 @@ a.pill.on { background: none; color: var(--live); border: 1.5px solid currentCol
 .warn.bad { background: var(--wrong); border-color: var(--red); }
 
 /* ---- calls that wait, and the record ---- */
-.question { background: var(--card); border: var(--edge); border-left: 8px solid var(--gold); border-radius: 6px; box-shadow: var(--hard); padding: 18px 20px; margin-bottom: 26px; } .question h2 { overflow-wrap: anywhere; }
-.why { margin: 12px 0; border-left: 4px solid var(--gold); background: var(--warn); padding: 8px 12px; } .why.careful { border-color: var(--red); background: var(--wrong); } .why ul { margin: 0 0 4px; padding-left: 20px; } .why li, .why p { overflow-wrap: anywhere; } .why p { font-weight: 650; }
+.question { --mark: var(--live); background: var(--card); border: var(--edge); border-left: 8px solid var(--mark); border-radius: 6px; box-shadow: var(--hard); padding: 18px 20px; margin-bottom: 26px; overflow-wrap: anywhere; }
+.question.care { --mark: var(--gold); } .question.danger { --mark: var(--red); } .question .wants { margin: 0; } .question .wants b { color: var(--ink); }
+.do { margin: 6px 0 12px; padding: 0; list-style: none; font-size: 18px; font-weight: 700; line-height: 1.45; } .judged { margin: 0 0 12px; font-size: 14px; }
+.mark { display: inline-block; padding: 1px 10px; margin-right: 4px; border-radius: 4px; font-weight: 700; background: var(--mark); color: #13233b; } .plain .mark { background: var(--green); } .danger .mark { color: #fff; background: #c03325; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; } .facts dt, .facts dd { margin: 0; padding: 0; background: none; border: 0; font: inherit; font-size: 14px; } .facts dt { color: var(--soft); }
+.reason-said { margin: 14px 0; padding: 8px 12px; background: var(--tint); border-left: 4px solid var(--blue); font-size: 14px; } .reason-said small { display: block; }
+.all { margin: 12px 0; font-size: 14px; } .all summary { cursor: pointer; font-weight: 650; } .all ul { margin: 6px 0; padding-left: 20px; }
+.hand dl { margin-bottom: 14px; } .hand dd { font: inherit; font-size: 14px; } .conns li { flex-wrap: wrap; } .conns .toggle { white-space: nowrap; } .conns li > div { flex: 1 1 220px; }
 .call { border-top: 1.5px solid var(--thin); padding: 9px 0; } .call summary { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; font-size: 13.5px; } .call b { color: var(--ink); overflow-wrap: anywhere; } .call .how { margin-left: auto; } .call .args { max-height: 300px; }
 .call.error .how, .call.refused .how { color: var(--bad); } .call.ok .how { color: var(--live); }
 

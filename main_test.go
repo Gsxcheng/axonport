@@ -8,6 +8,7 @@ import (
 
 	"hub.local/internal/hub"
 	"hub.local/internal/plugin"
+	"hub.local/internal/review"
 	"hub.local/internal/update"
 )
 
@@ -129,11 +130,34 @@ func TestRenewBundledPlugins(t *testing.T) {
 }
 
 func TestQuestion(t *testing.T) {
-	a := &hub.Ask{Name: "Blender", Tool: "run", Text: "a\nb", Note: plugin.Text{"zh": "小心", "en": "careful"}}
-	if q := question(a, true); !strings.Contains(q.Note, "小心") || !strings.Contains(q.Countdown, "共 2 行") || strings.Count(q.Countdown, "%") != 1 {
-		t.Errorf("%+v", q)
+	two := func(zh, en string) plugin.Text { return plugin.Text{"zh": zh, "en": en} }
+	a := &hub.Ask{Name: "Blender", Tool: "run", Text: "a\nb", Note: two("能做任何事。", "Anything goes."), Level: review.Danger,
+		Do: []plugin.Text{two("删掉文件「a」", "Delete a")}, Files: two("找不回来", "gone"), Net: two("没联网", "offline"),
+		Care: []plugin.Text{two("会卡", "it hangs")}, Why: []plugin.Text{two("第 1 行", "line 1")}}
+	for _, chinese := range []bool{true, false} {
+		q := question(a, chinese)
+		i := map[bool]int{true: 0, false: 1}[chinese]
+		for got, want := range map[string][2]string{
+			q.LevelText: {"危险", "Dangerous"}, q.Do[0]: {"删掉文件「a」", "Delete a"}, q.Facts[0][1]: {"找不回来", "gone"},
+			q.Facts[2][1]: {"会卡", "it hangs"}, q.Unproved: {"AI 没说为什么要做这件事", "The AI did not say what this is for"},
+			q.Note: {"【危险】删掉文件「a」", "【Dangerous】Delete a"}} {
+			if got != want[i] {
+				t.Errorf("%q, want %q", got, want[i])
+			}
+		}
+		if q.Always != "" || q.Reason != "" || strings.Count(q.Countdown, "%") != 1 || strings.Count(q.Queue, "%") != 1 {
+			t.Errorf("%+v", q)
+		}
+		if w := strings.Join(q.Why, "\n"); !strings.Contains(w, [...]string{"第 1 行", "line 1"}[i]) || !strings.Contains(w, [...]string{"能做任何事", "Anything goes"}[i]) {
+			t.Error(w)
+		}
 	}
-	if q := question(a, false); !strings.Contains(q.Note, "careful") || strings.Count(q.Countdown, "%") != 1 {
+	// The words of an AI stand apart, and change nothing about the rest.
+	a.Reason, a.From, a.Tooled = "普通操作", "Claude Code", true
+	a.Often, a.Always = []plugin.Text{two("放新文件", "new files")}, []plugin.Text{two("写到 x", "write to x")}
+	q := question(a, true)
+	if q.LevelText != "危险" || q.Reason != "AI 说：普通操作" || !strings.Contains(q.Unproved, "没有核对") || q.Wants != "「Claude Code」想用它做这件事：" ||
+		q.Always != "始终允许" || !strings.Contains(q.Hint, "放新文件") || !strings.Contains(q.Facts[2][1], "能做任何事") {
 		t.Errorf("%+v", q)
 	}
 }

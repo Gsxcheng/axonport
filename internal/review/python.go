@@ -120,8 +120,7 @@ var (
 		ShellExecute win32api win32com win32process win32gui CreateObject cdll windll signal check_output check_call
 		play_rendered_anim external_edit path_open doc_view doc_view_manual`)
 	installs = set(`pip ensurepip venv addon_install addon_enable addon_disable extensions package_install package_install_files
-		repo_sync_all setuptools install_opener addon_utils script_directories use_scripts use_scripts_auto_execute
-		use_online_access`)
+		repo_sync_all setuptools install_opener addon_utils script_directories use_online_access`)
 	// Of these, only the first set can be told by the address.
 	fetching = set(`urllib requests httpx urlopen request`)
 	network  = set(`socket socketserver urllib2 urllib3 http aiohttp ftplib smtplib imaplib poplib telnetlib urlretrieve
@@ -397,6 +396,10 @@ func (s *scan) word(w string, i, line int) bool {
 	switch {
 	case programs[w]:
 		s.each(Starts, w, line, "会启动别的程序："+w, "it can start programs: "+w)
+	case w == "use_scripts" || w == "use_scripts_auto_execute":
+		if !s.is(i+1, "=") || s.at(i+2).s != "False" {
+			s.each(Hidden, "", line, "会运行文件里自带的脚本："+w, "it runs the scripts that a file brings along: "+w)
+		}
 	case installs[w]:
 		s.each(Installs, w, line, "会安装或启用东西："+w, "it can install things: "+w)
 	case network[w]:

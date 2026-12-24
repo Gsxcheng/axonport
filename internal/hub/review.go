@@ -177,7 +177,7 @@ func without(m map[string][]string, tool, kind string) map[string][]string {
 }
 
 // note tells the model how to write code that needs no window.
-func (h *Hub) note(r *runner) string {
+func (h *Hub) note(r *runner, from Connection) string {
 	r.mu.Lock()
 	p := r.plug
 	r.mu.Unlock()
@@ -204,6 +204,10 @@ func (h *Hub) note(r *runner) string {
 		"Write each file path in full in the code and keep to one output folder. A file that is already there is never written over without asking, " +
 		"so save under a new name with bpy.ops.wm.save_as_mainfile and not with save_mainfile. " +
 		"Send the code itself instead of running a script that is stored in the .blend or in a file: the window tells the user what the code does, and it cannot see into a stored script, so it has to call it dangerous."
+	if from.Handed {
+		s += " On this connection the user leaves the review of ordinary calls to your own program: new files, reading files, opening a model, baking and rendering run without a window here. " +
+			"Deleting or writing over files, programs, installs, network, passwords and whatever cannot be read still wait for the user."
+	}
 	if len(dirs) > 0 {
 		s += " New files may go to: " + strings.Join(dirs, "; ") + "."
 	}

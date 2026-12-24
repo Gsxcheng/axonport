@@ -3,8 +3,6 @@ package hub
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
@@ -33,7 +31,10 @@ type Options struct {
 	Builtin    fs.FS          // the plugins that come with the program, one folder each
 	AskTimeout time.Duration  // changed only by tests
 	Market     *market.Client // may be nil
-	Own        fs.FS          // our repository's market folder, for listings that name no commit
+	// Reads names tools of the plugins that come with this program that only
+	// read, where their servers do not say so.
+	Reads map[string][]string
+	Own   fs.FS // our repository's market folder, for listings that name no commit
 }
 
 type Hub struct {
@@ -49,6 +50,7 @@ type Hub struct {
 	denied  atomic.Int64
 	asks    asks
 	calls   *calls
+	used    used
 	made    *made
 
 	stageMu   sync.Mutex
@@ -330,8 +332,9 @@ type View struct {
 	Checks      []CheckView   `json:"checks"`
 	Missing     []NeedView    `json:"missing"`
 	Source      *Source       `json:"source,omitempty"`
-	Update      *Newer        `json:"update,omitempty"`    // at its Git address
-	Last        *Entry        `json:"last,omitempty"`      // the latest call
+	Update      *Newer        `json:"update,omitempty"` // at its Git address
+	Last        *Entry        `json:"last,omitempty"`   // the latest call
+	Connections []ConnView    `json:"connections"`
 	Why         plugin.Text   `json:"why,omitempty"`       // what a failure means, as far as it can be told
 	Withdrawn   plugin.Text   `json:"withdrawn,omitempty"` // why the market no longer has it
 }
@@ -346,6 +349,14 @@ type ToolView struct {
 	Suggested   plugin.Level `json:"suggested"`
 	Only        []string     `json:"only,omitempty"`  // asks when there are other arguments
 	Known       []Known      `json:"known,omitempty"` // what the user allowed for good
+}
+
+// ConnView is one way in: the plugin's own token, which has no ID, or the
+// token of one AI.
+type ConnView struct {
+	Connection
+	Used  int64  `json:"used,omitempty"`  // unix time in ms, since this program started
+	Agent string `json:"agent,omitempty"` // what it calls itself; anyone can write anything there
 }
 
 // tools lists what the server offers, or what the last one did, together with
@@ -448,6 +459,10 @@ func (h *Hub) View() StateView {
 			v.Checks = append(v.Checks, CheckView{c.Name, c.Hint, port, err == nil && Listening("127.0.0.1:"+port)})
 		}
 		v.Missing = missing(p)
+		for _, x := range append([]Connection{{}}, c.Connections...) {
+			at, agent := h.used.of(p.ID, x.ID)
+			v.Connections = append(v.Connections, ConnView{x, at, agent})
+		}
 		v.Source, v.Last, v.Update = c.Source, last[p.ID], h.updates.of(p.ID, p.Digest)
 		if v.Source == nil && h.builtin(p.ID) {
 			v.Source = &Source{Kind: "builtin"}
@@ -485,13 +500,13 @@ func (h *Hub) MCP() http.Handler {
 
 func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 	run, err := h.runner(id)
-	want := ""
-	if err == nil {
-		want, err = h.store.Token(id)
-	}
 	kind, got, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	a, b := sha256.Sum256([]byte(strings.TrimSpace(got))), sha256.Sum256([]byte(want))
-	if subtle.ConstantTimeCompare(a[:], b[:]) != 1 || !strings.EqualFold(kind, "Bearer") || want == "" || err != nil {
+	var from Connection
+	ok := false
+	if err == nil {
+		from, ok = h.store.Who(id, strings.TrimSpace(got))
+	}
+	if !ok || !strings.EqualFold(kind, "Bearer") {
 		// The same answer whether the token is wrong or there is no such plugin.
 		h.denied.Add(1)
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -499,14 +514,19 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 		io.WriteString(w, "unauthorized\n")
 		return
 	}
+	h.used.now(id, from.ID, r.Header)
 	e := bridge.Endpoint{
-		Note:    h.note(run),
+		Note:    h.note(run, from),
 		Backend: func(quick bool) (bridge.Backend, error) { return run.get(r.Context(), quick) },
 		Visible: func(tool string) bool { return h.visible(run, tool) },
 		Asks:    func(tool string) bool { return h.mayAsk(run, tool) },
-		Gate:    func(ctx context.Context, c bridge.Call) (func(string), string) { return h.gate(ctx, run, c) },
+		Hint:    func(tool string) bridge.Hint { return h.hint(run, tool) },
+		Gate:    func(ctx context.Context, c bridge.Call) (func(string), string) { return h.gate(ctx, run, from, c) },
 		Log: func(what string, took time.Duration, problem string) {
 			line := "→ " + what
+			if from.Name != "" {
+				line += "  (" + from.Name + ")"
+			}
 			if took > 0 {
 				line += fmt.Sprintf("  %.1fs", took.Seconds())
 			}
