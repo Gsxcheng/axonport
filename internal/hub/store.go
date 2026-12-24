@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,8 @@ type PluginConfig struct {
 	Source *Source `json:"source,omitempty"`
 	// Despite names the warning of the market that the user started it despite of.
 	Despite string `json:"despite,omitempty"`
+	// Connections are AIs with a token of their own.
+	Connections []Connection `json:"connections,omitempty"`
 }
 
 type configFile struct {
@@ -278,7 +281,7 @@ func (s *Store) Forget(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.cfg.Plugins, id)
-	delete(s.sec.Tokens, id)
+	maps.DeleteFunc(s.sec.Tokens, func(k, _ string) bool { return k == id || strings.HasPrefix(k, connKey(id, "")) })
 	delete(s.sec.Settings, id)
 	if s.cfg.RootPlugin == id {
 		s.cfg.RootPlugin = ""

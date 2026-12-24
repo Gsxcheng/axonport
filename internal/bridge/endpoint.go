@@ -24,6 +24,8 @@ type Endpoint struct {
 	// Asks says whether a tool may wait for the user, who then sees the reason
 	// that the caller gives.
 	Asks func(tool string) bool
+	// Hint says what is known here about what a tool does.
+	Hint func(tool string) Hint
 	// Gate is asked about every call.
 	Gate Gate
 	// Note is told to the model at the start, after the server's own words.
@@ -239,6 +241,9 @@ func (e *Endpoint) filter(result json.RawMessage) json.RawMessage {
 		if json.Unmarshal(t, &n) == nil && e.Visible(n.Name) {
 			if e.Asks != nil && e.Asks(n.Name) {
 				t = withReason(t)
+			}
+			if e.Hint != nil {
+				t = withHints(t, e.Hint(n.Name))
 			}
 			kept = append(kept, t)
 		}

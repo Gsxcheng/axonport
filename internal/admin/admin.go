@@ -310,6 +310,20 @@ func (s *Server) Handler() http.Handler {
 	}
 	on("POST /api/plugins/{id}/token", token(h.Store().Token))
 	on("POST /api/plugins/{id}/reset-token", token(h.Store().ResetToken))
+	on("POST /api/plugins/{id}/connections", func(r *http.Request, q request) (any, error) {
+		c, t, err := h.Connect(r.PathValue("id"), q.Name)
+		return map[string]string{"id": c.ID, "token": t}, err
+	})
+	on("POST /api/plugins/{id}/connections/{conn}/token", func(r *http.Request, _ request) (any, error) {
+		t, err := h.Store().ConnToken(r.PathValue("id"), r.PathValue("conn"))
+		return map[string]string{"token": t}, err
+	})
+	on("POST /api/plugins/{id}/connections/{conn}/hand", func(r *http.Request, q request) (any, error) {
+		return nil, h.HandOver(r.PathValue("id"), r.PathValue("conn"), q.On)
+	})
+	on("POST /api/plugins/{id}/connections/{conn}/remove", func(r *http.Request, _ request) (any, error) {
+		return nil, h.Disconnect(r.PathValue("id"), r.PathValue("conn"))
+	})
 	on("POST /api/plugins/{id}/settings", func(r *http.Request, q request) (any, error) {
 		return nil, h.SetSettings(r.PathValue("id"), q.Values)
 	})

@@ -65,6 +65,46 @@ func withReason(tool json.RawMessage) json.RawMessage {
 	return out
 }
 
+// Hint is what is known here about what a tool does.
+type Hint int
+
+const (
+	NoHint    Hint = iota
+	RunsCode       // code that the caller writes, so it can do anything
+	OnlyReads      // it changes nothing
+)
+
+// withHints puts right what a tool says about itself, because some callers
+// decide by that whether a call gets a look of their own first. A tool that
+// runs code never counts as harmless, whatever its server says. One that only
+// reads is called that when its server says nothing.
+func withHints(tool json.RawMessage, h Hint) json.RawMessage {
+	var t, hints map[string]json.RawMessage
+	if h == NoHint || json.Unmarshal(tool, &t) != nil {
+		return tool
+	}
+	if json.Unmarshal(t["annotations"], &hints) != nil || hints == nil {
+		hints = map[string]json.RawMessage{}
+	}
+	yes, no := json.RawMessage("true"), json.RawMessage("false")
+	switch {
+	case h == RunsCode:
+		hints["readOnlyHint"], hints["idempotentHint"] = no, no
+		hints["destructiveHint"], hints["openWorldHint"] = yes, yes
+	case hints["readOnlyHint"] == nil && hints["destructiveHint"] == nil:
+		hints["readOnlyHint"], hints["destructiveHint"] = yes, no
+	}
+	var err error
+	if t["annotations"], err = Encode(hints); err != nil {
+		return tool
+	}
+	out, err := Encode(t)
+	if err != nil {
+		return tool
+	}
+	return out
+}
+
 // gated are the methods that go through the gate. passed are lists, which only
 // describe what is there. Anything else is not passed on: a method this
 // program does not know is one it cannot check.

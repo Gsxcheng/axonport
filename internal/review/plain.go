@@ -258,6 +258,18 @@ func Plainly(found []Finding, long []Act) Summary {
 	return s
 }
 
+// Quiet says whether calls like this one may go to the reviewer of an AI that
+// the user trusts with it, instead of to the user. That takes a call that the
+// rules can read and name in full: it only adds, reads or opens files on this
+// computer and stays off the network.
+func Quiet(found []Finding) bool {
+	return !slices.ContainsFunc(found, func(f Finding) bool {
+		w := acts[f.Act]
+		return f.Kind == "" || w.level == Danger || w.files > adds || w.net != offline ||
+			f.Act == Decodes || f.Act == Replaces && f.Kind == "op:wm.open_mainfile" // which file cannot be told
+	})
+}
+
 // Often says what is no longer asked about once a kind is allowed for good.
 func Often(kind string) map[string]string {
 	k, what, _ := strings.Cut(kind, ":")

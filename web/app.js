@@ -153,12 +153,16 @@ const outcome = c => c.status === "refused" ? `${T.status.refused}（${T.decisio
 
 /* ---- what a client needs ---- */
 
-async function connect(p) {
-  const { token } = await api(`plugins/${p.id}/token`, {});
+// What a client needs to reach a plugin, with the token of one connection or
+// the plugin's own.
+const tokenOf = async (p, c) => (await api(`plugins/${p.id}/${c && c.id ? `connections/${c.id}/token` : "token"}`, {})).token;
+
+async function connect(p, c) {
+  const token = await tokenOf(p, c), who = c && c.id ? c.name : "";
   const local = `http://${state.mcpAddr}/${p.id}/mcp`, remote = state.publicBase && `${state.publicBase}/${p.id}/mcp`;
   const config = t => JSON.stringify({ mcpServers: { [p.id]: { type: "http", url: local, headers: { Authorization: "Bearer " + t } } } }, null, 2);
   await copy(config(token));
-  const d = dialog(T.cTitle(p.name), h("div", null,
+  const d = dialog(who ? T.cTitleFor(p.name, who) : T.cTitle(p.name), h("div", null,
     h("p", null, T.cLocal), h("pre.args", null, config("••••••••")),
     h("div.buttons", null, h("button", { type: "button", onclick: act(() => copy(config(token))) }, T.cAgain),
       h("button", { type: "button", onclick: act(() => copy(`claude mcp add --transport http ${p.id} ${local} --header "Authorization: Bearer ${token}"`)) }, T.cClaude)),
@@ -168,6 +172,36 @@ async function connect(p) {
       : h("p", null, T.cNoRemote),
     p.state !== "running" && h("p.warn", null, T.cOff(p.name))), async () => {}, T.done);
   d.querySelector(".actions .plain").remove();
+}
+
+/* ---- which AI is calling ---- */
+
+function newConnection(p) {
+  const name = h("input", { type: "text", maxLength: 40, required: true, autocomplete: "off", spellcheck: false, placeholder: "Claude Code" });
+  dialog(T.connNew, h("div", null, h("p", null, T.connNewText), field(T.connName, name)), async () => {
+    const r = await api(`plugins/${p.id}/connections`, { name: name.value });
+    await refresh(true);
+    await connect(p, { id: r.id, name: name.value });
+  }, T.connMake);
+  name.focus();
+}
+
+// hand asks once more before ordinary calls go by without the user.
+function hand(p, c, on) {
+  const set = async () => { await api(`plugins/${p.id}/connections/${c.id}/hand`, { on }); toast(on ? T.handed(c.name) : T.handBack(c.name)); await refresh(true); };
+  if (!on) return set();
+  dialog(T.handTitle(c.name), h("div.hand", null, h("dl", null, row(T.handRuns, T.handRunsText), row(T.handAsks, T.handAsksText)), h("p.warn", null, h("b", null, T.handBlind), " ", T.handBlindText), h("p.quiet", null, T.handShared)), set, T.handGo);
+}
+
+function connections(p) {
+  const readable = p.tools.some(t => t.level === "auto");
+  const item = c => h("li", null,
+    h("div", null, h("b", null, c.id ? c.name : T.connOwn), h("small", null, c.used ? [T.connUsed, h("span", { "data-ago": c.used }, ago(c.used)), c.agent && ` · ${T.connSays(c.agent)}`] : T.connUnused)),
+    c.id && readable ? h("label.toggle", null, h("input", { type: "checkbox", checked: c.handed, onchange: act(async e => { const on = e.target.checked; e.target.checked = c.handed; await hand(p, c, on); }) }), T.hand) : h("span.quiet", null, readable ? T.connYou : ""),
+    h("button.small", { onclick: act(() => connect(p, c)) }, T.copyForAI),
+    c.id && h("button.small.quiet", { onclick: () => ask(T.connRemove, T.connRemoveAsk(c.name), T.connRemove, async () => { await api(`plugins/${p.id}/connections/${c.id}/remove`, {}); toast(T.connRemoved); await refresh(true); }) }, T.connRemove));
+  return h("section.box.pad", null, h("h2", null, T.conns), h("p.quiet.lead", null, T.connsText),
+    h("ul.access.conns", null, p.connections.map(item)), h("div.buttons", null, h("button", { onclick: () => newConnection(p) }, T.connNew)));
 }
 
 const line = (label, value, ...buttons) => h("div.line", null, h("span.label", null, label), h("code", null, value), ...buttons);
@@ -189,6 +223,7 @@ function details(p) {
         document.activeElement.blur(); await refresh(true);
       }),
     }, fields, h("button.main", { type: "submit" }, T.save))),
+    connections(p),
     h("section.box.pad", null, h("h2", null, T.access), h("p.quiet.lead", null, T.accessCount(...counts(p)), " · ", h("a", { href: "#/access" }, T.accessWhat)), access(p)),
     h("section.box.pad", null, h("h2", null, T.addresses),
       remote ? line(T.publicAddr, remote, copyBtn(remote)) : h("div.line", null, h("span.label", null, T.publicAddr), h("span.quiet", null, T.noPublic)),
@@ -239,14 +274,21 @@ function accessPage() {
 
 /* ---- calls that wait, and calls that were made ---- */
 
+// waiting is a question in the same everyday words as the small window's.
 function waiting(a) {
   const say1 = (answer, note) => act(async () => { await api(`asks/${a.id}`, { answer }); toast(note); await refresh(true); });
-  const yes = [h("button.main", { onclick: say1("once", T.allowed1), disabled: true }, T.once), a.always && h("button", { onclick: say1("always", T.allowed1), disabled: true }, T.always)].filter(Boolean);
+  const yes = [h("button.main", { onclick: say1("once", T.allowed1), disabled: true }, T.once), a.often && h("button", { onclick: say1("always", T.allowed1), disabled: true }, T.always)].filter(Boolean);
   setTimeout(() => yes.forEach(b => b.disabled = false), 1200); // against a click meant for what was here before
-  return h("section.question", { "data-ask": a.id, role: "alert" },
-    h("h2", null, `${a.name} · ${a.tool}`), h("p", null, T.askText, say(a.note)),
-    a.why && h(a.always ? "div.why" : "div.why.careful", null, h("ul", null, a.why.map(w => h("li", null, say(w)))), h("p", null, a.always ? T.alwaysText(a.always.map(say)) : T.onceOnly)),
-    h("pre.args", { tabIndex: 0 }, a.text || T.noArgs),
+  const mark = ["plain", "care", "danger"][a.level], mind = (a.care || []).map(say);
+  if (a.tooled && say(a.note)) mind.push(say(a.note).replace(/[。.]+$/, ""));
+  return h(`section.question.${mark}`, { "data-ask": a.id, role: "alert" },
+    h("p.wants", null, h("b", null, a.name), ` · ${T.wants(a.from)}`),
+    h("ul.do", null, a.do.map(d => h("li", null, say(d)))),
+    h("p.judged", null, h("span.mark", null, T.mark[mark]), " ", T.markNote(mark, a.unsure)),
+    h("dl.facts", null, row(T.fFiles, say(a.files)), row(T.fNet, say(a.net)), row(T.fMind, mind.join(T.semi))),
+    h("p.reason-said", null, a.reason ? [h("b", null, T.aiSays), a.reason, h("small", null, T.unproved)] : h("small", null, T.noReason)),
+    h("p.quiet", null, a.often ? T.alwaysText(a.often.map(say)) : T.onceOnly),
+    h("details.all", null, h("summary", null, T.everything), h("p.quiet", null, a.tool), a.why && h("ul", null, a.why.map(w => h("li", null, say(w)))), h("pre.args", { tabIndex: 0 }, a.text || T.noArgs)),
     h("div.buttons", null, h("button", { onclick: say1("deny", T.denied1) }, T.deny), h("span.grow"),
       h("small", { "data-until": a.until }, T.askLeft(left(a.until))),
       yes));
@@ -273,7 +315,7 @@ async function calls(force) {
   const item = c => {
     const pre = h("pre.args", null, args[c.id] || "");
     const e = h(`details.call.${c.status || "running"}`, null,
-      h("summary", null, h("time", null, when(c.time)), h("b", null, `${names[c.plugin] || c.plugin} · ${c.tool}`), h("span", null, T.decision[c.decision] || c.decision), h("span.how", null, (T.status[c.status] || T.status.running) + (c.took >= 0.1 ? ` ${c.took.toFixed(1)}s` : ""))),
+      h("summary", null, h("time", null, when(c.time)), h("b", null, `${names[c.plugin] || c.plugin} · ${c.tool}${c.from ? ` · ${c.from}` : ""}`), h("span", null, T.decision[c.decision] || c.decision), h("span.how", null, (T.status[c.status] || T.status.running) + (c.took >= 0.1 ? ` ${c.took.toFixed(1)}s` : ""))),
       c.detail && h("p.quiet", null, c.detail), pre);
     e.open = opened.has(c.id);
     e.addEventListener("toggle", act(async () => {

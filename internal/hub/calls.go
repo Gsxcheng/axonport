@@ -27,8 +27,9 @@ type Entry struct {
 	Time     int64   `json:"time"` // unix time in ms
 	Plugin   string  `json:"plugin"`
 	Tool     string  `json:"tool"`
-	Decision string  `json:"decision"` // allow, rule, always, once, deny, timeout, off, busy, long, gone
-	Status   string  `json:"status"`   // empty while it runs; ok, error, refused
+	From     string  `json:"from,omitempty"` // the connection, unless it used the plugin's own token
+	Decision string  `json:"decision"`       // allow, rule, always, theirs, once, deny, timeout, off, busy, long, gone
+	Status   string  `json:"status"`         // empty while it runs; ok, error, refused
 	Detail   string  `json:"detail,omitempty"`
 	Took     float64 `json:"took,omitempty"` // seconds
 	Args     string  `json:"args,omitempty"` // JSON, cut when long

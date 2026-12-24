@@ -37,6 +37,7 @@ type Ask struct {
 	Plugin string      `json:"plugin"`
 	Name   string      `json:"name"` // of the plugin
 	Tool   string      `json:"tool"`
+	From   string      `json:"from,omitempty"` // the connection, unless it is the plugin's own token
 	Note   plugin.Text `json:"note,omitempty"`
 	Text   string      `json:"text"`  // every argument, readable
 	Until  int64       `json:"until"` // unix time in ms
@@ -49,7 +50,7 @@ type Ask struct {
 	// rules, except for Reason.
 	Level  review.Level  `json:"level"`
 	Unsure bool          `json:"unsure"`         // the rules cannot tell what it does
-	Tooled bool          `json:"-"`              // it is a listed tool, so Note says what it does
+	Tooled bool          `json:"tooled"`         // it is a listed tool, so Note says what it does
 	Do     []plugin.Text `json:"do"`             // what it does
 	Files  plugin.Text   `json:"files"`          // what becomes of the user's files
 	Net    plugin.Text   `json:"net"`            // whether it goes online
@@ -201,9 +202,23 @@ func (h *Hub) mayAsk(r *runner, tool string) bool {
 	return ru.Level != plugin.Allow || len(ru.Only) > 0
 }
 
+// hint says what is known about a tool, for callers that go by it.
+func (h *Hub) hint(r *runner, tool string) bridge.Hint {
+	r.mu.Lock()
+	p := r.plug
+	r.mu.Unlock()
+	switch {
+	case p.Rule(tool).Code != "":
+		return bridge.RunsCode
+	case h.store.Plugin(p.ID).Source == nil && h.builtin(p.ID) && slices.Contains(h.opt.Reads[p.ID], tool):
+		return bridge.OnlyReads
+	}
+	return bridge.NoHint
+}
+
 // gate decides about one call and writes it down. Nothing that comes in
 // through the MCP port can change what it goes by.
-func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string), string) {
+func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Call) (func(string), string) {
 	r.mu.Lock()
 	p := r.plug
 	r.mu.Unlock()
@@ -216,7 +231,7 @@ func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string),
 	if !p.ToolAllowed(c.Name) && c.Name != bridge.ReadResource && c.Name != bridge.GetPrompt {
 		level = plugin.Off
 	}
-	e := Entry{ID: newID(), Time: time.Now().UnixMilli(), Plugin: p.ID, Tool: c.Name, Args: h.cleanArgs(r, c.Args)}
+	e := Entry{ID: newID(), Time: time.Now().UnixMilli(), Plugin: p.ID, Tool: c.Name, From: from.Name, Args: h.cleanArgs(r, c.Args)}
 	refuse := func(decision, text string) (func(string), string) {
 		e.Decision, e.Status = decision, "refused"
 		h.calls.put(e)
@@ -238,7 +253,13 @@ func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string),
 			e.Decision = Always
 			break
 		}
-		answer := h.ask(ctx, p, question(ru.Note, left, sum, c), c)
+		if from.Handed && level == plugin.Auto && review.Quiet(left) {
+			e.Decision = "theirs"
+			break
+		}
+		a := question(ru.Note, left, sum, c)
+		a.From = from.Name
+		answer := h.ask(ctx, p, a, c)
 		switch answer {
 		case Once, Always:
 			e.Decision = answer

@@ -3,6 +3,24 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
+## 0.7.0
+
+### 中文
+- 审批小窗改成大白话：先说要做什么，再说会不会动你的文件、联不联网，标出普通、留意或危险。页面上的提问和完整内容的大窗也一样。
+- AI 可以写一句为什么要做这件事。这句单独显示，注明软件没有核对，也不影响危险程度。
+- 可以给每个 AI 单独一把 token，调用记录和小窗会写明是谁，不想用了单独移除。
+- 新开关「交给对方 AI 审」，默认关，只能在页面上给单独的 token 打开。打开后，新建文件、读文件、打开模型、算光照和渲染不再弹窗；删除、覆盖、安装、启动程序、联网、密码和看不懂的代码还是问你。对方到底审没审，软件看不到。
+- 跑代码的工具一律向 AI 标明会改东西，免得对方当成只读的就不审了。
+- 修正：在文件名分大小写的文件夹里，已有的文件可能被当成新文件。
+
+### English
+- The approval window speaks plain words: what the call does, what becomes of your files, whether it goes online, and whether that is ordinary, worth a look or dangerous. The questions on the page and the large window do the same.
+- An AI can say in a sentence what a call is for. It is shown apart, as unchecked, and does not change the level.
+- Each AI can have a token of its own. The record and the window then say who is calling, and you can remove one without touching the others.
+- A new switch leaves ordinary calls to the reviewer of the AI at the other end. It is off by default and can only be turned on, on the page, for a token of its own. New files, reading files, opening a model, baking and rendering then no longer ask; deleting, overwriting, installs, programs, network, passwords and code that cannot be read still do. The program cannot see whether the other side really reviews.
+- Tools that run code are always announced as able to change things, so that the other side does not take them for read-only.
+- Fixed: in a folder that tells upper from lower case, a file that was there could be taken for a new one.
+
 ## 0.6.0
 
 ### 中文

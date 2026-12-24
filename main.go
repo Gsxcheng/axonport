@@ -34,7 +34,7 @@ import (
 	"hub.local/internal/update"
 )
 
-var version = "0.6.0"
+var version = "0.7.0"
 
 //go:embed web
 var webFS embed.FS
@@ -198,6 +198,10 @@ func handOver(addr, keyFile string) (done bool, err error) {
 	return resp.StatusCode == http.StatusOK, nil
 }
 
+// onlyRead names tools of our own plugins that change nothing and whose servers
+// do not say so.
+var onlyRead = map[string][]string{"blender": {"get_addon_status", "get_scene_info", "look", "search_assets"}}
+
 // bundledBefore holds the SHA-256 of every plugin.json that earlier builds came
 // with. One that is still as it was delivered is brought up to date; one that
 // someone changed is left alone.
@@ -257,6 +261,10 @@ func question(a *hub.Ask, chinese bool) desktop.Question {
 		Deny:  pick("拒绝", "Refuse"), Once: pick("仅本次允许", "Allow once"),
 		Countdown: pick("还剩 %d 秒，不回答就当拒绝", "%d s left; no answer means no") + pick(fmt.Sprintf("  ·  下面共 %d 行，拉到底看完", lines), fmt.Sprintf("  ·  %d lines below, read to the end", lines))}
 	q.Name, q.Wants = a.Name, pick("AI 想用它做这件事：", "An AI wants to use it to:")
+	if a.From != "" {
+		q.Head += " · " + a.From
+		q.Wants = pick("「"+a.From+"」想用它做这件事：", a.From+" wants to use it to:")
+	}
 	q.Queue = pick("还有 %d 个在等", "%d more waiting")
 	q.Details = pick(fmt.Sprintf("看完整内容（%d 行）", lines), fmt.Sprintf("See everything (%d lines)", lines))
 
@@ -460,7 +468,7 @@ func run() error {
 		return err
 	}
 	var h *hub.Hub
-	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS,
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead,
 		Market: market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
 		return err
