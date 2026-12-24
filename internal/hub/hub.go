@@ -503,6 +503,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 		Note:    h.note(run),
 		Backend: func(quick bool) (bridge.Backend, error) { return run.get(r.Context(), quick) },
 		Visible: func(tool string) bool { return h.visible(run, tool) },
+		Asks:    func(tool string) bool { return h.mayAsk(run, tool) },
 		Gate:    func(ctx context.Context, c bridge.Call) (func(string), string) { return h.gate(ctx, run, c) },
 		Log: func(what string, took time.Duration, problem string) {
 			line := "→ " + what

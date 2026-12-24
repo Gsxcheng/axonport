@@ -44,7 +44,18 @@ type Ask struct {
 	// covers. It is empty when only this one call can be allowed.
 	Why    []plugin.Text `json:"why,omitempty"`
 	Always []plugin.Text `json:"always,omitempty"`
-	Brief  []plugin.Text `json:"-"` // Why in fewer words, for the small window
+
+	// The same for someone who does not read code. All of it comes from the
+	// rules, except for Reason.
+	Level  review.Level  `json:"level"`
+	Unsure bool          `json:"unsure"`         // the rules cannot tell what it does
+	Tooled bool          `json:"-"`              // it is a listed tool, so Note says what it does
+	Do     []plugin.Text `json:"do"`             // what it does
+	Files  plugin.Text   `json:"files"`          // what becomes of the user's files
+	Net    plugin.Text   `json:"net"`            // whether it goes online
+	Care   []plugin.Text `json:"care,omitempty"` // what else is worth knowing
+	Often  []plugin.Text `json:"often,omitempty"`
+	Reason string        `json:"reason,omitempty"` // what the AI says it is for; nobody checked it
 
 	kinds  []string
 	answer chan string
@@ -182,6 +193,14 @@ func (h *Hub) visible(r *runner, tool string) bool {
 	return p.ToolAllowed(tool) && rule(p, h.store.Plugin(p.ID), tool).Level != plugin.Off
 }
 
+func (h *Hub) mayAsk(r *runner, tool string) bool {
+	r.mu.Lock()
+	p := r.plug
+	r.mu.Unlock()
+	ru := rule(p, h.store.Plugin(p.ID), tool)
+	return ru.Level != plugin.Allow || len(ru.Only) > 0
+}
+
 // gate decides about one call and writes it down. Nothing that comes in
 // through the MCP port can change what it goes by.
 func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string), string) {
@@ -208,7 +227,7 @@ func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string),
 	case plugin.Allow:
 		e.Decision = "allow"
 	case plugin.Ask, plugin.Auto:
-		found, writes := h.look(p, ru, c)
+		found, sum, writes := h.look(p, ru, c)
 		w = h.made.before(p.ID, writes)
 		left := review.Allowed(found, h.store.Plugin(p.ID).Always[c.Name])
 		if len(found) == 0 {
@@ -219,7 +238,7 @@ func (h *Hub) gate(ctx context.Context, r *runner, c bridge.Call) (func(string),
 			e.Decision = Always
 			break
 		}
-		answer := h.ask(ctx, p, question(ru.Note, left, c), c)
+		answer := h.ask(ctx, p, question(ru.Note, left, sum, c), c)
 		switch answer {
 		case Once, Always:
 			e.Decision = answer

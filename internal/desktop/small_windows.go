@@ -18,34 +18,34 @@ import (
 // pressed for another program can answer it.
 
 var (
-	pBeginPaint    = user32.NewProc("BeginPaint")
-	pEndPaint      = user32.NewProc("EndPaint")
-	pDrawText      = user32.NewProc("DrawTextW")
-	pFillRect      = user32.NewProc("FillRect")
-	pInvalidate    = user32.NewProc("InvalidateRect")
-	pSetRgn        = user32.NewProc("SetWindowRgn")
-	pGetDC         = user32.NewProc("GetDC")
-	pReleaseDC     = user32.NewProc("ReleaseDC")
-	pTrackMouse    = user32.NewProc("TrackMouseEvent")
-	pSetCursor     = user32.NewProc("SetCursor")
-	pCompatDC      = gdi32.NewProc("CreateCompatibleDC")
-	pCompatBitmap  = gdi32.NewProc("CreateCompatibleBitmap")
-	pBitBlt        = gdi32.NewProc("BitBlt")
-	pDeleteDC      = gdi32.NewProc("DeleteDC")
-	pSelect        = gdi32.NewProc("SelectObject")
-	pSolidBrush    = gdi32.NewProc("CreateSolidBrush")
-	pCreatePen     = gdi32.NewProc("CreatePen")
-	pRoundRect     = gdi32.NewProc("RoundRect")
-	pEllipse       = gdi32.NewProc("Ellipse")
-	pSetTextColor  = gdi32.NewProc("SetTextColor")
-	pRoundRgn      = gdi32.NewProc("CreateRoundRectRgn")
-	pCombineRgn    = gdi32.NewProc("CombineRgn")
-	smallClass     = u16("AxonPortAsk")
-	smallOnce      sync.Once
-	smallErr       error
-	smallNow       *smallWindow
-	hand           uintptr
-	smallW, shadow = 380, 4
+	pBeginPaint   = user32.NewProc("BeginPaint")
+	pEndPaint     = user32.NewProc("EndPaint")
+	pDrawText     = user32.NewProc("DrawTextW")
+	pFillRect     = user32.NewProc("FillRect")
+	pInvalidate   = user32.NewProc("InvalidateRect")
+	pSetRgn       = user32.NewProc("SetWindowRgn")
+	pGetDC        = user32.NewProc("GetDC")
+	pReleaseDC    = user32.NewProc("ReleaseDC")
+	pTrackMouse   = user32.NewProc("TrackMouseEvent")
+	pSetCursor    = user32.NewProc("SetCursor")
+	pCompatDC     = gdi32.NewProc("CreateCompatibleDC")
+	pCompatBitmap = gdi32.NewProc("CreateCompatibleBitmap")
+	pBitBlt       = gdi32.NewProc("BitBlt")
+	pDeleteDC     = gdi32.NewProc("DeleteDC")
+	pSelect       = gdi32.NewProc("SelectObject")
+	pSolidBrush   = gdi32.NewProc("CreateSolidBrush")
+	pCreatePen    = gdi32.NewProc("CreatePen")
+	pRoundRect    = gdi32.NewProc("RoundRect")
+	pEllipse      = gdi32.NewProc("Ellipse")
+	pSetTextColor = gdi32.NewProc("SetTextColor")
+	pRoundRgn     = gdi32.NewProc("CreateRoundRectRgn")
+	pCombineRgn   = gdi32.NewProc("CombineRgn")
+	smallClass    = u16("AxonPortAsk")
+	smallOnce     sync.Once
+	smallErr      error
+	smallNow      *smallWindow
+	hand          uintptr
+	shadow        = 4
 )
 
 const (
@@ -61,17 +61,18 @@ const (
 
 // colors are those of the page, see web/style.css.
 type colors struct {
-	card, paper, ink, soft, line, shade, blue, fill, tint, bad, wrong, red, gold, led uint32
+	card, paper, ink, soft, line, shade, blue, fill, tint, bad, wrong, red uint32
+	level                                                                  [3]uint32 // plain, care, danger
 }
 
 func rgb(v uint32) uint32 { return v>>16&0xff | v&0xff00 | v&0xff<<16 }
 
 func palette() colors {
-	c := colors{0xffffff, 0xfff8f2, 0x13233b, 0x5d6e85, 0x16161d, 0x16161d, 0x2d5fe8, 0x2d5fe8, 0xe9eefd, 0xc03325, 0xfdeae7, 0xd63b2d, 0xf0b429, 0xf0b429}
+	c := colors{0xffffff, 0xfff8f2, 0x13233b, 0x5d6e85, 0x16161d, 0x16161d, 0x2d5fe8, 0x2d5fe8, 0xe9eefd, 0xc03325, 0xfdeae7, 0xd63b2d, [3]uint32{0x1a8a5c, 0xb87400, 0xd63b2d}}
 	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE); err == nil {
 		defer k.Close()
 		if v, _, err := k.GetIntegerValue("AppsUseLightTheme"); err == nil && v == 0 {
-			c = colors{0x182238, 0x0f1728, 0xeef1f7, 0x9fadc4, 0x56668a, 0x060a13, 0x7ea0ff, 0x4470f0, 0x223056, 0xff8f83, 0x3c1f20, 0xc8402f, 0xf0b429, 0xf0b429}
+			c = colors{0x182238, 0x0f1728, 0xeef1f7, 0x9fadc4, 0x56668a, 0x060a13, 0x7ea0ff, 0x4470f0, 0x223056, 0xff8f83, 0x3c1f20, 0xc8402f, [3]uint32{0x1c8f60, 0xa86a00, 0xc8402f}}
 		}
 	}
 	return c
@@ -81,6 +82,15 @@ type part struct {
 	r      rect
 	text   string
 	answer string
+}
+
+// line is a text in the window, or a box behind texts when it has none.
+type line struct {
+	r          rect
+	text       string
+	font       uintptr
+	color, box uint32
+	flags      uintptr
 }
 
 type smallWindow struct {
@@ -95,8 +105,8 @@ type smallWindow struct {
 	ready                             bool // the buttons that allow count
 	answer                            string
 	name, strong, normal, small, mono uintptr
-	brief                             []string
-	briefH, hintH                     int
+	lines                             []line
+	text                              uintptr
 }
 
 func (s *smallWindow) px(n int) int { return n * s.dpi / 96 }
@@ -109,6 +119,8 @@ func (s *smallWindow) draw(dc, font uintptr, color uint32, text string, r rect, 
 	h, _, _ := pDrawText.Call(dc, uintptr(unsafe.Pointer(&t[0])), uintptr(len(t)-1), uintptr(unsafe.Pointer(&r)), flags|0x800) // DT_NOPREFIX
 	return int(h)
 }
+
+const smallW = 380
 
 const (
 	dtCenter  = 0x1
@@ -141,7 +153,7 @@ func (s *smallWindow) face(dc uintptr, x, y int) {
 	s.box(dc, s.rect(x, y, 32, 32), s.px(14), plate, ink, max(2, s.px(2)))
 	s.box(dc, s.rect(x+9, y+8, 4, 9), s.px(2), ink, ink, 1)
 	s.box(dc, s.rect(x+19, y+8, 4, 9), s.px(2), ink, ink, 1)
-	b, _, _ := pSolidBrush.Call(uintptr(rgb(s.c.led)))
+	b, _, _ := pSolidBrush.Call(uintptr(rgb(s.c.level[s.q.Level])))
 	p, _, _ := pCreatePen.Call(5, 0, 0) // PS_NULL
 	pSelect.Call(dc, b)
 	pSelect.Call(dc, p)
@@ -157,26 +169,49 @@ func (s *smallWindow) face(dc uintptr, x, y int) {
 func (s *smallWindow) layout() {
 	dc, _, _ := pGetDC.Call(s.hwnd)
 	defer pReleaseDC.Call(s.hwnd, dc)
-	wide := smallW - 32
-	line := s.draw(dc, s.strong, 0, "国Ay", s.rect(16, 0, wide, 900), dtWrap|dtMeasure)
-	for i, b := range s.q.Brief {
-		if i == 4 || i == 3 && len(s.q.Brief) > 4 {
-			break
-		}
-		s.brief = append(s.brief, short(b))
+	const wide = smallW - 32
+	c := s.c
+	back := func(n int) int { return (n*96 + s.dpi - 1) / s.dpi }
+	// put writes text at y, at most so many lines of it, and says how high it is.
+	put := func(font uintptr, color uint32, text string, x, y, w, most int) int {
+		one := s.draw(dc, font, 0, "国Ay", s.rect(0, 0, w, 900), dtWrap|dtMeasure)
+		h := back(min(most*one, s.draw(dc, font, 0, text, s.rect(0, 0, w, 900), dtWrap|dtMeasure)))
+		s.lines = append(s.lines, line{r: s.rect(x, y, w, h+1), text: text, font: font, color: color, flags: dtWrap | dtCut})
+		return h
 	}
-	for _, b := range s.brief {
-		s.briefH += min(3*line, s.draw(dc, s.strong, 0, b, s.rect(16, 0, wide, 900), dtWrap|dtMeasure)) + s.px(3)
+
+	// How much to look out, in a word and in a few.
+	y := 58
+	chip := back(s.width(dc, s.normal, s.q.LevelText)) + 18
+	s.lines = append(s.lines, line{r: s.rect(16, y, chip, 23), box: c.level[s.q.Level]},
+		line{r: s.rect(16, y, chip, 23), text: s.q.LevelText, font: s.normal, color: 0xffffff, flags: dtMiddle | dtCenter},
+		line{r: s.rect(16+chip+9, y, wide-chip-9, 23), text: s.q.LevelNote, font: s.small, color: c.soft, flags: dtMiddle | 0x8000})
+	y += 31
+	for _, t := range s.q.Do {
+		y += put(s.strong, c.ink, t, 16, y, wide, 3) + 3
 	}
-	s.q.Hint = short(s.q.Hint)
-	hint, pad := s.q.Hint, 0
-	if s.q.Careful != "" {
-		hint, pad = s.q.Careful, 20
+	y += 5
+	label := 0
+	for _, f := range s.q.Facts {
+		label = max(label, back(s.width(dc, s.text, f[0])))
 	}
-	one := s.draw(dc, s.small, 0, "国Ay", s.rect(16, 0, wide, 900), dtWrap|dtMeasure)
-	s.hintH = min(3*one, s.draw(dc, s.small, 0, hint, s.rect(16, 0, wide-pad, 900), dtWrap|dtMeasure))
-	back := func(n int) int { return n * 96 / s.dpi }
-	y := 56 + back(s.briefH) + 6 + back(s.hintH) + pad*7/10 + 8
+	for _, f := range s.q.Facts {
+		put(s.text, c.soft, f[0], 16, y, label+2, 1)
+		y += put(s.text, c.ink, f[1], 16+label+12, y, wide-label-12, 3) + 3
+	}
+	y += 6
+	// What the AI says stands apart from what this program found.
+	at, top := len(s.lines), y
+	s.lines = append(s.lines, line{}, line{})
+	y += 7
+	if s.q.Reason != "" {
+		y += put(s.text, c.ink, s.q.Reason, 30, y, wide-24, 3) + 2
+	}
+	y += put(s.small, c.soft, s.q.Unproved, 30, y, wide-24, 2) + 7
+	s.lines[at], s.lines[at+1] = line{r: s.rect(16, top, wide, y-top), box: c.tint}, line{r: s.rect(16, top, 4, y-top), box: c.blue}
+	y += 9
+	y += put(s.small, c.soft, s.q.Hint, 16, y, wide, 4) + 6
+
 	s.parts = append(s.parts, part{s.rect(12, y, 190, 24), s.q.Details, answerDetails})
 	y += 32
 	const gap = 10
@@ -186,6 +221,15 @@ func (s *smallWindow) layout() {
 		s.parts = append(s.parts, part{s.rect(16+2*(bw+gap), y, bw, 36), s.q.Always, AnswerAlways})
 	}
 	s.w, s.h = s.px(smallW), s.px(y+36+16)
+}
+
+// width is how wide a text is on one line.
+func (s *smallWindow) width(dc, font uintptr, text string) int {
+	pSelect.Call(dc, font)
+	t := windows.StringToUTF16(strings.ReplaceAll(text, "\x00", ""))
+	var r rect
+	pDrawText.Call(dc, uintptr(unsafe.Pointer(&t[0])), uintptr(len(t)-1), uintptr(unsafe.Pointer(&r)), dtMiddle|dtMeasure|0x800)
+	return int(r.right - r.left)
 }
 
 func (s *smallWindow) paint(dc uintptr) {
@@ -210,25 +254,12 @@ func (s *smallWindow) paint(dc uintptr) {
 		s.draw(dc, s.small, c.soft, fmt.Sprintf(s.q.Queue, n), s.rect(smallW-126, 31, 110, 18), dtMiddle|dtRight|0x100)
 	}
 
-	y := int32(s.px(56))
-	r := s.rect(16, 0, smallW-32, 0)
-	for _, t := range s.brief {
-		full := s.draw(dc, s.strong, 0, t, rect{r.left, 0, r.right, 9999}, dtWrap|dtMeasure)
-		line := s.draw(dc, s.strong, 0, "国Ay", rect{r.left, 0, r.right, 9999}, dtWrap|dtMeasure)
-		h := int32(min(full, 3*line))
-		s.draw(dc, s.strong, c.ink, t, rect{r.left, y, r.right, y + h}, dtWrap|dtCut)
-		y += h + int32(s.px(3))
-	}
-	y += int32(s.px(6))
-	if s.q.Careful != "" {
-		s.box(dc, rect{r.left, y, r.right, y + int32(s.hintH+s.px(13))}, 0, c.wrong, c.wrong, 1)
-		red := rect{r.left, y, r.left + int32(s.px(4)), y + int32(s.hintH+s.px(13))}
-		b, _, _ := pSolidBrush.Call(uintptr(rgb(c.red)))
-		pFillRect.Call(dc, uintptr(unsafe.Pointer(&red)), b)
-		pDeleteObject.Call(b)
-		s.draw(dc, s.small, c.bad, s.q.Careful, rect{r.left + int32(s.px(12)), y + int32(s.px(6)), r.right - int32(s.px(8)), y + int32(s.px(6)+s.hintH)}, dtWrap|dtCut)
-	} else {
-		s.draw(dc, s.small, c.soft, s.q.Hint, rect{r.left, y, r.right, y + int32(s.hintH)}, dtWrap|dtCut)
+	for _, l := range s.lines {
+		if l.text != "" {
+			s.draw(dc, l.font, l.color, l.text, l.r, l.flags)
+		} else {
+			s.box(dc, l.r, s.px(5), l.box, l.box, 1)
+		}
 	}
 
 	for _, p := range s.parts {
@@ -246,7 +277,7 @@ func (s *smallWindow) paint(dc uintptr) {
 		fill, ink, line := c.card, c.ink, c.line
 		if p.answer == AnswerOnce {
 			fill, ink = c.fill, 0xffffff
-			if s.q.Careful != "" {
+			if s.q.Level == 2 {
 				fill = c.red
 			}
 		} else if on {
@@ -398,9 +429,9 @@ func small(q Question, gone <-chan struct{}) (string, error) {
 		f, _, _ := pCreateFont.Call(uintptr(-int32(s.px(size))), 0, 0, 0, uintptr(weight), 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(u16(face))))
 		return f
 	}
-	s.name, s.strong, s.normal, s.small, s.mono = font(16, 700, face), font(14, 600, face), font(14, 600, face), font(12, 400, face), font(14, 600, "Consolas")
+	s.name, s.strong, s.normal, s.small, s.mono, s.text = font(16, 700, face), font(16, 700, face), font(14, 600, face), font(12, 400, face), font(14, 600, "Consolas"), font(13, 400, face)
 	defer func() {
-		for _, f := range []uintptr{s.name, s.strong, s.normal, s.small, s.mono} {
+		for _, f := range []uintptr{s.name, s.strong, s.normal, s.small, s.mono, s.text} {
 			pDeleteObject.Call(f)
 		}
 	}()

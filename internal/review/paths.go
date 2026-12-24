@@ -368,7 +368,7 @@ func (s *scan) remove(i, line int) {
 	v, ok := s.path(i)
 	if ok && v.whole {
 		if spot := s.disk.Look(v.v, v.v, "", false, false); spot.State != Free || !spot.Own {
-			s.say(once, line, "会删除文件："+shown(v), "it deletes a file: "+shown(v))
+			s.each(Deletes, shown(v), line, "会删除文件："+shown(v), "it deletes a file: "+shown(v))
 			return
 		}
 	}
@@ -391,13 +391,13 @@ func (s *scan) write(i, line int, folder bool) bool {
 	spot := s.disk.Look(v.v, name, v.end, more, folder)
 	switch spot.State {
 	case Strange:
-		s.say(once, line, "会写到一个特别的位置："+shown(v), "it writes to a special place: "+shown(v))
+		s.each(Places, shown(v), line, "会写到一个特别的位置："+shown(v), "it writes to a special place: "+shown(v))
 		return false
 	case Runs:
-		s.say(once, line, "会写出一个能运行的文件："+shown(v), "it writes a file that can be run: "+shown(v))
+		s.each(Program, shown(v), line, "会写出一个能运行的文件："+shown(v), "it writes a file that can be run: "+shown(v))
 		return false
 	case Taken:
-		s.say(once, line, "会覆盖已经有的文件："+shown(v), "it overwrites a file that is already there: "+shown(v))
+		s.each(Overwrites, shown(v), line, "会覆盖已经有的文件："+shown(v), "it overwrites a file that is already there: "+shown(v))
 		return false
 	}
 	s.writeIn(spot.Dir, shown(v), line)
@@ -430,7 +430,7 @@ func (s *scan) fill(i, line int) {
 		s.writes = append(s.writes, Write{v.v, "", true})
 		return
 	}
-	s.say(once, line, "会往已经有文件的位置写："+shown(v), "it writes to a place that has files already: "+shown(v))
+	s.each(Unsure, "", line, "会往已经有文件的位置写："+shown(v), "it writes to a place that has files already: "+shown(v))
 }
 
 func shown(v value) string {
@@ -444,12 +444,12 @@ func shown(v value) string {
 func (s *scan) read(i, line int) {
 	v, ok := s.path(i)
 	if !ok {
-		s.say(once, line, "会读取文件，但看不出是哪个", "it reads files, and which cannot be told")
+		s.each(Reads, "", line, "会读取文件，但看不出是哪个", "it reads files, and which cannot be told")
 		return
 	}
 	dir := s.disk.Dir(v.v)
 	if dir == "" {
-		s.say(once, line, "会读取一个特别的位置："+shown(v), "it reads from a special place: "+shown(v))
+		s.each(Places, shown(v), line, "会读取一个特别的位置："+shown(v), "it reads from a special place: "+shown(v))
 		return
 	}
 	s.say("read:"+dir, line, "会读取 "+dir+" 里的文件", "it reads files in "+dir)
@@ -509,7 +509,7 @@ func (s *scan) outputs(i int) {
 	}
 	if !s.is(i+1, "=") {
 		if n := s.at(i + 1); n.kind == op && strings.HasSuffix(n.s, "=") && n.s != "==" && n.s != "!=" {
-			s.say(once, t.line, "改了输出位置，但看不出改到哪里", "it changes where output goes, and where cannot be told")
+			s.each(Unsure, "", t.line, "改了输出位置，但看不出改到哪里", "it changes where output goes, and where cannot be told")
 		}
 		return
 	}
@@ -530,7 +530,7 @@ func (s *scan) open(i int) {
 		first = f
 	}
 	if !s.is(i+1, "(") || first < 0 || odd || kw["opener"] != 0 {
-		s.say(once, line, "会打开文件，但看不出是哪个", "it opens a file, and which cannot be told")
+		s.each(Opens, "", line, "会打开文件，但看不出是哪个", "it opens a file, and which cannot be told")
 		return
 	}
 	// The mode is the second argument; anything but a plain reading one writes.
@@ -540,6 +540,10 @@ func (s *scan) open(i int) {
 	}
 	if m, ok := kw["mode"]; ok {
 		mode = s.at(m)
+	}
+	if _, ok := s.path(first); !ok && mode.kind == text && !mode.opaque && strings.Trim(mode.s, "bt") == "x" {
+		s.each(Adds, "", line, "会新建一个文件，但看不出放在哪里", "it makes a new file, and where cannot be told") // x never writes over one
+		return
 	}
 	if mode.kind != text || mode.opaque || strings.Trim(mode.s, "rbt") != "" {
 		s.write(first, line, false)
@@ -605,11 +609,11 @@ func (s *scan) load(i int, called bool) {
 		return
 	}
 	if !called || first < 0 || odd {
-		s.say(once, line, "会读取文件，但看不出是哪个", "it reads files, and which cannot be told")
+		s.each(Reads, "", line, "会读取文件，但看不出是哪个", "it reads files, and which cannot be told")
 		return
 	}
 	if j, ok := kw["allow_pickle"]; ok && !s.is(j, "False") {
-		s.say(once, line, "会运行藏起来或另外生成的代码：pickle", "it can run hidden or generated code: pickle")
+		s.each(Hidden, "", line, "会运行藏起来或另外生成的代码：pickle", "it can run hidden or generated code: pickle")
 	}
 	s.read(first, line)
 }

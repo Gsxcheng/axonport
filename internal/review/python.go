@@ -21,6 +21,8 @@ type Finding struct {
 	Zh, En string
 	Line   int
 	Files  []string // the names that are written, where they are known
+	Act    Act      // what it comes to for the user
+	What   string   // the file, site or name that it is about
 }
 
 // Brief says it without the line.
@@ -49,6 +51,7 @@ func (f Finding) Text() map[string]string {
 type Result struct {
 	Findings []Finding
 	Writes   []Write
+	Long     []Act // plain work that takes long and keeps Blender busy
 }
 
 // Write is a file that the script writes and that may be written. With More,
@@ -191,15 +194,26 @@ type scan struct {
 	skip    int // tokens before this one belong to an import
 	hosts   []string
 	nowhere bool // an address that is put together
+	long    []Act
 }
 
 // say notes a finding. once is the Kind of what is asked about each time.
 const once = ""
 
 func (s *scan) say(kind string, line int, zh, en string) {
-	if !slices.ContainsFunc(s.found, func(f Finding) bool { return f.Zh == zh && f.Kind == kind }) {
-		s.found = append(s.found, Finding{Kind: kind, Zh: zh, En: en, Line: line})
+	act, what, _ := strings.Cut(kind, ":")
+	s.note(Finding{Kind: kind, Zh: zh, En: en, Line: line, Act: kindActs[act], What: what})
+}
+
+func (s *scan) note(f Finding) {
+	if !slices.ContainsFunc(s.found, func(o Finding) bool { return o.Zh == f.Zh && o.Kind == f.Kind }) {
+		s.found = append(s.found, f)
 	}
+}
+
+// each notes what has to be asked about each time.
+func (s *scan) each(act Act, what string, line int, zh, en string) {
+	s.note(Finding{Zh: zh, En: en, Line: line, Act: act, What: what})
 }
 
 func (s *scan) unknown(what string, line int) {
@@ -207,7 +221,7 @@ func (s *scan) unknown(what string, line int) {
 }
 
 func (s *scan) unknownPath(line int) {
-	s.say(once, line, "会写入或删除文件，但看不出是哪个", "it writes or deletes a file, and which cannot be told")
+	s.each(Unsure, "", line, "会写入或删除文件，但看不出是哪个", "it writes or deletes a file, and which cannot be told")
 }
 
 // Python reads a script.
@@ -215,17 +229,17 @@ func Python(src string, disk Disk) Result {
 	s := &scan{disk: disk, consts: map[string]string{}, saved: map[int]bool{}, nums: map[string]bool{}, words: map[string]bool{}, prefs: map[string]bool{}}
 	all, err := lex(src)
 	if err != nil {
-		s.say(once, 0, "这段代码读不明白，可能是故意写成这样的", "this code cannot be read as Python, perhaps on purpose")
+		s.each(Garbled, "", 0, "这段代码读不明白，可能是故意写成这样的", "this code cannot be read as Python, perhaps on purpose")
 		return Result{Findings: s.found}
 	}
 	if len(all) > maxTokens {
-		s.say(once, 0, "代码太长，规则看不过来", "the code is too long for the rules")
+		s.each(TooLong, "", 0, "代码太长，规则看不过来", "the code is too long for the rules")
 		return Result{Findings: s.found}
 	}
 	for _, t := range all {
 		if t.kind == comment && t.line <= 2 {
 			if m := codingRe.FindStringSubmatch(t.s); m != nil && !strings.EqualFold(m[1], "utf-8") && !strings.EqualFold(m[1], "utf8") {
-				s.say(once, t.line, "用了特殊的文字编码", "it declares an unusual text encoding")
+				s.each(Garbled, "", t.line, "用了特殊的文字编码", "it declares an unusual text encoding")
 			}
 		}
 	}
@@ -263,7 +277,7 @@ func Python(src string, disk Disk) Result {
 			s.text(i)
 		}
 	}
-	return Result{Findings: s.found, Writes: s.writes}
+	return Result{Findings: s.found, Writes: s.writes, Long: s.long}
 }
 
 func (s *scan) at(i int) token {
@@ -284,7 +298,7 @@ func (s *scan) name(i int) {
 	for _, r := range w {
 		// Python folds look-alike letters, so ｅｘｅｃ is exec. Chinese names are fine.
 		if r >= 0x80 && !(r >= 0x4e00 && r <= 0x9fff) && !(unicode.Is(unicode.Hiragana, r) || unicode.Is(unicode.Katakana, r) && r < 0xff00) {
-			s.say(once, line, "名字里有容易混淆的字符", "a name holds look-alike characters")
+			s.each(Garbled, "", line, "名字里有容易混淆的字符", "a name holds look-alike characters")
 			return
 		}
 	}
@@ -294,7 +308,7 @@ func (s *scan) name(i int) {
 		return
 	}
 	if strings.HasPrefix(w, "__") && !dotted && !dunder[w] && !builtin[w] && !s.is(i-1, "def") && i >= s.skip {
-		s.say(once, line, "用到了 Python 内部的东西："+w, "it uses internals of Python: "+w)
+		s.each(Hidden, "", line, "用到了 Python 内部的东西："+w, "it uses internals of Python: "+w)
 		return
 	}
 	reaches := dotted || i < s.skip || builtin[w] // otherwise it is a name of the script's own
@@ -305,7 +319,7 @@ func (s *scan) name(i int) {
 	case strings.HasPrefix(w, "_") && dotted && !dunder[w] && !s.is(i-2, "self") && !s.is(i-2, "cls"),
 		w == "__del__":
 		if strings.HasPrefix(w, "__") && w != "__class__" {
-			s.say(once, line, "用到了 Python 内部的东西："+w, "it uses internals of Python: "+w)
+			s.each(Hidden, "", line, "用到了 Python 内部的东西："+w, "it uses internals of Python: "+w)
 		} else {
 			s.unknown(w, line)
 		}
@@ -333,7 +347,7 @@ func (s *scan) name(i int) {
 		s.ops(i)
 	case w == "open" && !s.is(i-4, "ops"):
 		if dotted && !s.is(i-2, "os") && !s.is(i-2, "io") {
-			s.say(once, line, "会打开文件，但看不出是哪个", "it opens a file, and which cannot be told")
+			s.each(Opens, "", line, "会打开文件，但看不出是哪个", "it opens a file, and which cannot be told")
 			return
 		}
 		s.open(i)
@@ -382,30 +396,30 @@ func hasWord(s string) bool {
 func (s *scan) word(w string, i, line int) bool {
 	switch {
 	case programs[w]:
-		s.say(once, line, "会启动别的程序："+w, "it can start programs: "+w)
+		s.each(Starts, w, line, "会启动别的程序："+w, "it can start programs: "+w)
 	case installs[w]:
-		s.say(once, line, "会安装或启用东西："+w, "it can install things: "+w)
+		s.each(Installs, w, line, "会安装或启用东西："+w, "it can install things: "+w)
 	case network[w]:
-		s.say(once, line, "会联网："+w, "it can use the network: "+w)
+		s.each(Online, w, line, "会联网："+w, "it can use the network: "+w)
 	case fetching[w]:
 		if len(s.hosts) == 0 || s.nowhere {
-			s.say(once, line, "会联网，但看不出连到哪里", "it uses the network, and where to cannot be told")
+			s.each(Online, "", line, "会联网，但看不出连到哪里", "it uses the network, and where to cannot be told")
 			break
 		}
 		for _, h := range s.hosts {
 			s.say("net:"+h, line, "会联网访问 "+h, "it reaches "+h)
 		}
 	case secrets[w] || secretID.MatchString(w):
-		s.say(once, line, "会读取密码、密钥一类的东西："+w, "it can read passwords or keys: "+w)
+		s.each(Secrets, w, line, "会读取密码、密钥一类的东西："+w, "it can read passwords or keys: "+w)
 	case w == "globals" && i > 0 && s.is(i-1, "in"):
 	case hiding[w]:
-		s.say(once, line, "会运行藏起来或另外生成的代码："+w, "it can run hidden or generated code: "+w)
+		s.each(Hidden, w, line, "会运行藏起来或另外生成的代码："+w, "it can run hidden or generated code: "+w)
 	case decoding[w]:
 		s.say("decode", line, "会解开编码或压缩过的数据："+w, "it decodes or unpacks data: "+w)
 	case later[w]:
 		s.say("later", line, "会留下稍后自己运行的代码："+w, "it leaves code that runs later by itself: "+w)
 	case files[w]:
-		s.say(once, line, "会改动或删除文件："+w, "it can change or delete files: "+w)
+		s.each(Changes, w, line, "会改动或删除文件："+w, "it can change or delete files: "+w)
 	case w == "getattr" || w == "setattr" || w == "delattr":
 		// With a written name it is the same as a dot.
 		if i >= 0 && s.is(i+1, "(") {
@@ -426,7 +440,8 @@ func (s *scan) word(w string, i, line int) bool {
 				}
 			}
 		}
-		s.say(once, line, "按算出来的名字取用功能（"+w+"），看不出它要做什么", "it uses things by a name it works out ("+w+"), so what it does cannot be told")
+		s.each(Hidden, "", line, "按算出来的名字取用功能（"+w+"），看不出它要做什么", "it uses things by a name it works out ("+w+"), so what it does cannot be told")
+	case w == "texts" && s.is(i+1, "[") && s.closing(i+1) > 0 && s.is(s.closing(i+1), ".") && s.is(s.closing(i+1)+1, "as_string"): // only read
 	case unclear[w]:
 		s.unknown(w, line)
 	default:
@@ -439,7 +454,7 @@ func (s *scan) word(w string, i, line int) bool {
 func (s *scan) byName(w string, line int) {
 	switch {
 	case pathSet[w] || w == "open" || w == "save" || w == "save_render" || w == "load" || w == "expression" || w == "types" || w == "ops" || w == "os" || w == "sys" || w == "app" || w == "preferences" || dumps[w] || strings.HasPrefix(w, "_"):
-		s.say(once, line, "绕着弯取用 "+w+"，看不出它要做什么", "it gets at "+w+" in a roundabout way, so what it does cannot be told")
+		s.each(Hidden, "", line, "绕着弯取用 "+w+"，看不出它要做什么", "it gets at "+w+" in a roundabout way, so what it does cannot be told")
 	default:
 		s.word(w, -1, line)
 	}
@@ -463,9 +478,9 @@ func (s *scan) text(i int) {
 	t := s.t[i]
 	switch {
 	case strings.HasPrefix(t.s, `\\`):
-		s.say(once, t.line, "用到了网络路径", "it uses a network path")
+		s.each(Share, "", t.line, "用到了网络路径", "it uses a network path")
 	case badString.MatchString(t.s):
-		s.say(once, t.line, "提到了系统或保存密码的位置", "it names a place of the system or of stored passwords")
+		s.each(Places, "", t.line, "提到了系统或保存密码的位置", "it names a place of the system or of stored passwords")
 	case t.s == "CompositorNodeOutputFile":
 		s.unknown("CompositorNodeOutputFile", t.line)
 	case encoded.MatchString(t.s):
@@ -513,7 +528,7 @@ func (s *scan) imports(i int) {
 		s.say("mod:"+m, line, "用到了规则不认识的模块："+m, "it uses a module the rules do not know: "+m)
 	}
 	hides := func(m string) {
-		s.say(once, line, "导入 "+m+" 的方式看不清用了什么", "how it imports "+m+" hides what it uses")
+		s.each(Hidden, "", line, "导入 "+m+" 的方式看不清用了什么", "how it imports "+m+" hides what it uses")
 	}
 	if s.is(i, "from") {
 		m := read()
@@ -526,7 +541,7 @@ func (s *scan) imports(i int) {
 				hides(m)
 			case !first || n.s == "import":
 			case m == "os" && n.s != "path" && !osSafe[n.s]:
-				s.say(once, line, "会用到改动系统或文件的功能：os."+n.s, "it can change files or the system: os."+n.s)
+				s.each(Changes, "", line, "会用到改动系统或文件的功能：os."+n.s, "it can change files or the system: os."+n.s)
 			case m == "sys" && n.s != "stdout" && n.s != "stderr" && n.s != "argv" && n.s != "platform",
 				m == "io" && n.s != "StringIO" && n.s != "BytesIO",
 				m == "numpy" && (dumps[n.s] || n.s == "save" || n.s == "load"),
@@ -563,14 +578,14 @@ func (s *scan) os(i int) {
 	}
 	f := s.at(i + 2)
 	if !s.is(i+1, ".") || s.is(i-1, ".") {
-		s.say(once, line, "把 os 换了个样子来用，看不清要做什么", "it passes os around, so what it does cannot be told")
+		s.each(Hidden, "", line, "把 os 换了个样子来用，看不清要做什么", "it passes os around, so what it does cannot be told")
 		return
 	}
 	first, _, odd := s.args(i + 3)
 	switch {
 	case f.s == "path":
 		if arg := s.at(i + 6); arg.kind == text && strings.HasPrefix(arg.s, "//") {
-			s.say(once, line, "用到了网络路径", "it uses a network path")
+			s.each(Share, "", line, "用到了网络路径", "it uses a network path")
 		}
 		if !s.is(i+3, ".") || !osPath[s.at(i+4).s] {
 			s.unknown("os.path."+s.at(i+4).s, line)
@@ -588,7 +603,13 @@ func (s *scan) os(i int) {
 		}
 	case programs[f.s], secrets[f.s], files[f.s]: // reported by its own name
 	default:
-		s.say(once, line, "会用到改动系统或文件的功能：os."+f.s, "it can change files or the system: os."+f.s)
+		s.each(Changes, "", line, "会用到改动系统或文件的功能：os."+f.s, "it can change files or the system: os."+f.s)
+	}
+}
+
+func (s *scan) takes(a Act) {
+	if !slices.Contains(s.long, a) {
+		s.long = append(s.long, a)
 	}
 }
 
@@ -616,10 +637,17 @@ func (s *scan) ops(i int) {
 	}
 	has := func(k string) bool { return kw[k] != 0 }
 	switch {
+	case full == "wm.open_mainfile" || full == "wm.read_factory_settings" || full == "wm.read_homefile":
+		f := Finding{Kind: "op:" + full, Zh: "会换掉现在打开的场景：" + full, En: "it replaces the open scene: " + full, Line: line, Act: Replaces}
+		if v, ok := s.path(kw["filepath"]); full == "wm.open_mainfile" && has("filepath") && ok && v.whole && !odd {
+			f.Act, f.What = OpensBlend, v.v
+			f.Zh, f.En = "会打开 "+v.v, "it opens "+v.v
+		}
+		s.note(f)
 	case cat.s == "wm" && (fn.s == "save_mainfile" || fn.s == "save_as_mainfile" && !has("filepath")):
-		s.say(once, line, "会覆盖现在打开的 .blend，看不出是哪个文件", "it overwrites the open .blend, and which file that is cannot be told")
+		s.each(SavesOver, "", line, "会覆盖现在打开的 .blend，看不出是哪个文件", "it overwrites the open .blend, and which file that is cannot be told")
 	case cat.s == "wm" && (fn.s == "save_homefile" || fn.s == "save_userpref"):
-		s.say(once, line, "会改掉 Blender 的启动文件或设置", "it replaces Blender's start-up file or preferences")
+		s.each(Settings, "", line, "会改掉 Blender 的启动文件或设置", "it replaces Blender's start-up file or preferences")
 	case writers[fn.s] && opsPass[cat.s] && cat.s != "import_scene" && cat.s != "import_curve" && cat.s != "render":
 		write()
 	case readers[fn.s] && opsPass[cat.s]:
@@ -637,11 +665,19 @@ func (s *scan) ops(i int) {
 	case !opsPass[cat.s], cat.s == "wm" && !wmPass[fn.s], cat.s == "image", cat.s == "export_scene", cat.s == "import_scene", cat.s == "import_curve":
 		unknown()
 	case cat.s == "render":
+		if fn.s == "render" {
+			s.takes(Renders)
+		}
 		still := func(k string) bool { j, ok := kw[k]; return ok && !s.is(j, "False") }
 		if fn.s != "render" && fn.s != "opengl" || odd {
 			unknown()
 		} else if (still("write_still") || still("animation")) && (s.render == 0 || s.render > i) {
-			s.say(once, line, "会把渲染结果写成文件，但看不出写到哪里", "it writes the render to a file, and where cannot be told")
+			s.each(Unsure, "", line, "会把渲染结果写成文件，但看不出写到哪里", "it writes the render to a file, and where cannot be told")
+		}
+	case full == "object.bake":
+		s.takes(Bakes)
+		if slices.ContainsFunc(pathArg, has) {
+			unknown()
 		}
 	case strings.HasPrefix(fn.s, "external"), slices.ContainsFunc(pathArg, has):
 		unknown()

@@ -30,6 +30,7 @@ import (
 	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
+	"hub.local/internal/review"
 	"hub.local/internal/update"
 )
 
@@ -253,34 +254,86 @@ func question(a *hub.Ask, chinese bool) desktop.Question {
 	lines := strings.Count(a.Text, "\n") + 1
 	q := desktop.Question{Head: a.Name + " · " + a.Tool, Body: a.Text, Until: a.Until,
 		Title: pick(brand.Name+"：允许吗？", brand.Name+": allow this?"),
-		Note: pick("AI 想在这台电脑上做下面的事。看不懂就点「拒绝」。",
-			"An MCP client wants to do this on your computer. If you cannot tell what it does, refuse. ") + say(a.Note),
-		Deny: pick("拒绝", "Refuse"), Once: pick("仅本次允许", "Allow once"),
+		Deny:  pick("拒绝", "Refuse"), Once: pick("仅本次允许", "Allow once"),
 		Countdown: pick("还剩 %d 秒，不回答就当拒绝", "%d s left; no answer means no") + pick(fmt.Sprintf("  ·  下面共 %d 行，拉到底看完", lines), fmt.Sprintf("  ·  %d lines below, read to the end", lines))}
+	q.Name, q.Wants = a.Name, pick("AI 想用它做这件事：", "An AI wants to use it to:")
+	q.Queue = pick("还有 %d 个在等", "%d more waiting")
+	q.Details = pick(fmt.Sprintf("看完整内容（%d 行）", lines), fmt.Sprintf("See everything (%d lines)", lines))
+
+	q.Level = int(a.Level)
+	q.LevelText = [...]string{pick("普通", "Ordinary"), pick("留意", "Take a look"), pick("危险", "Dangerous")}[a.Level]
+	switch {
+	case a.Unsure && a.Level == review.Danger:
+		q.LevelNote = pick("软件看不准，先当危险处理", "It cannot be judged, so it counts as dangerous")
+	case a.Unsure:
+		q.LevelNote = pick("有软件不认识的地方", "Some of it is unknown to this program")
+	case a.Level == review.Danger:
+		q.LevelNote = pick("想清楚再点", "Think before you click")
+	case a.Level == review.Care:
+		q.LevelNote = pick("看一眼再点", "Read it before you click")
+	default:
+		q.LevelNote = pick("没发现要小心的地方", "Nothing found to be careful about")
+	}
+	for i, d := range a.Do {
+		if n := len(a.Do); i == 2 && n > 3 {
+			q.Do = append(q.Do, pick(fmt.Sprintf("还有 %d 件事，看完整内容", n-2), fmt.Sprintf("and %d more things, see everything", n-2)))
+			break
+		}
+		q.Do = append(q.Do, say(d))
+	}
+	q.Facts = [][2]string{{pick("文件", "Files"), say(a.Files)}, {pick("联网", "Online"), say(a.Net)}}
+	mind := []string{}
+	for _, c := range a.Care {
+		mind = append(mind, say(c))
+	}
+	if n := say(a.Note); n != "" && a.Tooled {
+		mind = append(mind, strings.TrimRight(n, "。."))
+	}
+	if len(mind) > 0 {
+		q.Facts = append(q.Facts, [2]string{pick("注意", "Note"), strings.Join(mind, pick("；", "; "))})
+	}
+	if a.Reason != "" {
+		q.Reason, q.Unproved = pick("AI 说："+a.Reason, "The AI says: "+a.Reason), pick("这句是 AI 自己写的，软件没有核对", "These are the AI's own words, and nobody checked them")
+	} else {
+		q.Unproved = pick("AI 没说为什么要做这件事", "The AI did not say what this is for")
+	}
+	var often []string
+	for _, o := range a.Often {
+		often = append(often, say(o))
+	}
+	if len(often) > 0 {
+		q.Always = pick("始终允许", "Always allow")
+		q.Hint = pick("点「始终允许」，以后不再问你："+strings.Join(often, "；"), "\"Always allow\" stops these questions: "+strings.Join(often, "; "))
+	} else if a.Unsure {
+		q.Hint = pick("这类事每次都会问你。拿不准就点「拒绝」，让 AI 把要做的事直接写出来再发。", "This kind is asked about every time. If in doubt, refuse and have the AI write out what it wants to do.")
+	} else {
+		q.Hint = pick("这类事每次都会问你。拿不准就点「拒绝」，让 AI 先说清楚。", "This kind is asked about every time. If in doubt, refuse and have the AI explain first.")
+	}
+
+	// The large window says the same and then goes into the code.
+	q.Note = "【" + q.LevelText + "】" + strings.Join(q.Do, pick("；", "; "))
+	for _, f := range q.Facts {
+		q.Why = append(q.Why, f[0]+pick("：", ": ")+f[1])
+	}
+	if q.Reason != "" {
+		q.Why = append(q.Why, q.Reason+pick("（", " (")+q.Unproved+pick("）", ")"))
+	} else {
+		q.Why = append(q.Why, q.Unproved)
+	}
 	for _, w := range a.Why {
 		q.Why = append(q.Why, "· "+say(w))
 	}
-	q.Name, q.Wants = a.Name, pick("AI 想用它做：", "An AI wants it to:")
-	q.Queue = pick("还有 %d 个在等", "%d more waiting")
-	q.Details = pick(fmt.Sprintf("看完整内容（%d 行）", lines), fmt.Sprintf("See everything (%d lines)", lines))
-	for _, b := range a.Brief {
-		q.Brief = append(q.Brief, say(b))
+	if n := say(a.Note); n != "" && !a.Tooled {
+		q.Why = append(q.Why, n)
 	}
-	if n := len(q.Brief); n > 4 {
-		q.Brief = append(q.Brief[:3], pick(fmt.Sprintf("还有 %d 样，看完整内容", n-3), fmt.Sprintf("and %d more things, see everything", n-3)))
+	q.Why = append(q.Why, q.Hint)
+	if len(a.Always) > 0 {
+		var what []string
+		for _, w := range a.Always {
+			what = append(what, say(w))
+		}
+		q.Why = append(q.Why, "· "+strings.Join(what, pick("；", "; ")))
 	}
-	if len(a.Always) == 0 {
-		q.Careful = pick("这类操作只能一次一次地允许。看清楚再点，看不懂就拒绝。", "This kind can only be allowed one call at a time. Look twice, and refuse if you cannot tell what it does.")
-		q.Why = append(q.Why, pick("这类操作只能一次一次地允许。", "This kind can only be allowed one call at a time."))
-		return q
-	}
-	var what []string
-	for _, w := range a.Always {
-		what = append(what, say(w))
-	}
-	q.Always = pick("始终允许", "Always allow")
-	q.Hint = pick("选「始终允许」，以后不再问："+strings.Join(what, "；"), "\"Always allow\" means no more questions about: "+strings.Join(what, "; "))
-	q.Why = append(q.Why, pick("选「始终允许」，以后不再问："+strings.Join(what, "；")+"。", "\"Always allow\" means, from now on without asking: "+strings.Join(what, "; ")+"."))
 	return q
 }
 
