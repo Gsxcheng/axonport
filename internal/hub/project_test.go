@@ -1,7 +1,10 @@
 package hub
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"hub.local/internal/blender"
 	"hub.local/internal/cage"
 	"hub.local/internal/plugin"
 )
@@ -24,6 +28,41 @@ type fence struct {
 	starts [][]string
 	env    map[string]string
 	added  []string
+	left   []string
+	runs   []blender.Open // all Blenders
+	caged  map[uint32]bool
+	mute   bool // the add-on in Blender does not connect
+	next   uint32
+}
+
+func (f *fence) opened() []blender.Open {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.runs)
+}
+
+// user opens a Blender the usual way.
+func (f *fence) user(exe, file string, connected bool) uint32 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	f.runs = append(f.runs, blender.Open{PID: f.next, Exe: exe, File: file})
+	if connected {
+		f.who = cage.Others
+	}
+	return f.next
+}
+
+func (f *fence) end() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs, f.who = nil, cage.Free
+}
+
+func (f *fence) Holds(_ cage.ID, pid uint32) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.caged[pid]
 }
 
 func (f *fence) set(w cage.Port) { f.mu.Lock(); f.who = w; f.mu.Unlock() }
@@ -35,11 +74,14 @@ func (f *fence) Fits(d string) error {
 	}
 	return nil
 }
-func (f *fence) Open(_ cage.ID, d string) error {
+func (f *fence) Open(_ cage.ID, d string) ([]string, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
+	if strings.Contains(d, "theirs") {
+		return nil, fmt.Errorf("%s: %w", d, fs.ErrPermission)
+	}
 	f.open[d] = true
-	f.mu.Unlock()
-	return nil
+	return f.left, nil
 }
 func (f *fence) Close(_ cage.ID, d string) error {
 	f.mu.Lock()
@@ -61,8 +103,17 @@ func (f *fence) Port(cage.ID, int) (cage.Port, error) {
 func (f *fence) Start(_ cage.ID, args []string, _ string, env map[string]string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.starts, f.env, f.who = append(f.starts, args), env, cage.Inside
-	return 1, nil
+	f.starts, f.env = append(f.starts, args), env
+	if !f.mute {
+		f.who = cage.Inside
+	}
+	f.next++
+	file := ""
+	if len(args) > 1 {
+		file = args[1]
+	}
+	f.runs, f.caged[f.next] = append(f.runs, blender.Open{PID: f.next, Exe: args[0], File: file}), true
+	return int(f.next), nil
 }
 func (f *fence) Run(cage.ID, []string, string, map[string]string, time.Duration) (string, int, error) {
 	if f.leaks {
@@ -78,8 +129,9 @@ func projectRig(t *testing.T) (*rig, *fence, string) {
 	}
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	r := newRig(t)
-	f := &fence{open: map[string]bool{}}
+	f := &fence{open: map[string]bool{}, caged: map[uint32]bool{}}
 	r.h.opt.Fence, r.h.opt.Builtin = f, fstest.MapFS{"blender/" + plugin.ManifestName: &fstest.MapFile{Data: []byte("{}")}}
+	r.h.projects.opened = f.opened
 	r.automatic("blender")
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	os.WriteFile(filepath.Join(dir, "house.blend"), []byte("the original"), 0o644)
@@ -136,10 +188,8 @@ func TestProject(t *testing.T) {
 		}
 	}
 	// A Blender that was not started there is asked about as before.
-	for _, who := range []cage.Port{cage.Others, cage.Free} {
-		f.set(who)
-		deny(remove, "tip")
-	}
+	f.set(cage.Others)
+	deny(remove, "tip")
 	// In the folder nothing is asked but what Windows does not hold.
 	f.set(cage.Inside)
 	ok(remove)
@@ -233,7 +283,15 @@ func TestOpenProject(t *testing.T) {
 	}
 	r.h.SetProject("blender", dir)
 	r.idle()
-	r.h.store.Update("blender", func(c *PluginConfig) { c.Project.Program = bl })
+	if err := r.h.OpenProject("blender", ""); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Error("opened without a Blender:", err)
+	}
+	if err := r.h.SetProgram("blender", dir); err == nil {
+		t.Error("a folder without Blender was taken")
+	}
+	if err := r.h.SetProgram("blender", filepath.Dir(bl)); err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range []string{"../house.blend", "gone.blend", "/etc/passwd"} {
 		if r.h.OpenProject("blender", n) == nil {
 			t.Error("opened", n)
@@ -262,12 +320,284 @@ func TestOpenProject(t *testing.T) {
 			t.Error(f.env)
 		}
 		os.WriteFile(pref, []byte("changed in the cage"), 0o644) // and gone the next time
-		f.set(cage.Free)
+		f.end()
 	}
 	if b, _ := os.ReadFile(filepath.Join(mine, "userpref.blend")); string(b) != "mine" {
 		t.Error("the user's own settings changed")
 	}
 	if l, _ := filepath.Glob(filepath.Join(r.h.cageDir("blender"), "home-*")); len(l) != 1 {
 		t.Error("old settings are left:", l)
+	}
+}
+
+// portable makes a Blender as it comes out of the .zip.
+func portable(t *testing.T, dir string) string {
+	exe := filepath.Join(dir, "blender-5.2.6-windows-x64", "blender.exe")
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(exe), "5.2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(exe, nil, 0o755)
+	return exe
+}
+
+// A portable Blender is registered nowhere. It is remembered from the moment
+// that it is seen, also when it is one that the user is connected with.
+func TestBlenderIsRemembered(t *testing.T) {
+	r, f, dir := projectRig(t)
+	exe := portable(t, t.TempDir())
+	r.h.SetProject("blender", dir)
+	r.idle()
+	if v := r.view("blender").Project; v.Blender != "" || v.Loose {
+		t.Errorf("%+v", v)
+	}
+	f.user(exe, `D:\x\house.blend`, true)
+	v := r.view("blender").Project
+	if v.Blender != exe || !v.Loose || v.File != `D:\x\house.blend` || v.State != "other" {
+		t.Errorf("%+v", v)
+	}
+	f.end()
+	if v := r.view("blender").Project; v.Blender != exe || v.Loose || v.State != "closed" {
+		t.Errorf("%+v", v)
+	}
+	if err := r.h.OpenProject("blender", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.idle(); v.State != "open" || v.Problem != nil || f.starts[0][0] != exe {
+		t.Errorf("%+v %v", v, f.starts)
+	}
+	// It stays with another folder, and nothing goes while it is open.
+	if r.h.SetProject("blender", "") == nil {
+		t.Error("the folder was let go under an open Blender")
+	}
+	f.end()
+	other := t.TempDir()
+	if err := r.h.SetProject("blender", other); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.idle(); v.Blender != exe {
+		t.Errorf("%+v", v)
+	}
+	// One that a program in the cage could have put there is never used.
+	os.RemoveAll(filepath.Dir(exe))
+	bad := portable(t, r.h.store.Plugin("blender").Project.Folder)
+	f.user(bad, "", false)
+	if v := r.view("blender").Project; v.Blender != "" || r.h.SetProgram("blender", bad) == nil {
+		t.Errorf("%+v", v)
+	}
+	// The usual places are searched when it is wanted.
+	f.end()
+	exe = portable(t, t.TempDir())
+	r.h.projects.installed = func(ok func(string) bool) string {
+		if ok(bad) {
+			t.Error("the bad one is fine")
+		}
+		return exe
+	}
+	if err := r.h.OpenProject("blender", ""); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.idle(); v.Blender != exe {
+		t.Errorf("%+v", v)
+	}
+}
+
+// When an AI needs Blender and none is open, it opens in the folder by itself.
+func TestWake(t *testing.T) {
+	r, f, dir := projectRig(t)
+	tok := r.token("blender")
+	exe := portable(t, t.TempDir())
+	r.h.SetProject("blender", dir)
+	r.idle()
+	r.wait("blender", Running)
+	run := func() string {
+		_, b := r.post("/blender/mcp", tok, call(2, "danger_delete", "import os\nos.remove('x')"))
+		return b
+	}
+	if b := run(); !strings.Contains(b, "not found") || len(f.starts) != 0 {
+		t.Error(b)
+	}
+	if c := r.h.Calls(); c[0].Decision != "asleep" || c[1].Decision != "wake" || c[1].Status != "error" {
+		t.Errorf("%+v", c[:2])
+	}
+	r.h.SetProgram("blender", exe)
+	// Nobody without a token wakes it, and nothing that is switched off.
+	r.post("/blender/mcp", "wrong", call(2, "danger_delete", "x = 1"))
+	r.h.SetAccess("blender", "danger_delete", plugin.Off)
+	run()
+	r.h.SetAccess("blender", "danger_delete", "")
+	if len(f.starts) != 0 {
+		t.Fatal("woken by a call that may not run")
+	}
+	// Several calls at once open one.
+	var all sync.WaitGroup
+	for range 4 {
+		all.Go(func() {
+			if b := run(); strings.Contains(b, "isError") || strings.Contains(b, "not made") {
+				t.Error(b)
+			}
+		})
+	}
+	all.Wait()
+	if len(f.starts) != 1 {
+		t.Fatal(f.starts)
+	}
+	n := 0
+	for _, c := range r.h.Calls() {
+		if c.Decision == "wake" && c.Status == "ok" && c.Tool == "blender.exe" {
+			n++
+		}
+	}
+	if d := r.h.Calls()[0].Decision; n != 1 || d != "folder" {
+		t.Error(n, d)
+	}
+	// The next time it has the file that the user opened last.
+	f.end()
+	r.h.OpenProject("blender", "house.blend")
+	r.idle()
+	f.end()
+	run()
+	if s := f.starts[len(f.starts)-1]; len(s) != 2 || s[1] != filepath.Join(dir, "house.blend") {
+		t.Error(s)
+	}
+	// Not beside one that is open, whoever it belongs to.
+	f.set(cage.Free)
+	had := len(f.starts)
+	if b := run(); !strings.Contains(b, "not connected") {
+		t.Error(b)
+	}
+	if v := r.view("blender").Project; v.State != "mute" {
+		t.Errorf("%+v", v)
+	}
+	f.end()
+	f.user(exe, "", false)
+	if b := run(); !strings.Contains(b, "moves it into the project folder") || len(f.starts) != had {
+		t.Error(b)
+	}
+	// Not when the user has switched the plugin off.
+	f.end()
+	r.h.Stop("blender")
+	run()
+	if len(f.starts) != had {
+		t.Error("woken although the plugin is off")
+	}
+}
+
+func TestMoveIn(t *testing.T) {
+	r, f, dir := projectRig(t)
+	exe := portable(t, t.TempDir())
+	away := t.TempDir()
+	outside := filepath.Join(away, "roof.blend")
+	os.WriteFile(outside, []byte("the user's"), 0o644)
+	r.h.SetProject("blender", dir)
+	r.idle()
+	if r.h.MoveIn("blender") == nil {
+		t.Error("moved nothing")
+	}
+	left := make(chan uint32, 9)
+	r.h.projects.leave = func(pid uint32) error { left <- pid; return nil }
+
+	// The user says no in Blender.
+	pid := f.user(exe, outside, true)
+	if err := r.h.MoveIn("blender"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-left; got != pid {
+		t.Error(got, pid)
+	}
+	if v := r.view("blender").Project; v.Busy != "move" {
+		t.Errorf("%+v", v)
+	}
+	r.h.StopMove("blender")
+	if v := r.idle(); v.Problem == nil || v.State != "other" || len(f.starts) != 0 {
+		t.Errorf("%+v", v)
+	}
+
+	// The file of the user's Blender lies elsewhere: a copy is made, and only one.
+	for i, want := range []string{"roof.blend", "roof.blend", "roof (2).blend"} {
+		if i == 2 {
+			os.WriteFile(outside, []byte("and more"), 0o644)
+		}
+		if err := r.h.MoveIn("blender"); err != nil {
+			t.Fatal(err)
+		}
+		<-left
+		f.end()
+		v := r.idle()
+		s := f.starts[len(f.starts)-1]
+		if v.State != "open" || v.Problem != nil || v.Note == nil || s[1] != filepath.Join(dir, want) {
+			t.Fatalf("%+v %v", v, s)
+		}
+		a, _ := os.ReadFile(outside)
+		b, _ := os.ReadFile(s[1])
+		if string(a) != string(b) {
+			t.Errorf("%q %q", a, b)
+		}
+		f.end()
+		f.user(exe, outside, i == 1)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "roof.blend")); string(b) != "the user's" {
+		t.Error("the first copy was overwritten")
+	}
+
+	// One that lies in the folder opens as it is.
+	f.end()
+	f.user(exe, filepath.Join(dir, "house.blend"), true)
+	r.h.MoveIn("blender")
+	<-left
+	f.end()
+	if v := r.idle(); v.Note != nil || v.Scene != "house.blend" || v.State != "open" {
+		t.Errorf("%+v", v)
+	}
+
+	// Two of them, and one that cannot be asked.
+	f.end()
+	f.user(exe, "", false)
+	f.user(exe, "", false)
+	if r.h.MoveIn("blender") == nil {
+		t.Error("moved one of two")
+	}
+	f.end()
+	f.user(exe, "", true)
+	r.h.projects.leave = func(uint32) error { return fs.ErrPermission }
+	r.h.MoveIn("blender")
+	if v := r.idle(); v.Problem == nil || v.State != "other" {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestFolderOfSomeoneElse(t *testing.T) {
+	r, f, dir := projectRig(t)
+	theirs := filepath.Join(dir, "theirs")
+	os.Mkdir(theirs, 0o755)
+	r.h.SetProject("blender", theirs)
+	if v := r.idle(); v.State != "none" || !strings.Contains(v.Problem["en"], "not yours") {
+		t.Errorf("%+v", v)
+	}
+	f.left = []string{"a", "b", "c", "d"}
+	r.h.SetProject("blender", dir)
+	if v := r.idle(); v.State != "closed" || v.Closed != 4 || len(v.Left) != 3 {
+		t.Errorf("%+v", v)
+	}
+}
+
+func TestLaunch(t *testing.T) {
+	r, f, dir := projectRig(t)
+	ctx := context.Background()
+	if r.h.Launch(ctx, "blender") == nil {
+		t.Error("launched without a folder")
+	}
+	r.h.SetProject("blender", dir)
+	r.idle()
+	if r.h.Launch(ctx, "blender") == nil {
+		t.Error("launched without a Blender")
+	}
+	r.h.SetProgram("blender", portable(t, t.TempDir()))
+	for range 2 { // the second time it only comes to the front
+		if err := r.h.Launch(ctx, "blender"); err != nil {
+			t.Error(err)
+		}
+	}
+	if len(f.starts) != 1 {
+		t.Error(f.starts)
 	}
 }

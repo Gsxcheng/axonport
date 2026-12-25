@@ -49,3 +49,6 @@ func Wait(quit <-chan struct{}) {
 	case <-quit:
 	}
 }
+
+// Shortcut is only there on Windows, as project folders are.
+func Shortcut(name, exe, args, icon string) error { return errors.ErrUnsupported }

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,14 +31,21 @@ type Project struct {
 	// Sees are folders of the user's own that a program in the cage can look
 	// into after all, for instance because they were moved to another drive.
 	Sees []string `json:"sees,omitempty"`
+	// Left are files in the folder that are not the user's to open, some of
+	// them, and Closed says how many there are.
+	Left   []string `json:"left,omitempty"`
+	Closed int      `json:"closed,omitempty"`
+	// Scene is the .blend file that was opened last.
+	Scene string `json:"scene,omitempty"`
 }
 
 // Fence is what holds a program in a folder. Tests have one of their own.
 type Fence interface {
 	New() cage.ID
 	Fits(dir string) error
-	Own() []string // the user's own folders, such as the desktop
-	Open(id cage.ID, dir string) error
+	Own() []string                                          // the user's own folders, such as the desktop
+	Open(id cage.ID, dir string) (left []string, err error) // left is what stays closed to it
+	Holds(id cage.ID, pid uint32) bool                      // any cage when id is empty
 	Add(id cage.ID, dir string, names []string) error
 	Close(id cage.ID, dir string) error
 	Port(id cage.ID, port int) (cage.Port, error)
@@ -50,12 +58,19 @@ type projects struct {
 	mu   sync.Mutex
 	busy map[string]string      // plugin, and what is being done with its folder
 	last map[string]plugin.Text // what went wrong with it
+	note map[string]plugin.Text // what the user should know about the last step
+	stop map[string]func()      // ends a step that waits for the user
 	kept map[string]*keep.Store
 
 	seen   *Project // what peek found last, and when
 	at     time.Time
-	exe    string
 	scenes []string
+	looked time.Time // the last time that the usual places were searched for Blender
+
+	// These are of the blender package, but for tests.
+	opened    func() []blender.Open
+	leave     func(pid uint32) error
+	installed func(ok func(string) bool) string
 }
 
 // projectable says whether a plugin's program can be kept in a folder. For now
@@ -126,8 +141,8 @@ func (h *Hub) fit(dir string) (string, error) {
 	for _, d := range []string{"Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "AppData"} {
 		hold = append(hold, filepath.Join(home, d), filepath.Join(os.Getenv("OneDrive"), d))
 	}
-	if p := blender.Find(); p != "" {
-		hold = append(hold, filepath.Dir(p))
+	for _, b := range h.projects.opened() {
+		hold = append(hold, filepath.Dir(b.Exe))
 	}
 	for _, d := range hold {
 		if d != "" && filepath.IsAbs(d) && within(whole(d), real) {
@@ -160,7 +175,7 @@ func (h *Hub) SetProject(id, folder string) error {
 	}
 	old := h.store.Plugin(id).Project
 	if old != nil {
-		if who, _ := h.opt.Fence.Port(old.Cage, h.port(id)); who == cage.Inside {
+		if who, _ := h.opt.Fence.Port(old.Cage, h.port(id)); who == cage.Inside || h.held(old) != nil {
 			return problem("项目文件夹里的 Blender 还开着。先存好、关掉它。", "The Blender in the project folder is still open. Save and close it first.")
 		}
 	}
@@ -187,6 +202,11 @@ func (h *Hub) SetProject(id, folder string) error {
 		}
 		if err := h.ready(id, p); err != nil {
 			h.opt.Fence.Close(p.Cage, p.Folder)
+			if errors.Is(err, fs.ErrPermission) {
+				h.Log.Print(id + ": project folder: " + err.Error())
+				return problem("这个文件夹不归你管，多半是管理员建的，所以改不了它的权限。在同一个盘里自己新建一个文件夹，把要用的文件复制进去，再选它。",
+					"This folder is not yours to change, most likely because an administrator made it. Make a new folder on the same drive, copy the files into it, and choose that one.")
+			}
 			return err
 		}
 		if err := h.setProject(id, p); err != nil {
@@ -214,6 +234,8 @@ func (h *Hub) renewPlugin(id string) error {
 	return h.Start(id, "")
 }
 
+var errBusy = problem("上一步还没做完，等一下。", "The last step is not done yet. Wait a moment.")
+
 // work does one thing at a time with a plugin's folder, and keeps what went
 // wrong for the page.
 func (h *Hub) work(id, what string, f func() error) error {
@@ -221,10 +243,11 @@ func (h *Hub) work(id, what string, f func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.busy[id] != "" {
-		return problem("上一步还没做完，等一下。", "The last step is not done yet. Wait a moment.")
+		return errBusy
 	}
 	s.busy[id] = what
 	delete(s.last, id)
+	delete(s.note, id)
 	go func() {
 		err := f()
 		s.mu.Lock()
@@ -246,9 +269,11 @@ func (h *Hub) work(id, what string, f func() error) error {
 // ready opens the folder for the cage, keeps a copy of what is in it, and
 // checks that the cage holds.
 func (h *Hub) ready(id string, p *Project) error {
-	if err := h.opt.Fence.Open(p.Cage, p.Folder); err != nil {
+	left, err := h.opt.Fence.Open(p.Cage, p.Folder)
+	if err != nil {
 		return err
 	}
+	p.Closed, p.Left = len(left), slices.Clip(left[:min(3, len(left))])
 	// Windows' own folders of the user are out of reach in there, so it gets
 	// its own. Graphics drivers keep the shaders they have built in them, and
 	// without that every start of Blender would build all of them again.
@@ -259,7 +284,7 @@ func (h *Hub) ready(id string, p *Project) error {
 		}
 	}
 	for _, d := range []string{h.exchange(id), h.cache(id)} {
-		if err := h.opt.Fence.Open(p.Cage, d); err != nil {
+		if _, err := h.opt.Fence.Open(p.Cage, d); err != nil {
 			return err
 		}
 	}
@@ -361,7 +386,7 @@ func (h *Hub) check(id string, p *Project) error {
 	if err := os.WriteFile(mine, raw, 0o700); err != nil {
 		return err
 	}
-	if err := h.opt.Fence.Open(p.Cage, dir); err != nil {
+	if _, err := h.opt.Fence.Open(p.Cage, dir); err != nil {
 		return err
 	}
 	out, code, err := h.opt.Fence.Run(p.Cage, []string{mine, TrialFlag, string(b)}, dir, map[string]string{"TEMP": h.exchange(id), "TMP": h.exchange(id)}, 30*time.Second)
@@ -375,88 +400,6 @@ func (h *Hub) check(id string, p *Project) error {
 	}
 	p.Sees = seen.Sees
 	return nil
-}
-
-// OpenProject starts Blender in the project folder, with one of the files there
-// or without.
-func (h *Hub) OpenProject(id, file string) error {
-	p := h.store.Plugin(id).Project
-	if p == nil || !h.projectable(id) {
-		return problem("还没选项目文件夹。", "No project folder is chosen yet.")
-	}
-	exe := h.program(p)
-	if exe == "" {
-		return problem("没找到 Blender。先打开一次 Blender，再点这里。", "Blender was not found. Open Blender once, then try again.")
-	}
-	args := []string{exe}
-	if file != "" {
-		if !filepath.IsLocal(filepath.FromSlash(file)) || !strings.EqualFold(filepath.Ext(file), ".blend") {
-			return problem("只能打开项目文件夹里的 .blend 文件。", "Only .blend files in the project folder can be opened.")
-		}
-		full := filepath.Join(p.Folder, filepath.FromSlash(file))
-		if _, err := os.Stat(full); err != nil {
-			return problem("这个文件不在了。", "This file is gone.")
-		}
-		args = append(args, full)
-	}
-	switch who, err := h.opt.Fence.Port(p.Cage, h.port(id)); {
-	case err != nil:
-		return err
-	case who == cage.Inside:
-		return problem("项目文件夹里的 Blender 已经开着了。", "The Blender in the project folder is open already.")
-	case who == cage.Others:
-		return problem("先把现在开着的 Blender 存好、关掉，再点这里。两个 Blender 不能同时连。", "Save and close the Blender that is open now, then try again. Two of them cannot be connected at once.")
-	}
-	return h.work(id, "start", func() error {
-		now := *p
-		if err := h.ready(id, &now); err != nil {
-			return err
-		}
-		if err := h.store.Update(id, func(c *PluginConfig) { c.Project = &now }); err != nil {
-			return err
-		}
-		// Settings that code in the cage could have changed are never used again.
-		old, _ := filepath.Glob(filepath.Join(h.cageDir(id), "home-*"))
-		for _, d := range old {
-			os.RemoveAll(d)
-		}
-		home, err := os.MkdirTemp(h.cageDir(id), "home-")
-		if err != nil {
-			return err
-		}
-		if from := blender.Settings(exe, os.Getenv("APPDATA")); from != "" {
-			if err := blender.Copy(from, home); err != nil {
-				return err
-			}
-		}
-		if err := h.opt.Fence.Open(p.Cage, home); err != nil {
-			return err
-		}
-		tmp, cache, mine := h.exchange(id), h.cache(id), h.home(id)
-		pid, err := h.opt.Fence.Start(p.Cage, args, p.Folder, map[string]string{"TEMP": tmp, "TMP": tmp, "BLENDER_USER_RESOURCES": home,
-			"USERPROFILE": mine, "LOCALAPPDATA": filepath.Join(mine, "AppData", "Local"), "APPDATA": filepath.Join(mine, "AppData", "Roaming"),
-			"OPTIX_CACHE_PATH": filepath.Join(cache, "optix"), "CUDA_CACHE_PATH": filepath.Join(cache, "cuda")})
-		if err != nil {
-			return err
-		}
-		h.Log.Print(fmt.Sprintf("%s: started in the project folder, process %d", id, pid))
-		// It is of no use without the plugin. One that runs already may still
-		// hold on to the program that was open before, and fail once.
-		if r, err := h.runner(id); err == nil && h.store.Plugin(id).Approved != "" {
-			if r.on() {
-				h.Stop(id)
-			}
-			h.Start(id, "")
-		}
-		return nil
-	})
-}
-
-func (h *Hub) program(p *Project) string {
-	if p.Program != "" && blender.Is(p.Program) {
-		return p.Program
-	}
-	return blender.Find()
 }
 
 // free says whether everything that a plugin's program does now is held in the
@@ -500,20 +443,30 @@ func (h *Hub) Restore(id, entry string) error {
 	if err := k.Restore(entry); err != nil {
 		return err
 	}
-	return h.opt.Fence.Open(p.Cage, p.Folder)
+	_, err = h.opt.Fence.Open(p.Cage, p.Folder)
+	return err
 }
 
 // ProjectView is the project folder for the page.
 type ProjectView struct {
 	Folder  string      `json:"folder,omitempty"`
 	Blender string      `json:"blender,omitempty"`
-	State   string      `json:"state"`          // none, closed, open, or other: a Blender that was not started from here
-	Busy    string      `json:"busy,omitempty"` // open, end or start
+	State   string      `json:"state"`           // none, closed, open, mute: open, but the add-on in it does not answer, or other: a Blender that was not started from here
+	Busy    string      `json:"busy,omitempty"`  // open, end, start, or move: waits for the user to close their Blender
+	Loose   bool        `json:"loose,omitempty"` // a Blender runs that is not held
+	File    string      `json:"file,omitempty"`  // the .blend file in that one
 	Problem plugin.Text `json:"problem,omitempty"`
+	Note    plugin.Text `json:"note,omitempty"`
 	Scenes  []string    `json:"scenes,omitempty"`
+	Scene   string      `json:"scene,omitempty"` // opened last
+	Left    []string    `json:"left,omitempty"`  // some of what is not the user's to open
+	Closed  int         `json:"closed,omitempty"`
 	Sees    []string    `json:"sees,omitempty"`
 	Kept    *keep.View  `json:"kept,omitempty"`
 }
+
+// Project is the project folder of a plugin, or nothing when it has no use for one.
+func (h *Hub) Project(id string) *ProjectView { return h.projectView(id) }
 
 func (h *Hub) projectView(id string) *ProjectView {
 	if !h.projectable(id) {
@@ -521,19 +474,24 @@ func (h *Hub) projectView(id string) *ProjectView {
 	}
 	v := &ProjectView{State: "none"}
 	h.projects.mu.Lock()
-	v.Busy, v.Problem = h.projects.busy[id], h.projects.last[id]
+	v.Busy, v.Problem, v.Note = h.projects.busy[id], h.projects.last[id], h.projects.note[id]
 	k := h.projects.kept[id]
 	h.projects.mu.Unlock()
 	p := h.store.Plugin(id).Project
 	if p == nil {
 		return v
 	}
-	v.Folder, v.Sees, v.State = p.Folder, p.Sees, "closed"
+	v.Folder, v.Sees, v.State, v.Scene, v.Left, v.Closed = p.Folder, p.Sees, "closed", p.Scene, p.Left, p.Closed
+	for _, b := range h.loose() {
+		v.Loose, v.File = true, b.File
+	}
 	switch who, err := h.opt.Fence.Port(p.Cage, h.port(id)); {
 	case err != nil || who == cage.Others:
 		v.State = "other"
 	case who == cage.Inside:
 		v.State = "open"
+	case h.held(p) != nil:
+		v.State = "mute"
 	}
 	if v.Busy == "" {
 		if k == nil {
@@ -544,20 +502,20 @@ func (h *Hub) projectView(id string) *ProjectView {
 			v.Kept = &kept
 		}
 	}
-	v.Blender, v.Scenes = h.peek(p)
+	v.Blender, v.Scenes = h.program(id, p, false), h.peek(p)
 	return v
 }
 
-// peek finds what takes a while to find out, and remembers it for some
-// seconds, because an open page asks every second.
-func (h *Hub) peek(p *Project) (exe string, scenes []string) {
+// peek lists the .blend files, and remembers them for some seconds, because an
+// open page asks every second.
+func (h *Hub) peek(p *Project) []string {
 	s := &h.projects
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seen != p || time.Since(s.at) > 5*time.Second {
-		s.seen, s.at, s.exe, s.scenes = p, time.Now(), h.program(p), blender.Scenes(p.Folder, 30)
+		s.seen, s.at, s.scenes = p, time.Now(), blender.Scenes(p.Folder, 30)
 	}
-	return s.exe, s.scenes
+	return s.scenes
 }
 
 // keptIn names the folder with the copies of a project folder. They stay when

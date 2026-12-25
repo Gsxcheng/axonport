@@ -45,6 +45,31 @@ func Is(exe string) bool {
 	return err == nil && i.Mode().IsRegular() && strings.EqualFold(filepath.Base(exe), "blender.exe") && Version(exe) != ""
 }
 
+// newest finds the latest Blender that ok lets through in folders whose names
+// begin with blender, in any of the places or one step further in.
+func newest(places []string, ok func(string) bool) (best string) {
+	var look func(dir string, deeper bool)
+	look = func(dir string, deeper bool) {
+		l, _ := os.ReadDir(dir)
+		for _, e := range l {
+			if len(e.Name()) < 7 || !strings.EqualFold(e.Name()[:7], "blender") || strings.EqualFold(e.Name(), "blender.exe") {
+				continue
+			}
+			d := filepath.Join(dir, e.Name())
+			if p := filepath.Join(d, "blender.exe"); Is(p) && ok(p) && (best == "" || newer(Version(p), Version(best))) {
+				best = p
+			}
+			if deeper {
+				look(d, false)
+			}
+		}
+	}
+	for _, p := range places {
+		look(p, true)
+	}
+	return best
+}
+
 // Settings is the folder with the user's settings and add-ons, or nothing when
 // Blender was never used.
 func Settings(exe, appData string) string {

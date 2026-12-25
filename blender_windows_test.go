@@ -17,14 +17,22 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"hub.local/internal/blender"
 	"hub.local/internal/cage"
 	"hub.local/internal/hub"
+	"hub.local/internal/ordinary"
 	"hub.local/internal/proc"
 )
 
 func TestMain(m *testing.M) {
 	if trial() {
 		return
+	}
+	if os.Getenv("BLENDER") != "" {
+		desktopForAll()
+		if code, done := ordinary.Again(); done {
+			os.Exit(code)
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -36,7 +44,6 @@ func TestBlender(t *testing.T) {
 	if exe == "" {
 		t.Skip("BLENDER is not set")
 	}
-	desktopForAll()
 	proc.Setup()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -119,7 +126,11 @@ func TestBlender(t *testing.T) {
 		t.Fatalf("%+v", v.Project)
 	}
 	t.Log("sees:", v.Project.Sees, "scenes:", v.Project.Scenes)
-	h.Store().Update("blender", func(c *hub.PluginConfig) { p := *c.Project; p.Program = exe; c.Project = &p })
+	// It was never opened and is registered nowhere, as after unpacking the .zip.
+	until("the portable Blender", time.Minute, func(v hub.View) bool { return strings.EqualFold(v.Project.Blender, exe) })
+	if v := view().Project; v.Closed != 0 || v.Loose {
+		t.Errorf("%+v", v)
+	}
 	began := time.Now()
 	if err := h.OpenProject("blender", "house.blend"); err != nil {
 		t.Fatal(err)
@@ -227,6 +238,73 @@ func TestBlender(t *testing.T) {
 	}
 	until("Blender again", 2*time.Minute, func(v hub.View) bool { return v.Project.State == "open" && v.State == hub.Running })
 	free("live the next time", run(live), "live took")
+	closed()
+
+	// An AI that needs it opens it, with the file that was open last.
+	asked.Store(0)
+	free("woken", run("import bpy\nprint('file', bpy.data.filepath)"), "house.blend")
+	if c := h.Calls(); c[1].Decision != "wake" || c[1].Status != "ok" {
+		t.Errorf("%+v", c[:2])
+	}
+	closed()
+
+	// The user opens their own, works in it, and moves it into the folder.
+	away := filepath.Join(filepath.Dir(project), "elsewhere")
+	os.MkdirAll(away, 0o755)
+	roof, flag := filepath.Join(away, "屋顶.blend"), filepath.Join(away, "save")
+	os.Remove(flag)
+	os.WriteFile(roof, first, 0o644)
+	user := exec.Command(exe, roof, "--python-expr", "import bpy, os\nstep=[0]\ndef f():\n    if step[0]==0:\n        step[0]=1; bpy.ops.mesh.primitive_cone_add(); bpy.ops.ed.undo_push(message='x'); return 1\n    if os.path.exists(r'"+flag+"'):\n        bpy.ops.wm.save_mainfile(); return None\n    return 1\nbpy.app.timers.register(f, first_interval=2, persistent=True)")
+	user.Env = append(os.Environ(), "BLENDER_USER_RESOURCES="+mine)
+	if err := user.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- user.Wait() }()
+	v = until("the user's Blender", time.Minute, func(v hub.View) bool { return v.Project.State == "other" && v.Project.File != "" })
+	if !v.Project.Loose || !strings.EqualFold(v.Project.File, roof) {
+		t.Errorf("%+v", v.Project)
+	}
+	time.Sleep(6 * time.Second) // it has something to save by now
+	if err := h.MoveIn("blender"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Second)
+	select {
+	case err := <-ended:
+		t.Fatal("it closed although work was not saved:", err)
+	default:
+	}
+	if v := view().Project; v.Busy != "move" {
+		t.Errorf("%+v", v)
+	}
+	h.StopMove("blender")
+	v = until("staying", 10*time.Second, func(v hub.View) bool { return v.Project.Busy == "" })
+	if v.Project.State != "other" || v.Project.Problem == nil {
+		t.Errorf("%+v", v.Project)
+	}
+	os.WriteFile(flag, nil, 0o644)
+	time.Sleep(5 * time.Second)
+	saved, _ := os.ReadFile(roof)
+	if string(saved) == string(first) {
+		t.Fatal("the test did not save")
+	}
+	if err := h.MoveIn("blender"); err != nil {
+		t.Fatal(err)
+	}
+	v = until("moving", 2*time.Minute, func(v hub.View) bool { return v.Project.Busy == "" })
+	if v.Project.State != "open" || v.Project.Problem != nil || v.Project.Note == nil || v.Project.Scene != "屋顶.blend" {
+		t.Fatalf("%+v", v.Project)
+	}
+	if b, _ := os.ReadFile(roof); string(b) != string(saved) {
+		t.Error("the original was changed")
+	}
+	until("the plugin", time.Minute, func(v hub.View) bool { return v.State == hub.Running })
+	asked.Store(0)
+	free("the moved one", run("import bpy\nprint(bpy.data.filepath, 'Cone' in bpy.data.objects)"), "True")
+	if l := blender.Opened(); len(l) != 1 || !(cage.System{}).Holds("", l[0].PID) {
+		t.Errorf("%+v", l)
+	}
 	closed()
 	if err := h.SetProject("blender", ""); err != nil {
 		t.Fatal(err)

@@ -88,3 +88,39 @@ func TestScenes(t *testing.T) {
 		t.Error(l)
 	}
 }
+
+func TestFileOf(t *testing.T) {
+	for s, want := range map[string]string{
+		`house [D:\projects\house.blend] - Blender 5.2.6`:          `D:\projects\house.blend`,
+		`* 房子 (Recovered) [C:\我的 项目\[旧] a\房子.blend] - Blender 5.2`: `C:\我的 项目\[旧] a\房子.blend`,
+		`* (Unsaved) - Blender 5.2.6`:                              "",
+		`Preferences`:                                              "",
+		`x [~/house.blend] - Blender 5.2`:                          "",
+		`house.blend - Blender 5.2`:                                "",
+	} {
+		if got := fileOf(s); got != want {
+			t.Errorf("%s: %q", s, got)
+		}
+	}
+}
+
+func TestNewest(t *testing.T) {
+	d := t.TempDir()
+	at := func(p ...string) string {
+		exe := put(t, append([]string{d}, append(p[1:], "blender.exe")...)...)
+		put(t, filepath.Dir(exe), p[0], "x")
+		return exe
+	}
+	at("4.2", "D", "blender-4.2.1-windows-x64")
+	want := at("5.2", "D", "Blender", "blender-5.2.6-windows-x64")
+	at("9.9", "D", "tools", "blender-9.9")     // too deep for a guess
+	at("9.8", "D", "other", "deep", "blender") // nor there
+	bad := at("9.7", "D", "blender-bad")
+	put(t, d, "D", "blender-empty", "x")
+	if got := newest([]string{filepath.Join(d, "none"), filepath.Join(d, "D")}, func(p string) bool { return p != bad }); got != want {
+		t.Error(got)
+	}
+	if got := newest([]string{d}, func(string) bool { return true }); got != "" {
+		t.Error(got)
+	}
+}

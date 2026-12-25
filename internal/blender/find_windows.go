@@ -4,81 +4,74 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
-	"strings"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
-// Find looks for the Blender that runs now, that opens .blend files, or that
-// is installed.
-func Find() string {
-	for _, p := range running() {
-		if Is(p) {
+// Installed is the Blender that opens .blend files, or else the newest one in
+// the places where it usually lies.
+func Installed(ok func(string) bool) string {
+	for _, p := range registered() {
+		if Is(p) && ok(p) {
 			return p
 		}
 	}
-	command := regexp.MustCompile(`(?i)"?([a-z]:[^"]*?)blender(-launcher)?\.exe`)
-	for _, id := range []string{"blendfile", ".blend"} {
-		k, err := registry.OpenKey(registry.CLASSES_ROOT, id+`\shell\open\command`, registry.QUERY_VALUE)
-		if err != nil {
-			continue
-		}
-		v, _, _ := k.GetStringValue("")
-		k.Close()
-		if m := command.FindStringSubmatch(v); m != nil && Is(m[1]+"blender.exe") {
-			return m[1] + "blender.exe"
-		}
-	}
-	var found []string
+	places := []string{}
 	for _, v := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
 		if root := os.Getenv(v); root != "" {
-			for _, g := range []string{`Blender Foundation\*\blender.exe`, `Steam\steamapps\common\Blender\blender.exe`} {
-				l, _ := filepath.Glob(filepath.Join(root, g))
-				found = append(found, l...)
-			}
+			places = append(places, root, filepath.Join(root, "Blender Foundation"), filepath.Join(root, "Steam", "steamapps", "common"))
 		}
 	}
-	found = slices.DeleteFunc(found, func(p string) bool { return !Is(p) })
-	slices.SortFunc(found, func(a, b string) int {
-		switch x, y := Version(a), Version(b); {
-		case x == y:
-			return strings.Compare(a, b)
-		case newer(x, y):
-			return -1
-		}
-		return 1
-	})
-	if len(found) > 0 {
-		return found[0]
+	// Many use the .zip, which registers nothing.
+	if home, err := os.UserHomeDir(); err == nil {
+		places = append(places, home, filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"), filepath.Join(home, "Documents"))
 	}
-	return ""
+	drives, _ := windows.GetLogicalDrives()
+	for i := range 26 {
+		root := string(rune('A'+i)) + `:\`
+		if u, err := windows.UTF16PtrFromString(root); drives>>i&1 == 1 && err == nil && windows.GetDriveType(u) == windows.DRIVE_FIXED {
+			places = append(places, root, root+"Program Files", root+`Program Files\Blender Foundation`, root+`SteamLibrary\steamapps\common`)
+		}
+	}
+	return newest(places, ok)
 }
 
-func running() (out []string) {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil
-	}
-	defer windows.CloseHandle(snap)
-	e := windows.ProcessEntry32{}
-	e.Size = uint32(unsafe.Sizeof(e))
-	for err := windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
-		if !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), "blender.exe") {
-			continue
-		}
-		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, e.ProcessID)
+var command = regexp.MustCompile(`(?i)"?([a-z]:[^"]*?)blender(-launcher)?\.exe`)
+
+// registered lists the programs that Windows has for .blend files. Blender
+// enters itself under a name with its version, such as blender.5.2, and older
+// ones as blendfile.
+func registered() (out []string) {
+	const ext, mine = ".blend", `Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.blend`
+	text := func(root registry.Key, path, name string) string {
+		k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
 		if err != nil {
+			return ""
+		}
+		defer k.Close()
+		v, _, _ := k.GetStringValue(name)
+		return v
+	}
+	names := func(root registry.Key, path string) []string {
+		k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
+		if err != nil {
+			return nil
+		}
+		defer k.Close()
+		l, _ := k.ReadValueNames(-1)
+		return l
+	}
+	ids := []string{text(registry.CURRENT_USER, mine+`\UserChoice`, "ProgId"), text(registry.CLASSES_ROOT, ext, "")}
+	ids = append(ids, names(registry.CLASSES_ROOT, ext+`\OpenWithProgids`)...)
+	ids = append(ids, names(registry.CURRENT_USER, mine+`\OpenWithProgids`)...)
+	for _, id := range append(ids, "blendfile", `Applications\blender-launcher.exe`, `Applications\blender.exe`) {
+		if id == "" {
 			continue
 		}
-		b := make([]uint16, 2048)
-		n := uint32(len(b))
-		if windows.QueryFullProcessImageName(h, 0, &b[0], &n) == nil {
-			out = append(out, windows.UTF16ToString(b[:n]))
+		if m := command.FindStringSubmatch(text(registry.CLASSES_ROOT, id+`\shell\open\command`, "")); m != nil {
+			out = append(out, m[1]+"blender.exe")
 		}
-		windows.CloseHandle(h)
 	}
 	return out
 }

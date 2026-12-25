@@ -58,7 +58,7 @@ button.main { background: var(--fill); color: #fff; font-weight: 750; } button.m
 button.small { padding: 3px 10px; font-size: 13px; }
 button.danger { background: light-dark(#c03325, #b93a2e); color: #fff; } button.danger:hover:not(:disabled) { background: light-dark(#a82a1d, #cc4538); }
 button.quiet { color: var(--bad); } button.big { padding: 8px 16px; }
-button:disabled { opacity: .45; cursor: default; }
+button:disabled { opacity: .45; cursor: default; } select:disabled { opacity: .6; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 /* ---- the list of plugins ---- */
@@ -151,7 +151,7 @@ dl { margin: 0; } dt { font-size: 13.5px; color: var(--soft); } dd { margin: 3px
 
 .project { border-left-width: 8px; } .project.is-open { border-left-color: var(--green); } .project.is-other { border-left-color: var(--gold); }
 .project .lead { margin: 0 0 14px; } .project .line + .lead { margin-top: 12px; } .project select { width: auto; flex: 1 1 240px; } .project details { margin-top: 14px; } .project summary { cursor: pointer; font-weight: 600; }
-.project dl { margin: 10px 0 0; } .project dd { font: inherit; font-size: 14px; } .project .typed { display: flex; gap: 8px; margin-top: 10px; } .project .olds { margin-top: 8px; max-height: 340px; overflow: auto; } .project .olds li > div { min-width: 0; overflow-wrap: anywhere; }
+.project dl { margin: 10px 0 0; } .project dd { font: inherit; font-size: 14px; } .project .typed { display: flex; gap: 8px; margin-top: 10px; } .project .loose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .project .loose p { margin: 0; flex: 1 1 100%; } .project .loose small { flex: 1 1 260px; } .project .note { border-left: 4px solid var(--green); padding: 6px 12px; } .project .olds { margin-top: 8px; max-height: 340px; overflow: auto; } .project .olds li > div { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- a narrow window: first the bar keeps only its pictures, then it lies on top ---- */
 @media (max-width: 1000px) {
