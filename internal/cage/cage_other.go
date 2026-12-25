@@ -1,0 +1,23 @@
+//go:build !windows
+
+package cage
+
+import "time"
+
+const Supported = false
+
+func (ID) Open(string) error          { return ErrUnsupported }
+func (ID) Close(string) error         { return ErrUnsupported }
+func (ID) Add(string, []string) error { return ErrUnsupported }
+func (ID) Start([]string, string, map[string]string) (int, error) {
+	return 0, ErrUnsupported
+}
+func (ID) Run([]string, string, map[string]string, time.Duration) (string, int, error) {
+	return "", 0, ErrUnsupported
+}
+func (ID) Port(int) (Port, error)     { return Others, ErrUnsupported }
+func Caged(remote, local string) bool { return false }
+func Fits(string) error               { return ErrUnsupported }
+func Guard() error                    { return nil }
+
+func own() []string { return nil }

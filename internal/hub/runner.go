@@ -357,6 +357,13 @@ func (r *runner) spec(p *plugin.Plugin, v plugin.Vars) (proc.Spec, error) {
 		return proc.Spec{}, &settingErr{"folder", c.Cwd}
 	}
 	env := dial.Env() // what the plugin says itself comes first
+	if r.h.store.Plugin(p.ID).Project != nil && r.h.projectable(p.ID) {
+		tmp := r.h.exchange(p.ID) // Blender can write nowhere else but in the project
+		if err := os.MkdirAll(tmp, 0o700); err != nil {
+			return proc.Spec{}, err
+		}
+		env["TEMP"], env["TMP"] = tmp, tmp
+	}
 	maps.Copy(env, c.Env)
 	return proc.Spec{Command: c.Command, Args: c.Args, Dir: c.Cwd, Env: env, Stderr: r.log}, nil
 }

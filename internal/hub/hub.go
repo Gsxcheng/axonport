@@ -18,7 +18,9 @@ import (
 
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
+	"hub.local/internal/cage"
 	"hub.local/internal/dial"
+	"hub.local/internal/keep"
 	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 )
@@ -35,6 +37,7 @@ type Options struct {
 	// read, where their servers do not say so.
 	Reads map[string][]string
 	Own   fs.FS // our repository's market folder, for listings that name no commit
+	Fence Fence // keeps Blender in a project folder; nil where that is not possible
 }
 
 type Hub struct {
@@ -42,16 +45,17 @@ type Hub struct {
 	store *Store
 	Log   *Log
 
-	mu      sync.Mutex
-	runners map[string]*runner
-	broken  []Broken
-	mcpErr  string
-	mcpAddr string
-	denied  atomic.Int64
-	asks    asks
-	calls   *calls
-	used    used
-	made    *made
+	mu       sync.Mutex
+	runners  map[string]*runner
+	broken   []Broken
+	mcpErr   string
+	mcpAddr  string
+	denied   atomic.Int64
+	asks     asks
+	calls    *calls
+	used     used
+	made     *made
+	projects projects
 
 	stageMu   sync.Mutex
 	stages    map[string]*stage // plugins that the user looks at before they are put in place
@@ -73,7 +77,8 @@ func New(opt Options) (*Hub, error) {
 	}
 	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
-		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main")}
+		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
+		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, kept: map[string]*keep.Store{}}}
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
@@ -248,6 +253,15 @@ func (h *Hub) Remove(id string) error {
 	if err != nil {
 		return err
 	}
+	if p := h.store.Plugin(id).Project; p != nil && h.opt.Fence != nil {
+		if who, _ := h.opt.Fence.Port(p.Cage, h.port(id)); who == cage.Inside {
+			return problem("项目文件夹里的 Blender 还开着。先存好、关掉它。", "The Blender in the project folder is still open. Save and close it first.")
+		}
+		if err := h.opt.Fence.Close(p.Cage, p.Folder); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		os.RemoveAll(h.cageDir(id))
+	}
 	r.stop()
 	if _, err := h.putAway(r.dir()); err != nil {
 		return err
@@ -335,6 +349,7 @@ type View struct {
 	Update      *Newer        `json:"update,omitempty"` // at its Git address
 	Last        *Entry        `json:"last,omitempty"`   // the latest call
 	Connections []ConnView    `json:"connections"`
+	Project     *ProjectView  `json:"project,omitempty"`   // for plugins that can have one
 	Why         plugin.Text   `json:"why,omitempty"`       // what a failure means, as far as it can be told
 	Withdrawn   plugin.Text   `json:"withdrawn,omitempty"` // why the market no longer has it
 }
@@ -467,6 +482,7 @@ func (h *Hub) View() StateView {
 		if v.Source == nil && h.builtin(p.ID) {
 			v.Source = &Source{Kind: "builtin"}
 		}
+		v.Project = h.projectView(p.ID)
 		v.Withdrawn = plugin.Text(h.withdrawn(p.ID))
 		if (v.State == Failed || v.State == Retrying) && v.Detail == "error" {
 			v.Why = explain(v.Arg, r.log.Lines())

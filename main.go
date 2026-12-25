@@ -24,6 +24,7 @@ import (
 
 	"hub.local/internal/admin"
 	"hub.local/internal/brand"
+	"hub.local/internal/cage"
 	"hub.local/internal/desktop"
 	"hub.local/internal/dial"
 	"hub.local/internal/hub"
@@ -34,7 +35,7 @@ import (
 	"hub.local/internal/update"
 )
 
-var version = "0.7.0"
+var version = "0.8.0"
 
 //go:embed web
 var webFS embed.FS
@@ -122,6 +123,9 @@ func (d *desk) OpenPage() {
 	}
 }
 func (d *desk) OpenFolder(dir string) error { return desktop.OpenFolder(dir) }
+func (d *desk) PickFolder(title, start string) (string, error) {
+	return desktop.PickFolder(title, start)
+}
 func (d *desk) LoginStart() (bool, bool) {
 	if d.headless {
 		return false, false
@@ -318,6 +322,10 @@ func question(a *hub.Ask, chinese bool) desktop.Question {
 		q.Hint = pick("这类事每次都会问你。拿不准就点「拒绝」，让 AI 先说清楚。", "This kind is asked about every time. If in doubt, refuse and have the AI explain first.")
 	}
 
+	if t := say(a.Tip); t != "" {
+		q.Hint = t
+	}
+
 	// The large window says the same and then goes into the code.
 	q.Note = "【" + q.LevelText + "】" + strings.Join(q.Do, pick("；", "; "))
 	for _, f := range q.Facts {
@@ -467,8 +475,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var fence hub.Fence
+	if cage.Supported && !*headless {
+		fence = cage.System{}
+		if err := cage.Guard(); err != nil {
+			return err
+		}
+	}
 	var h *hub.Hub
-	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead,
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, Fence: fence,
 		Market: market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
 		return err
@@ -506,7 +521,7 @@ func run() error {
 		}()
 	})
 	page := &http.Server{Handler: d.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go page.Serve(adminL)
+	go page.Serve(cage.Listener(adminL))
 	ctx, cancel := context.WithCancel(context.Background())
 	var mcp sync.WaitGroup
 	mcp.Go(func() { listenMCP(ctx, h, *mcpAddr) })
@@ -560,7 +575,7 @@ func listenMCP(ctx context.Context, h *hub.Hub, addr string) {
 			h.Log.Print("MCP on " + addr)
 			s := http.Server{Handler: h.MCP(), ReadHeaderTimeout: 10 * time.Second}
 			defer context.AfterFunc(ctx, func() { s.Close() })()
-			s.Serve(l)
+			s.Serve(cage.Listener(l))
 			return
 		}
 		h.SetMCP(addr, err.Error())
@@ -572,7 +587,30 @@ func listenMCP(ctx context.Context, h *hub.Hub, addr string) {
 	}
 }
 
+// trial is what this program does when it was started in a cage by itself, to
+// see that the cage holds.
+func trial() bool {
+	if len(os.Args) != 3 || os.Args[1] != hub.TrialFlag {
+		return false
+	}
+	var t hub.Trial
+	if err := json.Unmarshal([]byte(os.Args[2]), &t); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	wrong, sees := t.Try()
+	if len(wrong) > 0 {
+		fmt.Println(strings.Join(wrong, "\n"))
+		os.Exit(1)
+	}
+	json.NewEncoder(os.Stdout).Encode(map[string][]string{"sees": sees})
+	return true
+}
+
 func main() {
+	if trial() {
+		return
+	}
 	if err := run(); err != nil {
 		if before != nil && before.Failed(err) {
 			os.Exit(1) // the version before is told, and comes back

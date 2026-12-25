@@ -3,6 +3,24 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
+## 0.8.0
+
+### 中文
+- 新增「项目文件夹」（Blender 插件那一页）：选一个文件夹，从那里打开 Blender，AI 在里面新建、改动、删除、跑看不懂的代码都不再弹窗。
+- 由 Windows 管住，不靠读代码：文件夹外面的文件它改不了、删不掉，也看不到你的桌面、文档、下载和浏览器数据。每次打开前先试一遍，关不住就不启用。
+- 删掉、改掉的能找回：每次放行代码之前先给文件夹留底，在同一页点「恢复」。保留 30 天，最多 20 GB。
+- 联网、安装、读密码还是会问你。藏在代码里的联网，规则看不出来，页面上写明了。
+- 关在文件夹里的程序连不上本软件，也关不掉它。
+- 平时自己打开的 Blender 还是照旧问你。
+
+### English
+- New: a project folder, on the page of the Blender plugin. Choose a folder and start Blender from there, and the AI can make, change and delete files in it, and run code that cannot be read, without a window.
+- Windows holds it, not the reading of code: it cannot change or delete files anywhere else, nor see your desktop, documents, downloads or browser data. A trial before each start has to show that this holds.
+- Files that were deleted or changed can be had back: the folder is copied before each call, and the same page restores them. Copies stay for 30 days, up to 20 GB.
+- Going online, installs and passwords still ask. The rules cannot see network use that is hidden in code, and the page says so.
+- Programs kept in the folder cannot reach this program or end it.
+- A Blender that you open in the usual way asks as before.
+
 ## 0.7.0
 
 ### 中文

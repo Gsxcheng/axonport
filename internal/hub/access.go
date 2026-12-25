@@ -57,6 +57,7 @@ type Ask struct {
 	Care   []plugin.Text `json:"care,omitempty"` // what else is worth knowing
 	Often  []plugin.Text `json:"often,omitempty"`
 	Reason string        `json:"reason,omitempty"` // what the AI says it is for; nobody checked it
+	Tip    plugin.Text   `json:"tip,omitempty"`    // how to be asked less
 
 	kinds  []string
 	answer chan string
@@ -244,6 +245,9 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 	case plugin.Ask, plugin.Auto:
 		found, sum, writes := h.look(p, ru, c)
 		w = h.made.before(p.ID, writes)
+		// Before anything runs in the project folder, also what the rules let
+		// through, what is there now is copied.
+		free := level == plugin.Auto && h.free(p.ID)
 		left := review.Allowed(found, h.store.Plugin(p.ID).Always[c.Name])
 		if len(found) == 0 {
 			e.Decision = "rule"
@@ -253,12 +257,23 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 			e.Decision = Always
 			break
 		}
+		if free {
+			if left = review.Beyond(left); len(left) == 0 {
+				e.Decision = "folder"
+				break
+			}
+			sum = review.Plainly(left, nil)
+		}
 		if from.Handed && level == plugin.Auto && review.Quiet(left) {
 			e.Decision = "theirs"
 			break
 		}
 		a := question(ru.Note, left, sum, c)
 		a.From = from.Name
+		if pr := h.store.Plugin(p.ID).Project; pr != nil && level == plugin.Auto && !free && len(review.Beyond(left)) == 0 {
+			a.Tip = plugin.Text{"zh": "现在开着的 Blender 不是从项目文件夹打开的，所以还要问你。到页面上从项目文件夹打开它，这类事就不再问。",
+				"en": "The Blender that is open was not started in the project folder, so you are asked. Start it there from the page, and this is no longer asked."}
+		}
 		answer := h.ask(ctx, p, a, c)
 		switch answer {
 		case Once, Always:
