@@ -147,6 +147,12 @@ dl { margin: 0; } dt { font-size: 13.5px; color: var(--soft); } dd { margin: 3px
 #toast.on { opacity: 1; transform: translate(-50%, 0); } #toast.bad { background: #a82a1d; }
 .message { grid-column: 1 / -1; place-self: center; padding: 20px; } .message .box { padding: 40px 44px; text-align: center; max-width: 560px; } .message .socket { display: inline-block; margin-bottom: 14px; } .message h1 { font-size: 24px; } .message p { margin-top: 10px; color: var(--soft); } .message button { margin-top: 20px; }
 
+/* ---- the project folder ---- */
+
+.project { border-left-width: 8px; } .project.is-open { border-left-color: var(--green); } .project.is-other { border-left-color: var(--gold); }
+.project .lead { margin: 0 0 14px; } .project .line + .lead { margin-top: 12px; } .project select { width: auto; flex: 1 1 240px; } .project details { margin-top: 14px; } .project summary { cursor: pointer; font-weight: 600; }
+.project dl { margin: 10px 0 0; } .project dd { font: inherit; font-size: 14px; } .project .typed { display: flex; gap: 8px; margin-top: 10px; } .project .olds { margin-top: 8px; max-height: 340px; overflow: auto; } .project .olds li > div { min-width: 0; overflow-wrap: anywhere; }
+
 /* ---- a narrow window: first the bar keeps only its pictures, then it lies on top ---- */
 @media (max-width: 1000px) {
   #app { grid-template-columns: 72px minmax(0, 1fr); } #page { padding: 26px 24px 50px; }

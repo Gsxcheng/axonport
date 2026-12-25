@@ -24,8 +24,11 @@ func OpenPage(url string) error {
 	return exec.Command(opener(), url).Start()
 }
 
-func LetFront()                          {}
-func OpenFolder(dir string) error        { return exec.Command(opener(), dir).Start() }
+func LetFront()                   {}
+func OpenFolder(dir string) error { return exec.Command(opener(), dir).Start() }
+func PickFolder(string, string) (string, error) {
+	return "", errors.New("not supported on this system yet")
+}
 func LoginStart() (on, can bool)         { return false, false }
 func SetLoginStart(bool, []string) error { return errors.New("not supported on this system yet") }
 func KeepLoginStart([]string) error      { return nil }

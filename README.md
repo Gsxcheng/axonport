@@ -11,11 +11,12 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **互不影响**：每个插件是独立的进程，一个崩了会自己重启，别的照常。
 - **接隧道方便**：只开一个端口。加插件不用再改隧道，地址是 `https://你的域名/<插件>/mcp`。
 - **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在屏幕右下角弹一个小窗，说清要做什么，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
+- **给 Blender 一个项目文件夹**：AI 在里面随便做，不弹窗；由 Windows 管住，它改不了文件夹外面的文件，删掉、改掉的还能[找回](#项目文件夹)。
 - **插件市场**：能搜，看得到说明、作者、许可证和它要运行的命令，点一下就装。谁都能把自己仓库里的插件[放上来](docs/publish.md)。
 - **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
 
-> **早期版本（v0.7）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
+> **早期版本（v0.8）。** 自动测试在 Windows 和 Linux 上都通过。0.4 和 0.5 在一台 Windows 11 上连着真的 Blender 用过；更新功能目前只在模拟的 Windows（Wine）上试过。
 
 ## 开始用
 
@@ -94,6 +95,29 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - 「在某个文件夹里新建文件」只管新文件和它自己写出来的文件。里面原来就有的、或者被别人改过的，要覆盖还是会问。
 - 记住的都列在「权限」里，随时可以收回。只能在这台电脑上点，经 MCP 改不了。
 
+### 项目文件夹
+
+嫌弹窗多，就给 Blender 选一个项目文件夹（只有 Windows 版有，在 Blender 插件那一页）。AI 在里面新建、改动、删除都不问你，它存的东西也都落在这里。
+
+1. 点「选文件夹…」，选一个专门放这个项目的文件夹。要用的模型和贴图先复制进去。
+2. 点「在文件夹里打开 Blender」。**从这里打开的才算**，平时自己打开的 Blender 还是照旧问你。
+
+不弹窗靠的不是读代码，而是 Windows 的权限：这个 Blender 用一个受限的身份运行，权限只开到这个文件夹。每次打开前，软件会先在里面试一遍，出得去就不启用。
+
+| 谁来管 | 管什么 |
+| --- | --- |
+| Windows 管住 | 文件夹以外，不能新建、改动、删除任何文件；看不到你的桌面、文档、下载和浏览器数据；不能设开机启动、不能往别的程序里塞东西。它启动的别的程序也一样，藏起来的代码也一样 |
+| 软件的规则管，看到了会问你 | 联网、安装、读密码、写出能运行的程序，还有「权限」里设成先问你的工具。规则只读代码的文字，**藏起来的联网看不出来** |
+| 没人管 | 别的硬盘上，这台电脑谁都能看的文件，它看得到；它能关掉你开着的别的程序，能读剪贴板；现在场景里没保存的内容，丢了找不回 |
+
+**删掉、改掉的能找回。** 每次放行代码之前，软件先看一遍文件夹，有变化的文件留一份底，存在它碰不到的地方。在同一页点「恢复」就能换回来，换掉的那份也会留着。旧的保留 30 天，总共最多 20 GB；单个超过 4 GB 的文件不留底，页面会写明有几个。两次调用之间改了好几次的，只留得住调用前的样子。
+
+几件小事：
+
+- 这个 Blender 用的是你的设置和插件的副本，在里面改的设置关掉就没了。要改，到平时的 Blender 里改。
+- 它存不到别处，「另存为」到桌面会失败。
+- 只有本机的 NTFS 硬盘能用。文件夹和里面的文件会多一条权限，点「不用了」会收回。
+
 ### 交给对方 AI 审
 
 Claude Code 的自动模式（auto mode）、Codex 的「Approve for me」这类功能，会在 AI 调用工具之前，由它们自己那边先审一遍。你要是信得过，可以让 AxonPort 少问一些。这里不接模型，也不用填 API key。
@@ -112,13 +136,13 @@ Claude Code 的自动模式（auto mode）、Codex 的「Approve for me」这类
 - **软件只靠 token 认人。** 经网关（例如 Cloudflare 的 MCP Portal）进来的，用的都是网关手里那一把，所以给它勾上，网关后面的每个 AI 都算。AI 自称是谁只显示出来，不当凭据。插件自带的那把 token 不能勾。
 - 对方多半会看工具的自我说明来决定审不审。所以跑代码的工具，AxonPort 一律标成「会改东西、会联网」，不管它的服务器怎么说。
 
-**规则能被绕过。** 它只是读代码的文字，存心写的 Python 总有办法躲过去，所以它是帮你少点几下，不是隔离，也不是安全边界。
+**规则能被绕过。** 它只是读代码的文字，存心写的 Python 总有办法躲过去，所以它是帮你少点几下，不是隔离，也不是安全边界。真正关得住文件的是上面的项目文件夹。
 
 **它挡不住什么：**
 
 - **你点了允许的代码，就有你这个系统账号的全部权限**：读写文件、运行程序、联网，也能改掉本软件自己的设置。自动放行的代码也一样。规则认得出 `os`、`subprocess` 这类词，但那只用来决定要不要问你，不能当成拦得住。看不懂就拒绝。
 - 只管经过本软件端口的调用。别的转接程序、直接连 Blender 端口的本机程序，都不经过这里。
-- 想要更强的隔离，给 Blender 单独开一个权限低的 Windows 账号，或者放进虚拟机。
+- 用了[项目文件夹](#项目文件夹)，改动和删除文件就由 Windows 管住；联网还是只靠规则。想连网络也隔开，把 Blender 放进虚拟机。
 
 ## 更新
 
@@ -174,7 +198,7 @@ GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 
 插件加本地网关、大家各自用自己的仓库放插件、自己更新和左侧选项栏的思路受 [Magpie](https://github.com/yetone/magpie) 启发，没有使用它的代码。
 
-自动审批的做法参考了 [OpenAI Codex](https://github.com/openai/codex)（Apache-2.0）和 [toolgate](https://github.com/RiskAverseTech/toolgate)（MIT）：先过固定规则，代码里写的话只当证据、不当指令，拿不准就问人。规则和代码都是自己写的，没有复制它们的内容。
+自动审批的做法参考了 [OpenAI Codex](https://github.com/openai/codex)（Apache-2.0）和 [toolgate](https://github.com/RiskAverseTech/toolgate)（MIT）：先过固定规则，代码里写的话只当证据、不当指令，拿不准就问人。项目文件夹用受限的 Windows 身份，思路也来自 Codex 在 Windows 上的沙箱。规则和代码都是自己写的，没有复制它们的内容。
 
 同类项目还有 [mcpproxy-go](https://github.com/smart-mcp-proxy/mcpproxy-go)。
 
@@ -206,9 +230,11 @@ The page only listens on this computer and opens through a one-time ticket from 
 
 The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The ideas of plugins, and of authors keeping them in their own repositories, come from [Magpie](https://github.com/yetone/magpie).
 
-For stronger isolation, run Blender under a separate limited account or in a virtual machine.
+**A project folder** ends most of the questions (Windows only, for the Blender plugin). Choose a folder on the plugin's page and start Blender from there; the AI may then make, change and delete files in it without asking. This does not rest on reading code: that Blender runs under a restricted identity to which Windows opens only this folder. It cannot make, change or delete files anywhere else, nor read your desktop, documents, downloads or browser data, and the same goes for whatever it starts. Before each start a trial in the folder has to show that this holds. Not held by Windows: the network, which only the rules look at, so hidden network use goes unseen; files on other drives that everyone on the computer may read; ending other programs and the clipboard. Before each call the folder is copied, so files that were changed or deleted can be had back for 30 days, up to 20 GB and 4 GB per file. A Blender that you open in the usual way still asks. The idea of a restricted identity comes from the Windows sandbox of OpenAI Codex.
 
-The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.7). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
+To keep the network out as well, run Blender in a virtual machine.
+
+The page follows the browser's language (Chinese or English). The [plugin guide](docs/plugin-guide.md) is in Chinese for now; `examples/hello` is a working plugin to copy. This is an early version (v0.8). The automated tests pass on Windows and Linux. Versions 0.4 and 0.5 have been used on a Windows 11 computer with a real Blender; the updates have only been tried on a simulated Windows (Wine) so far.
 
 Planned: a server version with Docker and a login, and MCP 2026-07-28.
 

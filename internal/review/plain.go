@@ -270,6 +270,19 @@ func Quiet(found []Finding) bool {
 	})
 }
 
+// Beyond leaves out what can do no harm while Windows keeps the program in the
+// project folder: whatever it does to files, it does to those there, and they
+// can be had back. What Windows does not hold stays.
+func Beyond(found []Finding) (left []Finding) {
+	for _, f := range found {
+		switch f.Act {
+		case Visits, Online, Share, Secrets, Installs, Program, Argument, Uses:
+			left = append(left, f)
+		}
+	}
+	return
+}
+
 // Often says what is no longer asked about once a kind is allowed for good.
 func Often(kind string) map[string]string {
 	k, what, _ := strings.Cut(kind, ":")

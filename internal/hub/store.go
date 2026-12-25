@@ -32,6 +32,8 @@ type PluginConfig struct {
 	Despite string `json:"despite,omitempty"`
 	// Connections are AIs with a token of their own.
 	Connections []Connection `json:"connections,omitempty"`
+	// Project is the folder that its program is kept in.
+	Project *Project `json:"project,omitempty"`
 }
 
 type configFile struct {

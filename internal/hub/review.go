@@ -208,6 +208,12 @@ func (h *Hub) note(r *runner, from Connection) string {
 		s += " On this connection the user leaves the review of ordinary calls to your own program: new files, reading files, opening a model, baking and rendering run without a window here. " +
 			"Deleting or writing over files, programs, installs, network, passwords and whatever cannot be read still wait for the user."
 	}
+	if c.Project != nil && h.projectable(p.ID) {
+		s += " The user keeps this work in one project folder: " + c.Project.Folder + ". Save everything there and nowhere else, with full paths. " +
+			"When Blender was started in that folder, Windows itself refuses to write anywhere else and to read the user's own folders, and in return code runs there without a window, also when it changes or deletes files in the folder; " +
+			"only network, installs and passwords still wait for the user. If something outside is refused, do not look for another way: tell the user which file is needed, and they can copy it into the folder. " +
+			"Keep originals that the user put there: work on a copy with another name."
+	}
 	if len(dirs) > 0 {
 		s += " New files may go to: " + strings.Join(dirs, "; ") + "."
 	}

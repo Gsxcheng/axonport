@@ -204,6 +204,42 @@ function connections(p) {
     h("ul.access.conns", null, p.connections.map(item)), h("div.buttons", null, h("button", { onclick: () => newConnection(p) }, T.connNew)));
 }
 
+/* ---- the project folder ---- */
+
+let chosen = "", restoring = "";
+const size = n => n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.ceil(n / 1e3)} KB`;
+
+function project(p) {
+  const j = p.project;
+  if (!j) return null;
+  const post = (what, body) => api(`plugins/${p.id}/project${what}`, body || {});
+  const use = async path => { await post("", { path }); await refresh(true); };
+  const pick = act(async () => { const r = await post("/pick", { text: T.pPickTitle, path: j.folder || "" }); if (r.path) await use(r.path); });
+  const typed = h("input", { type: "text", spellcheck: false, autocomplete: "off", placeholder: "D:\\", "aria-label": T.pType });
+  const problem = say(j.problem) && h("p.warn", null, say(j.problem));
+  const holds = h("details.holds", null, h("summary", null, T.pWho), h("dl", null, row(T.pWindows, T.pWindowsText), row(T.pRules, T.pRulesText), row(T.pNobody, T.pNobodyText)));
+  const title = h("h2", null, T.pTitle);
+  if (j.busy) return h("section.box.pad.project", null, title, h("p.busy", null, T.pBusy[j.busy]));
+  if (j.state === "none") return h("section.box.pad.project", null, title, h("p.lead", null, T.pText), problem,
+    h("div.buttons", null, h("button.main", { onclick: pick }, T.pPick)),
+    h("details.holds", null, h("summary", null, T.pType), h("form.typed", { onsubmit: act(async e => { e.preventDefault(); await use(typed.value); }) }, typed, h("button", { type: "submit" }, T.pUse))), holds);
+  const scene = h("select", { "aria-label": T.pScene, onchange: e => { chosen = e.target.value; e.target.blur(); } }, h("option", { value: "" }, T.pEmpty), (j.scenes || []).map(n => h("option", { value: n, selected: n === chosen }, n)));
+  const open = act(async () => { await post("/open", { path: scene.value }); await refresh(true); });
+  const back = e => h("li", null, h("div", null, h("b", null, e.path), h("small", null, T.pWas[e.kind](e.to), " · ", h("span", { "data-ago": e.time }, ago(e.time)), " · ", size(e.size))),
+    h("button.small", { disabled: !!restoring, onclick: act(async () => { restoring = e.id; try { await post("/restore", { id: e.id }); toast(T.pRestored(e.path)); } finally { restoring = ""; } await refresh(true); }) }, T.pRestore));
+  const k = j.kept;
+  return h(`section.box.pad.project.is-${j.state}`, null, title,
+    line(T.pFolder, j.folder, h("button.small", { onclick: act(() => post("/show")) }, T.pShow)),
+    h(`p.lead.${j.state === "open" ? "good" : ""}`, null, T.pState[j.state]), problem,
+    j.state === "closed" && h("div.buttons", null, scene, h("button.main", { onclick: open }, T.pOpen)),
+    k && h("details.kept", { open: keptOpen, ontoggle: e => { keptOpen = e.target.open; } }, h("summary", null, k.entries.length ? T.pKept(k.entries.length) : T.pKeptNone),
+      h("p.quiet", null, T.pKeptText(k.files, size(k.used)), k.skipped > 0 && ` ${T.pSkipped(k.skipped)}`), k.entries.length > 0 && h("ul.access.olds", null, k.entries.map(back))),
+    (j.sees || []).length > 0 && h("p.warn", null, T.pSees(j.sees.join("、"))), holds,
+    h("div.buttons", null, h("button", { onclick: pick, disabled: j.state === "open" }, T.pOther),
+      h("button.quiet", { disabled: j.state === "open", onclick: () => ask(T.pEnd, T.pEndAsk, T.pEnd, () => use("")) }, T.pEnd)));
+}
+let keptOpen = false;
+
 const line = (label, value, ...buttons) => h("div.line", null, h("span.label", null, label), h("code", null, value), ...buttons);
 
 function details(p) {
@@ -214,6 +250,7 @@ function details(p) {
   const fields = settingFields(p.settings, values);
   const from = p.source || {}, own = from.kind !== "builtin";
   return [
+    project(p),
     fields.length > 0 && h("section.box.pad", null, h("h2", null, T.config), h("form", {
       onsubmit: act(async e => {
         e.preventDefault();
@@ -287,7 +324,7 @@ function waiting(a) {
     h("p.judged", null, h("span.mark", null, T.mark[mark]), " ", T.markNote(mark, a.unsure)),
     h("dl.facts", null, row(T.fFiles, say(a.files)), row(T.fNet, say(a.net)), row(T.fMind, mind.join(T.semi))),
     h("p.reason-said", null, a.reason ? [h("b", null, T.aiSays), a.reason, h("small", null, T.unproved)] : h("small", null, T.noReason)),
-    h("p.quiet", null, a.often ? T.alwaysText(a.often.map(say)) : T.onceOnly),
+    h("p.quiet", null, a.tip ? say(a.tip) : a.often ? T.alwaysText(a.often.map(say)) : T.onceOnly),
     h("details.all", null, h("summary", null, T.everything), h("p.quiet", null, a.tool), a.why && h("ul", null, a.why.map(w => h("li", null, say(w)))), h("pre.args", { tabIndex: 0 }, a.text || T.noArgs)),
     h("div.buttons", null, h("button", { onclick: say1("deny", T.denied1) }, T.deny), h("span.grow"),
       h("small", { "data-until": a.until }, T.askLeft(left(a.until))),

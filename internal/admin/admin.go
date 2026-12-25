@@ -32,6 +32,7 @@ import (
 type Desktop interface {
 	OpenPage() // in the user's browser, with a new ticket
 	OpenFolder(dir string) error
+	PickFolder(title, start string) (string, error) // nothing when the user picks none
 	// LoginStart reports whether the program starts at login, and whether it can.
 	LoginStart() (on, can bool)
 	SetLoginStart(on bool) error
@@ -340,6 +341,26 @@ func (s *Server) Handler() http.Handler {
 	on("GET /api/calls/{call}", func(r *http.Request, _ request) (any, error) {
 		t, err := h.CallArgs(r.PathValue("call"))
 		return map[string]string{"text": t}, err
+	})
+	on("POST /api/plugins/{id}/project", func(r *http.Request, q request) (any, error) {
+		return nil, h.SetProject(r.PathValue("id"), q.Path)
+	})
+	on("POST /api/plugins/{id}/project/pick", func(_ *http.Request, q request) (any, error) {
+		dir, err := s.desk.PickFolder(q.Text, q.Path)
+		return map[string]string{"path": dir}, err
+	})
+	on("POST /api/plugins/{id}/project/open", func(r *http.Request, q request) (any, error) {
+		return nil, h.OpenProject(r.PathValue("id"), q.Path)
+	})
+	on("POST /api/plugins/{id}/project/restore", func(r *http.Request, q request) (any, error) {
+		return nil, h.Restore(r.PathValue("id"), q.ID)
+	})
+	on("POST /api/plugins/{id}/project/show", func(r *http.Request, _ request) (any, error) {
+		p := h.Store().Plugin(r.PathValue("id")).Project
+		if p == nil {
+			return nil, errors.New("no project folder")
+		}
+		return nil, s.desk.OpenFolder(p.Folder)
 	})
 	on("POST /api/plugins/{id}/remove", func(r *http.Request, _ request) (any, error) { return nil, h.Remove(r.PathValue("id")) })
 	on("POST /api/settings", func(_ *http.Request, q request) (any, error) {
