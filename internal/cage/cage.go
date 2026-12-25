@@ -67,7 +67,8 @@ type System struct{}
 func (System) New() ID                                     { return New() }
 func (System) Own() []string                               { return own() }
 func (System) Fits(dir string) error                       { return Fits(dir) }
-func (System) Open(id ID, dir string) error                { return id.Open(dir) }
+func (System) Open(id ID, dir string) ([]string, error)    { return id.Open(dir) }
+func (System) Holds(id ID, pid uint32) bool                { return inside(pid, id) }
 func (System) Add(id ID, dir string, names []string) error { return id.Add(dir, names) }
 func (System) Close(id ID, dir string) error               { return id.Close(dir) }
 func (System) Port(id ID, port int) (Port, error)          { return id.Port(port) }

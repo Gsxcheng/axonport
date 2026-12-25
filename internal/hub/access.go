@@ -238,6 +238,11 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		h.calls.put(e)
 		return nil, text
 	}
+	if level != plugin.Off {
+		if why := h.wake(ctx, p.ID, from); why != "" {
+			return refuse("asleep", why)
+		}
+	}
 	var w writing
 	switch level {
 	case plugin.Allow:
@@ -271,8 +276,8 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		a := question(ru.Note, left, sum, c)
 		a.From = from.Name
 		if pr := h.store.Plugin(p.ID).Project; pr != nil && level == plugin.Auto && !free && len(review.Beyond(left)) == 0 {
-			a.Tip = plugin.Text{"zh": "现在开着的 Blender 不是从项目文件夹打开的，所以还要问你。到页面上从项目文件夹打开它，这类事就不再问。",
-				"en": "The Blender that is open was not started in the project folder, so you are asked. Start it there from the page, and this is no longer asked."}
+			a.Tip = plugin.Text{"zh": "你自己打开的 Blender 没关在项目文件夹里，所以还要问你。到页面上点「搬进项目文件夹」，这类事就不再问。",
+				"en": "The Blender that you opened yourself is not held in the project folder, so you are asked. Press Move it into the project folder on the page, and this is no longer asked."}
 		}
 		answer := h.ask(ctx, p, a, c)
 		switch answer {

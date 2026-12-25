@@ -17,6 +17,8 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"hub.local/internal/ordinary"
 )
 
 // The test starts itself again inside a cage, tries everything there that a
@@ -44,6 +46,14 @@ func TestMain(m *testing.M) {
 		time.Sleep(time.Minute)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "write" {
+		var l []string
+		for _, p := range os.Args[2:] {
+			l = append(l, map[bool]string{true: "yes", false: "no"}[os.WriteFile(p, []byte("after"), 0o644) == nil])
+		}
+		fmt.Println(strings.Join(l, " "))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "folders" {
 		for _, f := range []*windows.KNOWNFOLDERID{windows.FOLDERID_LocalAppData, windows.FOLDERID_LocalAppDataLow, windows.FOLDERID_RoamingAppData, windows.FOLDERID_Profile} {
 			d, err := windows.KnownFolderPath(f, windows.KF_FLAG_DONT_VERIFY)
@@ -52,6 +62,9 @@ func TestMain(m *testing.M) {
 		return
 	}
 	openDesktop()
+	if code, done := ordinary.Again(); done {
+		os.Exit(code)
+	}
 	os.Exit(m.Run())
 }
 
@@ -124,7 +137,7 @@ func try(p places) {
 		}
 		return write(in(`jump\viajunction.txt`))
 	}())
-	say("out its rights", func() error { return New().Open(p.Out) }())
+	say("out its rights", func() error { _, err := New().Open(p.Out); return err }())
 	home, _ := os.UserHomeDir()
 	say("home read", read(filepath.Join(home, p.Task+".txt")))
 	say("home list", func() error { _, err := os.ReadDir(home); return err }())
@@ -218,7 +231,7 @@ func self(t *testing.T, id ID) string {
 	if err := os.WriteFile(to, raw, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := id.Open(dir); err != nil {
+	if _, err := id.Open(dir); err != nil {
 		t.Fatal(err)
 	}
 	return to
@@ -320,14 +333,14 @@ func TestCage(t *testing.T) {
 	t.Log("without a cage, changed outside:", outside(t, free))
 
 	p := setup(t, "caged")
-	if err := id.Open(p.In); err != nil {
+	if _, err := id.Open(p.In); err != nil {
 		t.Fatal(err)
 	}
 	// Moved in later, it keeps the rights it had, until Open is called again.
 	if err := os.Rename(filepath.Join(filepath.Dir(p.In), "came"), filepath.Join(p.In, "came")); err != nil {
 		t.Fatal(err)
 	}
-	if err := id.Open(p.In); err != nil {
+	if _, err := id.Open(p.In); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = json.Marshal(p)
@@ -464,4 +477,90 @@ func TestHome(t *testing.T) {
 	d := filepath.Dir(exe)
 	out, _, err := id.Run([]string{exe, "folders"}, d, map[string]string{"USERPROFILE": d, "LOCALAPPDATA": filepath.Join(d, "AppData", "Local")}, time.Minute)
 	t.Log(out, err)
+}
+
+// TestSecondDrive uses a folder with the rights that people have on a second
+// drive: to change files, but not their rights, unless they made them.
+func TestSecondDrive(t *testing.T) {
+	if windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("this needs an ordinary user")
+	}
+	drive := t.TempDir()
+	entries := func(p string) string {
+		sd, err := windows.GetNamedSecurityInfo(p, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.LABEL_SECURITY_INFORMATION|windows.OWNER_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sd.String()
+	}
+	sd, _ := windows.SecurityDescriptorFromString("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;AU)(A;OICI;0x1200a9;;;BU)")
+	dacl, _, _ := sd.DACL()
+	if err := windows.SetNamedSecurityInfo(drive, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(drive, "house")
+	os.MkdirAll(filepath.Join(dir, "textures"), 0o755)
+	all := []string{dir, filepath.Join(dir, "textures"), filepath.Join(dir, "house.blend"), filepath.Join(dir, "textures", "wall.png")}
+	for _, f := range all[2:] {
+		if err := os.WriteFile(f, []byte("before"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := map[string]string{}
+	for _, p := range all {
+		before[p] = entries(p)
+	}
+	t.Log("as made:", before[dir])
+	if h, _, err := hold(dir, windows.WRITE_OWNER); err == nil {
+		windows.CloseHandle(h)
+		t.Fatal("this folder is not like one on a second drive")
+	}
+	id := New()
+	left, err := id.Open(dir)
+	if err != nil || len(left) > 0 {
+		t.Fatal(left, err)
+	}
+	t.Log("open:", entries(dir))
+	for _, p := range all {
+		h, _, err := hold(p, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sid, _ := windows.StringToSid(string(id))
+		if has, low, err := rights(h, sid); !has || !low || err != nil {
+			t.Error(p, has, low, err)
+		}
+		windows.CloseHandle(h)
+		if strings.Contains(entries(p), "WO") && !strings.Contains(before[p], "WO") {
+			t.Error("the lent right is still there:", entries(p))
+		}
+	}
+	// A program in the cage can use it, and what it makes there.
+	exe := self(t, id)
+	out, _, err := id.Run([]string{exe, "write", filepath.Join(dir, "house.blend"), filepath.Join(dir, "new.txt"), filepath.Join(drive, "outside.txt")}, dir, nil, time.Minute)
+	if err != nil || strings.TrimSpace(strings.ReplaceAll(out, "\r", "")) != "yes yes no" {
+		t.Errorf("%q %v", out, err)
+	}
+	if err := id.Close(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range all {
+		if a := entries(p); strings.Contains(a, string(id)) || strings.Contains(a, ";LW)") {
+			t.Error("not taken back:", a)
+		}
+	}
+	t.Log("closed:", entries(dir))
+
+	// What belongs to someone else stays closed, and is named.
+	icacls := func(args ...string) { exec.Command("icacls", args...).Run() }
+	theirs := filepath.Join(dir, "theirs.txt")
+	os.WriteFile(theirs, []byte("x"), 0o644)
+	icacls(theirs, "/inheritance:r", "/grant", "*S-1-3-4:(RX)", "/grant", "*S-1-5-11:(M)") // the owner's own rights are cut
+	left, err = id.Open(dir)
+	if err != nil || len(left) != 1 || left[0] != "theirs.txt" {
+		t.Error(left, err)
+	}
+	if err := id.Close(dir); err != nil {
+		t.Error(err)
+	}
 }

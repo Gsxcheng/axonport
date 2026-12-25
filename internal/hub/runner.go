@@ -125,7 +125,11 @@ func (r *runner) start(p *plugin.Plugin) {
 	}()
 }
 
-func (r *runner) stop() {
+func (r *runner) stop() { r.halt(Stopped) }
+
+// halt ends it. When it starts again at once the next state is Starting, and
+// callers wait instead of being told that it is off.
+func (r *runner) halt(next State) {
 	r.mu.Lock()
 	cancel, ended := r.cancel, r.ended
 	r.mu.Unlock()
@@ -138,7 +142,7 @@ func (r *runner) stop() {
 	r.mu.Lock()
 	r.cancel = nil
 	r.mu.Unlock()
-	r.set(Stopped, "", "")
+	r.set(next, "", "")
 	r.log.Print("── stopped")
 }
 

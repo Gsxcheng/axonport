@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -126,6 +127,13 @@ func (d *desk) OpenFolder(dir string) error { return desktop.OpenFolder(dir) }
 func (d *desk) PickFolder(title, start string) (string, error) {
 	return desktop.PickFolder(title, start)
 }
+func (d *desk) Shortcut(name, plugin, icon string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return desktop.Shortcut(name, exe, "--"+projectFlag+"="+plugin, icon)
+}
 func (d *desk) LoginStart() (bool, bool) {
 	if d.headless {
 		return false, false
@@ -176,7 +184,7 @@ func status(h hub.Health, chinese bool) (string, bool) {
 }
 
 // handOver asks a copy that is already running to open its page.
-func handOver(addr, keyFile string) (done bool, err error) {
+func handOver(addr, keyFile, project string) (done bool, err error) {
 	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // no proxy
 	resp, err := c.Get("http://" + addr + "/api/hello")
 	if err != nil {
@@ -193,7 +201,7 @@ func handOver(addr, keyFile string) (done bool, err error) {
 		return false, nil
 	}
 	desktop.LetFront()
-	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/api/show", nil)
+	req, _ := http.NewRequest(http.MethodPost, "http://"+addr+"/api/show?project="+url.QueryEscape(project), nil)
 	req.Header.Set("X-Key", string(key))
 	if resp, err = c.Do(req); err != nil {
 		return false, nil
@@ -201,6 +209,8 @@ func handOver(addr, keyFile string) (done bool, err error) {
 	resp.Body.Close()
 	return resp.StatusCode == http.StatusOK, nil
 }
+
+const projectFlag = "open-project"
 
 // onlyRead names tools of our own plugins that change nothing and whose servers
 // do not say so.
@@ -416,6 +426,7 @@ func run() error {
 		plugins   = flag.String("plugins", env("PLUGINS", filepath.Join(home, "plugins")), "plugins folder")
 		mcpAddr   = flag.String("mcp-listen", env("MCP_LISTEN", "127.0.0.1:9192"), "address for MCP clients")
 		adminAddr = flag.String("admin-listen", env("ADMIN_LISTEN", "127.0.0.1:9191"), "address of the management page, on this computer only")
+		project   = flag.String(projectFlag, "", "open the program of this plugin in its project folder; used by the shortcut")
 		showVer   = flag.Bool("version", false, "print the version")
 		trial     = flag.Bool(update.TryFlag[2:], false, "used by an update: check that this version starts, and print its version")
 		takesOver = flag.Bool(update.TakeOverFlag[2:], false, "used by an update: take over from the version before")
@@ -448,7 +459,7 @@ func run() error {
 		if before != nil {
 			return err
 		}
-		if done, problem := handOver(*adminAddr, keyFile); done || problem != nil {
+		if done, problem := handOver(*adminAddr, keyFile, *project); done || problem != nil {
 			return problem
 		}
 		return fmt.Errorf("端口 %s 被别的程序占用，管理页面打不开。\n%w", *adminAddr, err)
@@ -547,6 +558,9 @@ func run() error {
 	if !*hidden && before == nil && h.Store().First() {
 		d.OpenPage()
 	}
+	if *project != "" {
+		go d.srv.Launch(*project)
+	}
 	desktop.Tray(desktop.TrayOptions{Open: d.OpenPage, SetLoginStart: d.SetLoginStart,
 		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) },
 		News:   func(chinese bool) string { return news(updater.View(), chinese) },
@@ -561,7 +575,7 @@ func run() error {
 	}
 	settings := []string{filepath.Join(*dataDir, "config.json"), filepath.Join(*dataDir, "secrets.json")}
 	manifests, _ := filepath.Glob(filepath.Join(*plugins, "*", plugin.ManifestName))
-	args := slices.DeleteFunc(slices.Clone(os.Args[1:]), func(a string) bool { return a == update.TakeOverFlag })
+	args := slices.DeleteFunc(slices.Clone(os.Args[1:]), func(a string) bool { return a == update.TakeOverFlag || strings.HasPrefix(a, "--"+projectFlag) })
 	return updater.Replace(d.plan, args, append(settings, manifests...), update.Handover{Sessions: d.srv.Sessions()})
 }
 

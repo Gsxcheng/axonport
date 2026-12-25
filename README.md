@@ -99,8 +99,13 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 嫌弹窗多，就给 Blender 选一个项目文件夹（只有 Windows 版有，在 Blender 插件那一页）。AI 在里面新建、改动、删除都不问你，它存的东西也都落在这里。
 
-1. 点「选文件夹…」，选一个专门放这个项目的文件夹。要用的模型和贴图先复制进去。
-2. 点「在文件夹里打开 Blender」。**从这里打开的才算**，平时自己打开的 Blender 还是照旧问你。
+点「选文件夹…」，选一个专门放这个项目的文件夹，就这一步。之后：
+
+- **AI 要用 Blender 时**，软件自己在这个文件夹里打开它，带上你上次打开的文件。只有带着有效 token 的 AI 才能让它打开，「调用记录」里看得到。
+- **你想自己先打开**，在页面上选文件，点「在文件夹里打开 Blender」；也可以「放个快捷方式到桌面」，以后双击它。
+- **平时那样打开的 Blender 没被关住**，AI 用它时照旧问你。页面会写明，点「搬进项目文件夹」就能换过来：没保存的话 Blender 会先问你存不存，关掉后在文件夹里重新打开同一个文件。文件在别处的话，复制一份进来，原来的不动。
+
+软件会自己找 Blender，免安装版也行。找不到时，在「Blender」那一行选一次它的位置。
 
 不弹窗靠的不是读代码，而是 Windows 的权限：这个 Blender 用一个受限的身份运行，权限只开到这个文件夹。每次打开前，软件会先在里面试一遍，出得去就不启用。
 
@@ -116,7 +121,8 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 - 这个 Blender 用的是你的设置和插件的副本，在里面改的设置关掉就没了。要改，到平时的 Blender 里改。
 - 它存不到别处，「另存为」到桌面会失败。
-- 只有本机的 NTFS 硬盘能用。文件夹和里面的文件会多一条权限，点「不用了」会收回。
+- 本机的 NTFS 硬盘都能用，D 盘这样的第二块硬盘也行，不需要管理员权限。文件夹和里面的文件会多一条权限，点「不用了」会收回。
+- 不是你创建的文件（比如管理员放进去的），软件改不了它的权限，Blender 也就用不了，页面会列出来。自己复制一份就行。
 
 ### 交给对方 AI 审
 
@@ -230,7 +236,7 @@ The page only listens on this computer and opens through a one-time ticket from 
 
 The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The ideas of plugins, and of authors keeping them in their own repositories, come from [Magpie](https://github.com/yetone/magpie).
 
-**A project folder** ends most of the questions (Windows only, for the Blender plugin). Choose a folder on the plugin's page and start Blender from there; the AI may then make, change and delete files in it without asking. This does not rest on reading code: that Blender runs under a restricted identity to which Windows opens only this folder. It cannot make, change or delete files anywhere else, nor read your desktop, documents, downloads or browser data, and the same goes for whatever it starts. Before each start a trial in the folder has to show that this holds. Not held by Windows: the network, which only the rules look at, so hidden network use goes unseen; files on other drives that everyone on the computer may read; ending other programs and the clipboard. Before each call the folder is copied, so files that were changed or deleted can be had back for 30 days, up to 20 GB and 4 GB per file. A Blender that you open in the usual way still asks. The idea of a restricted identity comes from the Windows sandbox of OpenAI Codex.
+**A project folder** ends most of the questions (Windows only, for the Blender plugin). Choose a folder on the plugin's page, once; the AI may then make, change and delete files in it without asking. When an AI with a valid token needs Blender and none is open, Blender opens in the folder by itself, which the record of calls shows. You can also start it from the page or from a shortcut on the desktop. This does not rest on reading code: that Blender runs under a restricted identity to which Windows opens only this folder. It cannot make, change or delete files anywhere else, nor read your desktop, documents, downloads or browser data, and the same goes for whatever it starts. Before each start a trial in the folder has to show that this holds. Not held by Windows: the network, which only the rules look at, so hidden network use goes unseen; files on other drives that everyone on the computer may read; ending other programs and the clipboard. Before each call the folder is copied, so files that were changed or deleted can be had back for 30 days, up to 20 GB and 4 GB per file. A Blender that you open in the usual way is not held and still asks; one button on the page moves it into the folder. Blender asks about unsaved work first, and a file that lies elsewhere is copied, never moved. Folders on any local NTFS drive work, without administrator rights. The idea of a restricted identity comes from the Windows sandbox of OpenAI Codex.
 
 To keep the network out as well, run Blender in a virtual machine.
 

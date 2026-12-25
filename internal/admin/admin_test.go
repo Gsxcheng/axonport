@@ -16,10 +16,17 @@ import (
 	"hub.local/internal/update"
 )
 
-type desk struct{ shown int }
+type desk struct {
+	shown    int
+	shortcut []string
+}
 
-func (d *desk) OpenPage()                                 { d.shown++ }
-func (d *desk) OpenFolder(string) error                   { return nil }
+func (d *desk) OpenPage()               { d.shown++ }
+func (d *desk) OpenFolder(string) error { return nil }
+func (d *desk) Shortcut(name, plugin, icon string) error {
+	d.shortcut = append(d.shortcut, name, plugin, icon)
+	return nil
+}
 func (d *desk) PickFolder(string, string) (string, error) { return "", nil }
 func (d *desk) LoginStart() (bool, bool)                  { return false, false }
 func (d *desk) SetLoginStart(bool) error                  { return nil }

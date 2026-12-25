@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"hub.local/internal/blender"
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
 	"hub.local/internal/cage"
@@ -78,7 +79,8 @@ func New(opt Options) (*Hub, error) {
 	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
-		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, kept: map[string]*keep.Store{}}}
+		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{},
+			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unsafe"
 
@@ -35,11 +36,13 @@ func Fits(dir string) error {
 
 // Open lets the cage use the folder and what is in it now. What is made in it
 // later gets the same rights from Windows. It is safe to call again, also
-// while a program in the cage runs: that adds what was moved in since.
-func (id ID) Open(dir string) error { return id.walk(dir, true) }
+// while a program in the cage runs: that adds what was moved in since. It
+// returns the names, relative to dir, of what is not the user's to open, such
+// as files that an administrator put there.
+func (id ID) Open(dir string) (left []string, err error) { return id.walk(dir, true) }
 
 // Close takes the rights back.
-func (id ID) Close(dir string) error { return id.walk(dir, false) }
+func (id ID) Close(dir string) error { _, err := id.walk(dir, false); return err }
 
 // Add does what Open does for a few names in the folder, with / between them.
 // Of a folder it takes only the folder itself.
@@ -69,7 +72,7 @@ func (id ID) top(dir string) (*windows.SID, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	h, _, err := hold(dir, true)
+	h, _, err := hold(dir, 0)
 	if err != nil {
 		return nil, "", err
 	}
@@ -83,14 +86,20 @@ func passing(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)
 }
 
-func (id ID) walk(dir string, open bool) error {
+func (id ID) walk(dir string, open bool) (left []string, err error) {
 	sid, real, err := id.top(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	leave := func(p string, err error) {
+		if rel, e := filepath.Rel(dir, p); e == nil && errors.Is(err, fs.ErrPermission) {
+			left = append(left, filepath.ToSlash(rel))
+		}
+	}
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p != dir && passing(err) {
+				leave(p, err)
 				return nil
 			}
 			return err
@@ -98,25 +107,26 @@ func (id ID) walk(dir string, open bool) error {
 		if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 			return nil // it leads elsewhere
 		}
-		if err := one(p, real, sid, d.IsDir(), open); err != nil && (p == dir || !passing(err)) {
-			return fmt.Errorf("%s: %w", p, err)
+		if err := one(p, real, sid, d.IsDir(), open); err != nil {
+			if p == dir || !passing(err) {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+			leave(p, err)
 		}
 		return nil
 	})
+	slices.Sort(left)
+	return slices.Compact(left), err // a folder can be met twice
 }
 
 // hold opens p itself, also when it is a link, for a look at its rights and
-// for changing them.
-func hold(p string, change bool) (windows.Handle, *windows.ByHandleFileInformation, error) {
+// for the changes that access names.
+func hold(p string, access uint32) (windows.Handle, *windows.ByHandleFileInformation, error) {
 	name, err := windows.UTF16PtrFromString(long(p))
 	if err != nil {
 		return 0, nil, err
 	}
-	access := uint32(windows.READ_CONTROL)
-	if change {
-		access |= windows.WRITE_DAC | windows.WRITE_OWNER
-	}
-	h, err := windows.CreateFile(name, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+	h, err := windows.CreateFile(name, windows.READ_CONTROL|access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
 		windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
 	if err != nil {
 		return 0, nil, err
@@ -155,7 +165,7 @@ func where(h windows.Handle) (string, error) {
 // handle that was checked to be under real, so that a folder that is swapped
 // for a link meanwhile cannot lead it elsewhere.
 func one(p, real string, sid *windows.SID, dir, open bool) error {
-	h, info, err := hold(p, false)
+	h, info, err := hold(p, 0)
 	if err != nil {
 		return err
 	}
@@ -170,7 +180,7 @@ func one(p, real string, sid *windows.SID, dir, open bool) error {
 	if !dir && info.NumberOfLinks > 1 {
 		return nil // the same file has a name somewhere else, too
 	}
-	if h, info, err = hold(p, true); err != nil {
+	if h, info, err = hold(p, windows.WRITE_DAC); err != nil {
 		return err
 	}
 	defer windows.CloseHandle(h)
@@ -190,9 +200,57 @@ func one(p, real string, sid *windows.SID, dir, open bool) error {
 		}
 	}
 	if low != open {
-		return label(h, dir, open)
+		return relabel(h, info, p, dir, open)
 	}
 	return nil
+}
+
+// relabel changes the integrity level, for which Windows wants the right to
+// change the owner. On a second drive people often may only change the files
+// they made. But whoever owns a file may always change its rights, so the
+// owner lends that one to themselves for the moment. h was opened for that.
+func relabel(h windows.Handle, info *windows.ByHandleFileInformation, p string, dir, low bool) error {
+	o, _, err := hold(p, windows.WRITE_OWNER)
+	if errors.Is(err, fs.ErrPermission) {
+		sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			return err
+		}
+		old, _, err := sd.DACL()
+		if err != nil {
+			return err
+		}
+		me, err := windows.GetCurrentProcessToken().GetTokenUser()
+		if err != nil {
+			return err
+		}
+		more, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{AccessPermissions: windows.WRITE_OWNER, AccessMode: windows.GRANT_ACCESS,
+			Trustee: windows.TRUSTEE{TrusteeForm: windows.TRUSTEE_IS_SID, TrusteeType: windows.TRUSTEE_IS_USER, TrusteeValue: windows.TrusteeValueFromSID(me.User.Sid)}}}, old)
+		if err != nil {
+			return err
+		}
+		if err := put(h, sd, more); err != nil {
+			return err
+		}
+		defer put(h, sd, old)
+		o, _, err = hold(p, windows.WRITE_OWNER)
+		if err != nil {
+			return err
+		}
+		defer windows.CloseHandle(o)
+	} else if err != nil {
+		return err
+	} else {
+		defer windows.CloseHandle(o)
+	}
+	var i windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(o, &i); err != nil {
+		return err
+	}
+	if i.VolumeSerialNumber != info.VolumeSerialNumber || i.FileIndexHigh != info.FileIndexHigh || i.FileIndexLow != info.FileIndexLow {
+		return fs.ErrPermission // something else has that name by now
+	}
+	return label(o, dir, low)
 }
 
 // rights says whether the cage's identity has rights of its own on a file, and
@@ -253,6 +311,12 @@ func allow(h windows.Handle, sid *windows.SID, dir, open bool) error {
 	if err != nil {
 		return err
 	}
+	return put(h, sd, acl)
+}
+
+// put gives a file another list of rights, and keeps what its descriptor sd
+// says about those that come from the folder above.
+func put(h windows.Handle, sd *windows.SECURITY_DESCRIPTOR, acl *windows.ACL) error {
 	ctl, _, err := sd.Control()
 	if err != nil {
 		return err
@@ -264,7 +328,6 @@ func allow(h windows.Handle, sid *windows.SID, dir, open bool) error {
 	if err := next.SetDACL(acl, true, false); err != nil {
 		return err
 	}
-	// Keep what the descriptor says about rights that come from the folder above.
 	const inherits, asked, shut = windows.SE_DACL_AUTO_INHERITED, windows.SE_DACL_AUTO_INHERIT_REQ, windows.SE_DACL_PROTECTED
 	keep := ctl & (inherits | shut)
 	if keep&inherits != 0 {

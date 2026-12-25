@@ -33,6 +33,9 @@ type Desktop interface {
 	OpenPage() // in the user's browser, with a new ticket
 	OpenFolder(dir string) error
 	PickFolder(title, start string) (string, error) // nothing when the user picks none
+	// Shortcut puts one on the desktop that opens a plugin's program in its
+	// project folder, with the icon of that program.
+	Shortcut(name, plugin, icon string) error
 	// LoginStart reports whether the program starts at login, and whether it can.
 	LoginStart() (on, can bool)
 	SetLoginStart(on bool) error
@@ -198,6 +201,17 @@ type request struct {
 
 type call func(r *http.Request, q request) (any, error)
 
+// Launch opens a plugin's program in its project folder, and the page when that
+// does not work, because it says why.
+func (s *Server) Launch(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := s.hub.Launch(ctx, id); err != nil {
+		s.hub.Log.Print(id + ": from the shortcut: " + err.Error())
+		s.desk.OpenPage()
+	}
+}
+
 func (s *Server) Handler() http.Handler {
 	api := http.NewServeMux()
 	on := func(pattern string, f call) {
@@ -352,6 +366,18 @@ func (s *Server) Handler() http.Handler {
 	on("POST /api/plugins/{id}/project/open", func(r *http.Request, q request) (any, error) {
 		return nil, h.OpenProject(r.PathValue("id"), q.Path)
 	})
+	on("POST /api/plugins/{id}/project/program", func(r *http.Request, q request) (any, error) {
+		return nil, h.SetProgram(r.PathValue("id"), q.Path)
+	})
+	on("POST /api/plugins/{id}/project/move", func(r *http.Request, _ request) (any, error) { return nil, h.MoveIn(r.PathValue("id")) })
+	on("POST /api/plugins/{id}/project/stop", func(r *http.Request, _ request) (any, error) { h.StopMove(r.PathValue("id")); return nil, nil })
+	on("POST /api/plugins/{id}/project/shortcut", func(r *http.Request, q request) (any, error) {
+		v := h.Project(r.PathValue("id"))
+		if v == nil || v.Folder == "" {
+			return nil, errors.New("no project folder")
+		}
+		return nil, s.desk.Shortcut(q.Name, r.PathValue("id"), v.Blender)
+	})
 	on("POST /api/plugins/{id}/project/restore", func(r *http.Request, q request) (any, error) {
 		return nil, h.Restore(r.PathValue("id"), q.ID)
 	})
@@ -407,7 +433,11 @@ func (s *Server) Handler() http.Handler {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
-			s.desk.OpenPage()
+			if id := r.URL.Query().Get("project"); id != "" {
+				go s.Launch(id)
+			} else {
+				s.desk.OpenPage()
+			}
 			reply(w, 200, map[string]bool{"ok": true})
 		case r.URL.Path == "/api/reopen" && r.Method == http.MethodPost:
 			// Only from the page itself, which local has checked when there is an origin.
