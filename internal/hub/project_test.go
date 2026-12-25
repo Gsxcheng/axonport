@@ -459,6 +459,18 @@ func TestWake(t *testing.T) {
 	if s := f.starts[len(f.starts)-1]; len(s) != 2 || s[1] != filepath.Join(dir, "house.blend") {
 		t.Error(s)
 	}
+	// Calls that come while the plugin starts anew wait for it.
+	f.end()
+	r.h.OpenProject("blender", "")
+	for range 40 {
+		if b := run(); strings.Contains(b, "is not running") {
+			t.Error(b)
+		}
+		if r.view("blender").Project.Busy == "" {
+			break
+		}
+	}
+	r.idle()
 	// Not beside one that is open, whoever it belongs to.
 	f.set(cage.Free)
 	had := len(f.starts)

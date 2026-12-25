@@ -232,11 +232,11 @@ function project(p) {
     h("button.small", { disabled: !!restoring, onclick: act(async () => { restoring = e.id; try { await post("/restore", { id: e.id }); toast(T.pRestored(e.path)); } finally { restoring = ""; } await refresh(true); }) }, T.pRestore));
   const k = j.kept, inside = j.state === "open" || j.state === "mute", can = j.state === "closed" && j.blender;
   // The row stays when it has to wait, and says why.
-  const wait = inside ? T.pWait.open : j.state === "other" ? T.pWait.other : T.pWait.none;
+  const wait = inside ? T.pWait.open : j.state === "other" ? j.loose ? T.pWait.other : T.pWait.taken : T.pWait.none;
   return h(`section.box.pad.project.is-${j.state}`, null, title,
     line(T.pFolder, j.folder, h("button.small", { onclick: act(() => post("/show")) }, T.pShow)),
     line("Blender", j.blender || T.pNoBlender, h("button.small", { onclick: where }, j.blender ? T.pBlenderOther : T.pBlenderPick)),
-    h(`p.lead${j.state === "open" ? ".good" : ""}`, null, j.state === "other" && !j.loose ? T.pTaken : T.pState[j.state]), problem,
+    h(`p.lead${j.state === "open" ? ".good" : ""}`, null, j.state === "other" && !j.loose ? T.pTaken : j.state === "closed" && j.loose ? T.pState.yours : !j.blender && !inside ? T.pState.lost : T.pState[j.state]), problem,
     say(j.note) && h("p.note", null, say(j.note)),
     j.loose && !inside && h("div.warn.loose", null, h("p", null, T.pLoose(j.file)), h("button", { onclick: act(async () => { await post("/move"); await refresh(true); }) }, T.pMove), h("small", null, T.pMoveText)),
     h("div.buttons", null, can ? scene : h("select", { "aria-label": T.pScene, disabled: true }, h("option", null, wait)),

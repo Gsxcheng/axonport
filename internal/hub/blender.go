@@ -213,9 +213,11 @@ func (h *Hub) startBlender(id, file string) error {
 	// on to the Blender that was open before, and fail once.
 	if r, err := h.runner(id); err == nil && h.store.Plugin(id).Approved != "" {
 		if r.on() {
-			h.Stop(id)
+			r.halt(Starting)
 		}
-		h.Start(id, "")
+		if err := h.Start(id, ""); err != nil {
+			r.set(Stopped, "", "")
+		}
 	}
 	return nil
 }
