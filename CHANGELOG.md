@@ -3,6 +3,26 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
+## Next / 下一版
+
+### 中文
+- 项目文件夹选一次就不用再管：AI 要用 Blender 而它没开着时，软件自己在文件夹里打开它，并带上你上次打开的文件。「调用记录」里能看到。
+- 免安装的 Blender 也找得到：见过一次就记住；找不到时在页面上选一次位置。
+- 能放一个快捷方式到桌面，双击打开的就是关在文件夹里的 Blender。
+- 你自己打开的 Blender，页面会写明它没被关住，点一下能搬进项目文件夹：没保存的话 Blender 会先问你；文件在别处就复制一份进来，原来的不动。
+- 修正：第二块硬盘（比如 D 盘）上的文件夹选不了，报「Access is denied」。仍然不需要管理员权限。真用不了的文件夹，页面会用大白话写明原因和该选哪种。
+- 修正：Blender 开着时，打开那一行会消失。现在一直在，并写明为什么这会儿不能点。
+- 修正：从文件夹里打开 Blender 的那一瞬间，AI 的调用会报「没有在运行」。现在会等它。
+
+### English
+- Choose the project folder once, and that is all: when an AI needs Blender and none is open, it opens in the folder by itself, with the file that you had open last. The record of calls shows it.
+- A portable Blender is found too. It is remembered once it has been seen, and you can point to it on the page.
+- A shortcut on the desktop opens the Blender that is kept in the folder.
+- The page says when the Blender that you opened yourself is not held, and one button moves it into the project folder. Blender asks about unsaved work first; a file that lies elsewhere is copied, and the original stays as it is.
+- Fixed: folders on a second drive, such as D:, were refused with “Access is denied”. Administrator rights are still not needed. Where a folder cannot be used, the page says why and what to choose instead.
+- Fixed: the row that opens Blender vanished while Blender was open. It stays now and says why it cannot be used at the moment.
+- Fixed: calls that came at the very moment in which Blender opened in the folder were told that it was not running. They wait now.
+
 ## 0.8.0
 
 ### 中文
