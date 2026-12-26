@@ -1,0 +1,37 @@
+name: mac-tryout
+on:
+  push:
+    branches: [mac]
+permissions:
+  contents: read
+jobs:
+  try:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: { SHOTS: /tmp/shots }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: python3 tools/tryout/app.py
+      - if: always()
+        run: go test -v -count=1 -timeout 5m ./internal/desktop
+      - if: always() && matrix.os == 'macos-15'
+        run: defaults write -g AppleInterfaceStyle Dark; SHOTS=/tmp/shots/dark go test -v -count=1 -timeout 5m ./internal/desktop
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "app-${{ matrix.os }}", path: /tmp/shots }
+  collect:
+    needs: try
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: shots }
+      - run: |
+          git add -f shots
+          git -c user.name=x -c user.email=x@users.noreply.github.com commit -qm "Pictures (temporary)"
+          git push origin HEAD:mac
