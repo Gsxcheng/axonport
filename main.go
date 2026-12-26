@@ -216,6 +216,11 @@ const projectFlag = "open-project"
 // do not say so.
 var onlyRead = map[string][]string{"blender": {"get_addon_status", "get_scene_info", "look", "search_assets"}}
 
+// onFiles names the plugins in market/ that work on files, or on nothing at
+// all. In a project folder their work needs no question. Not in here: fetch,
+// which goes online.
+var onFiles = []string{"excel", "filesystem", "git", "memory", "time"}
+
 // bundledBefore holds the SHA-256 of every plugin.json that earlier builds came
 // with. One that is still as it was delivered is brought up to date; one that
 // someone changed is left alone.
@@ -494,7 +499,7 @@ func run() error {
 		}
 	}
 	var h *hub.Hub
-	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, Fence: fence,
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence,
 		Market: market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
 		return err
@@ -612,12 +617,12 @@ func trial() bool {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	wrong, sees := t.Try()
+	wrong, seen := t.Try()
 	if len(wrong) > 0 {
 		fmt.Println(strings.Join(wrong, "\n"))
 		os.Exit(1)
 	}
-	json.NewEncoder(os.Stdout).Encode(map[string][]string{"sees": sees})
+	json.NewEncoder(os.Stdout).Encode(seen)
 	return true
 }
 

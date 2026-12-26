@@ -2,7 +2,10 @@
 
 package cage
 
-import "time"
+import (
+	"os/exec"
+	"time"
+)
 
 const Supported = false
 
@@ -15,10 +18,12 @@ func (ID) Start([]string, string, map[string]string) (int, error) {
 func (ID) Run([]string, string, map[string]string, time.Duration) (string, int, error) {
 	return "", 0, ErrUnsupported
 }
-func (ID) Port(int) (Port, error)     { return Others, ErrUnsupported }
-func Caged(remote, local string) bool { return false }
-func Fits(string) error               { return ErrUnsupported }
-func Guard() error                    { return nil }
+func (ID) Room() (string, error)           { return "", ErrUnsupported }
+func (ID) Enter(*exec.Cmd) (func(), error) { return nil, ErrUnsupported }
+func (ID) Port(int) (Port, error)          { return Others, ErrUnsupported }
+func Caged(remote, local string) bool      { return false }
+func Fits(string) error                    { return ErrUnsupported }
+func Guard() error                         { return nil }
 
 func inside(uint32, ID) bool { return false }
 

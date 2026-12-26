@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,6 +34,9 @@ type fence struct {
 	caged  map[uint32]bool
 	mute   bool // the add-on in Blender does not connect
 	next   uint32
+	room   string
+	enters []*exec.Cmd // plugins that were started in a cage
+	lacks  string
 }
 
 func (f *fence) opened() []blender.Open {
@@ -100,6 +104,16 @@ func (f *fence) Port(cage.ID, int) (cage.Port, error) {
 	defer f.mu.Unlock()
 	return f.who, nil
 }
+func (f *fence) Room(id cage.ID) (string, error) {
+	d := filepath.Join(f.room, string(id))
+	return d, os.MkdirAll(d, 0o755)
+}
+func (f *fence) Enter(id cage.ID, c *exec.Cmd) (func(), error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.enters = append(f.enters, c)
+	return func() {}, nil
+}
 func (f *fence) Start(_ cage.ID, args []string, _ string, env map[string]string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -119,6 +133,9 @@ func (f *fence) Run(cage.ID, []string, string, map[string]string, time.Duration)
 	if f.leaks {
 		return "writes in C:\\\n", 1, nil
 	}
+	if f.lacks != "" {
+		return `{"lacks":["` + f.lacks + `"]}`, 0, nil
+	}
 	return `{"sees":["D:\\Documents"]}`, 0, nil
 }
 
@@ -129,7 +146,7 @@ func projectRig(t *testing.T) (*rig, *fence, string) {
 	}
 	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
 	r := newRig(t)
-	f := &fence{open: map[string]bool{}, caged: map[uint32]bool{}}
+	f := &fence{open: map[string]bool{}, caged: map[uint32]bool{}, room: t.TempDir()}
 	r.h.opt.Fence, r.h.opt.Builtin = f, fstest.MapFS{"blender/" + plugin.ManifestName: &fstest.MapFile{Data: []byte("{}")}}
 	r.h.projects.opened = f.opened
 	r.automatic("blender")
@@ -264,10 +281,6 @@ func TestProjectFolders(t *testing.T) {
 	if _, err := r.h.fit(filepath.Join(home, "Desktop", "house")); err != nil {
 		t.Error(err)
 	}
-	r.automatic("other")
-	if r.view("other").Project != nil || r.h.SetProject("other", dir) == nil {
-		t.Error("another plugin has a project folder")
-	}
 }
 
 func TestOpenProject(t *testing.T) {
@@ -316,7 +329,7 @@ func TestOpenProject(t *testing.T) {
 		if b, _ := os.ReadFile(pref); string(b) != "mine" {
 			t.Errorf("settings %q", b)
 		}
-		if f.env["TEMP"] != r.h.exchange("blender") {
+		if f.env["TEMP"] != r.h.exchange("blender", r.h.store.Plugin("blender").Project) {
 			t.Error(f.env)
 		}
 		os.WriteFile(pref, []byte("changed in the cage"), 0o644) // and gone the next time

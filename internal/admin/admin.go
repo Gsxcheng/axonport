@@ -371,6 +371,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	on("POST /api/plugins/{id}/project/move", func(r *http.Request, _ request) (any, error) { return nil, h.MoveIn(r.PathValue("id")) })
 	on("POST /api/plugins/{id}/project/stop", func(r *http.Request, _ request) (any, error) { h.StopMove(r.PathValue("id")); return nil, nil })
+	on("POST /api/plugins/{id}/project/quiet", func(r *http.Request, q request) (any, error) { return nil, h.SetQuiet(r.PathValue("id"), q.On) })
 	on("POST /api/plugins/{id}/project/shortcut", func(r *http.Request, q request) (any, error) {
 		v := h.Project(r.PathValue("id"))
 		if v == nil || v.Folder == "" {

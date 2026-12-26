@@ -28,7 +28,7 @@ func TestMain(m *testing.M) {
 	if trial() {
 		return
 	}
-	if os.Getenv("BLENDER") != "" {
+	if os.Getenv("BLENDER") != "" || os.Getenv("HELD") != "" {
 		desktopForAll()
 		if code, done := ordinary.Again(); done {
 			os.Exit(code)
@@ -209,6 +209,7 @@ func TestBlender(t *testing.T) {
 		t.Error("it is not the first version")
 	}
 	free("open the restored one", run("import bpy\nbpy.ops.wm.open_mainfile(filepath="+in("house.blend")+")\nprint('opened')"), "opened")
+	free("a temporary folder", run("import tempfile, os\nwith tempfile.TemporaryDirectory() as d:\n    open(os.path.join(d, 'x'), 'w').write('1')\nprint('temporary')"), "temporary")
 	free("scene again", call("get_scene_info", map[string]any{"user_prompt": "test"}), "Cube")
 	if err := h.SetProject("blender", ""); err == nil {
 		t.Error("the folder can be let go while Blender is open")

@@ -46,3 +46,26 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: go run ./tools/market -try
+
+  # The same plugins kept in a project folder, as an ordinary user: on a second
+  # drive, and in the user's own folders.
+  held:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ['D:\projects\我的 项目', '$USERPROFILE\Downloads\my project']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: icacls D:\ /grant '*S-1-5-11:(OI)(CI)(M)' /q
+      - run: go test -v -count=1 -run TestHeld -timeout 15m .
+        env:
+          HELD: ${{ matrix.folder }}

@@ -137,7 +137,7 @@ func tryAll() error {
 	if err := os.CopyFS(folders, os.DirFS("market")); err != nil {
 		return err
 	}
-	work := filepath.Join(tmp, "work") // for the setting "folder"
+	work := filepath.Join(tmp, "my work") // for the setting "folder"; a space is easily got wrong
 	if err := exec.Command("git", "init", "-q", work).Run(); err != nil {
 		return err
 	}

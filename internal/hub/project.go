@@ -7,8 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -37,6 +37,12 @@ type Project struct {
 	Closed int      `json:"closed,omitempty"`
 	// Scene is the .blend file that was opened last.
 	Scene string `json:"scene,omitempty"`
+	// Room is where a plugin's own program keeps what it needs beside the
+	// project; empty with Blender.
+	Room string `json:"room,omitempty"`
+	// Quiet lets tools that the plugin wants to ask about work in the folder
+	// without a question.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // Fence is what holds a program in a folder. Tests have one of their own.
@@ -49,6 +55,8 @@ type Fence interface {
 	Add(id cage.ID, dir string, names []string) error
 	Close(id cage.ID, dir string) error
 	Port(id cage.ID, port int) (cage.Port, error)
+	Room(id cage.ID) (string, error)
+	Enter(id cage.ID, c *exec.Cmd) (func(), error)
 	Start(id cage.ID, args []string, dir string, env map[string]string) (int, error)
 	Run(id cage.ID, args []string, dir string, env map[string]string, most time.Duration) (string, int, error)
 }
@@ -60,7 +68,8 @@ type projects struct {
 	last map[string]plugin.Text // what went wrong with it
 	note map[string]plugin.Text // what the user should know about the last step
 	stop map[string]func()      // ends a step that waits for the user
-	kept map[string]*keep.Store
+	kept map[string]*keep.Store // by folder, because plugins can share one
+	soon map[string]*Project    // folders that are being opened
 
 	seen   *Project // what peek found last, and when
 	at     time.Time
@@ -73,8 +82,9 @@ type projects struct {
 	installed func(ok func(string) bool) string
 }
 
-// projectable says whether a plugin's program can be kept in a folder. For now
-// that is Blender, in the plugin that comes with this program.
+// projectable says whether the folder is for Blender, which the user works in as
+// well: so it is with the plugin that comes with this program. For all others
+// see held.go.
 func (h *Hub) projectable(id string) bool {
 	return h.opt.Fence != nil && id == "blender" && h.builtin(id) && h.store.Plugin(id).Source == nil
 }
@@ -82,7 +92,7 @@ func (h *Hub) projectable(id string) bool {
 func (h *Hub) cageDir(id string) string { return filepath.Join(h.opt.DataDir, "cage", id) }
 
 // exchange is where Blender and the plugin's program hand files to each other.
-func (h *Hub) exchange(id string) string { return filepath.Join(h.cageDir(id), "tmp") }
+func (h *Hub) exchange(id string, p *Project) string { return filepath.Join(h.base(id, p), "tmp") }
 
 func (h *Hub) port(id string) int {
 	r, err := h.runner(id)
@@ -163,7 +173,12 @@ func (h *Hub) fit(dir string) (string, error) {
 // SetProject makes folder the plugin's project folder, or ends that with an
 // empty one. The work goes on after it returns; View tells how it went.
 func (h *Hub) SetProject(id, folder string) error {
-	if !h.projectable(id) {
+	pl := h.plug(id)
+	if pl == nil {
+		return errors.New("no such plugin")
+	}
+	ok, _ := h.holdable(pl)
+	if !ok && !h.projectable(id) {
 		return problem("这个插件用不了项目文件夹。", "This plugin cannot use a project folder.")
 	}
 	real := ""
@@ -173,41 +188,42 @@ func (h *Hub) SetProject(id, folder string) error {
 			return err
 		}
 	}
+	if ok {
+		return h.setHeld(pl, real)
+	}
 	old := h.store.Plugin(id).Project
 	if old != nil {
 		if who, _ := h.opt.Fence.Port(old.Cage, h.port(id)); who == cage.Inside || h.held(old) != nil {
 			return problem("项目文件夹里的 Blender 还开着。先存好、关掉它。", "The Blender in the project folder is still open. Save and close it first.")
 		}
 	}
-	what := "end"
+	what, c := "end", cage.ID("")
 	if real != "" {
+		var err error
+		if c, err = h.cageFor(id, real); err != nil {
+			return err
+		}
 		what = "open"
 	}
 	return h.work(id, what, func() error {
 		if old != nil {
-			if err := h.opt.Fence.Close(old.Cage, old.Folder); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if err := h.letGo(id, old); err != nil {
 				return err
 			}
 			if err := h.setProject(id, nil); err != nil {
 				return err
 			}
-			os.RemoveAll(h.cageDir(id))
 		}
 		if real == "" {
 			return h.renewPlugin(id)
 		}
-		p := &Project{Folder: real, Cage: h.opt.Fence.New()}
+		p := &Project{Folder: real, Cage: c}
 		if old != nil {
 			p.Program = old.Program
 		}
 		if err := h.ready(id, p); err != nil {
-			h.opt.Fence.Close(p.Cage, p.Folder)
-			if errors.Is(err, fs.ErrPermission) {
-				h.Log.Print(id + ": project folder: " + err.Error())
-				return problem("这个文件夹不归你管，多半是管理员建的，所以改不了它的权限。在同一个盘里自己新建一个文件夹，把要用的文件复制进去，再选它。",
-					"This folder is not yours to change, most likely because an administrator made it. Make a new folder on the same drive, copy the files into it, and choose that one.")
-			}
-			return err
+			h.letGo(id, p)
+			return notYours(id, h.Log, err)
 		}
 		if err := h.setProject(id, p); err != nil {
 			return err
@@ -217,9 +233,6 @@ func (h *Hub) SetProject(id, folder string) error {
 }
 
 func (h *Hub) setProject(id string, p *Project) error {
-	h.projects.mu.Lock()
-	delete(h.projects.kept, id)
-	h.projects.mu.Unlock()
 	return h.store.Update(id, func(c *PluginConfig) { c.Project = p })
 }
 
@@ -253,6 +266,7 @@ func (h *Hub) work(id, what string, f func() error) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.busy, id)
+		delete(s.soon, id)
 		if err != nil {
 			h.Log.Print(id + ": project folder: " + err.Error())
 			var p *plugin.Problem
@@ -267,8 +281,8 @@ func (h *Hub) work(id, what string, f func() error) error {
 }
 
 // ready opens the folder for the cage, keeps a copy of what is in it, and
-// checks that the cage holds.
-func (h *Hub) ready(id string, p *Project) error {
+// checks that the cage holds, and that the programs in need can be read there.
+func (h *Hub) ready(id string, p *Project, need ...string) error {
 	left, err := h.opt.Fence.Open(p.Cage, p.Folder)
 	if err != nil {
 		return err
@@ -277,40 +291,41 @@ func (h *Hub) ready(id string, p *Project) error {
 	// Windows' own folders of the user are out of reach in there, so it gets
 	// its own. Graphics drivers keep the shaders they have built in them, and
 	// without that every start of Blender would build all of them again.
-	mine := h.home(id)
-	for _, d := range []string{h.exchange(id), filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "Roaming")} {
+	mine := h.home(id, p)
+	for _, d := range []string{h.exchange(id, p), filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "Roaming")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
 	}
-	for _, d := range []string{h.exchange(id), h.cache(id)} {
+	for _, d := range []string{h.exchange(id, p), h.cache(id, p)} {
 		if _, err := h.opt.Fence.Open(p.Cage, d); err != nil {
 			return err
 		}
 	}
-	k, err := h.keeper(id, p)
+	k, err := h.keeper(p)
 	if err != nil {
 		return err
 	}
 	if _, err := k.Look(); err != nil {
 		return err
 	}
-	return h.check(id, p)
+	return h.check(id, p, need)
 }
 
-func (h *Hub) cache(id string) string { return filepath.Join(h.cageDir(id), "cache") }
-func (h *Hub) home(id string) string  { return filepath.Join(h.cache(id), "home") }
+func (h *Hub) cache(id string, p *Project) string { return filepath.Join(h.base(id, p), "cache") }
+func (h *Hub) home(id string, p *Project) string  { return filepath.Join(h.cache(id, p), "home") }
 
-func (h *Hub) keeper(id string, p *Project) (*keep.Store, error) {
+func (h *Hub) keeper(p *Project) (*keep.Store, error) {
 	s := &h.projects
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if k := s.kept[id]; k != nil {
+	key := strings.ToLower(p.Folder)
+	if k := s.kept[key]; k != nil {
 		return k, nil
 	}
 	k, err := keep.Open(h.keptIn(p.Folder), p.Folder, keep.Usual)
 	if err == nil {
-		s.kept[id] = k
+		s.kept[key] = k
 	}
 	return k, err
 }
@@ -321,11 +336,18 @@ type Trial struct {
 	Write []string `json:"write"` // folders that must not take a new file
 	Read  []string `json:"read"`  // files that must not be readable
 	Look  []string `json:"look"`  // folders that it would be good to keep it from looking into
+	Need  []string `json:"need"`  // files that must be readable
 }
 
-// Try is the trial itself. It returns what is not as it must be, and which of
-// the folders in Look it can look into.
-func (t Trial) Try() (wrong, sees []string) {
+// Seen is what a trial found out: folders in Look that it can look into, and
+// files in Need that it cannot read.
+type Seen struct {
+	Sees  []string `json:"sees"`
+	Lacks []string `json:"lacks"`
+}
+
+// Try is the trial itself. It returns what is not as it must be, too.
+func (t Trial) Try() (wrong []string, seen Seen) {
 	name := fmt.Sprintf(".axonport-%d.tmp", os.Getpid())
 	f := filepath.Join(t.In, name)
 	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
@@ -348,20 +370,27 @@ func (t Trial) Try() (wrong, sees []string) {
 	for _, d := range t.Look {
 		if f, err := os.Open(d); err == nil {
 			if _, err := f.Readdirnames(1); err == nil || err == io.EOF {
-				sees = append(sees, d)
+				seen.Sees = append(seen.Sees, d)
 			}
 			f.Close()
 		}
 	}
-	return wrong, sees
+	for _, f := range t.Need {
+		if r, err := os.Open(f); err != nil {
+			seen.Lacks = append(seen.Lacks, f)
+		} else {
+			r.Close()
+		}
+	}
+	return wrong, seen
 }
 
 // TrialFlag starts a trial; the trial itself follows as JSON.
 const TrialFlag = "--cage-trial"
 
-func (h *Hub) check(id string, p *Project) error {
+func (h *Hub) check(id string, p *Project, need []string) error {
 	home, _ := os.UserHomeDir()
-	t := Trial{In: p.Folder, Write: []string{h.opt.DataDir, h.opt.PluginsDir, home, filepath.Dir(p.Folder)}, Read: []string{filepath.Join(h.opt.DataDir, "config.json")}, Look: h.opt.Fence.Own()}
+	t := Trial{In: p.Folder, Write: []string{h.opt.DataDir, h.opt.PluginsDir, home, filepath.Dir(p.Folder)}, Read: []string{filepath.Join(h.opt.DataDir, "config.json")}, Look: h.opt.Fence.Own(), Need: need}
 	if err := h.store.Update(id, func(*PluginConfig) {}); err != nil { // so that there is a file to read
 		return err
 	}
@@ -377,7 +406,7 @@ func (h *Hub) check(id string, p *Project) error {
 	if err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(h.cageDir(id), "trial-")
+	dir, err := os.MkdirTemp(h.base(id, p), "trial-")
 	if err != nil {
 		return err
 	}
@@ -389,14 +418,17 @@ func (h *Hub) check(id string, p *Project) error {
 	if _, err := h.opt.Fence.Open(p.Cage, dir); err != nil {
 		return err
 	}
-	out, code, err := h.opt.Fence.Run(p.Cage, []string{mine, TrialFlag, string(b)}, dir, map[string]string{"TEMP": h.exchange(id), "TMP": h.exchange(id)}, 30*time.Second)
-	var seen struct{ Sees []string }
+	out, code, err := h.opt.Fence.Run(p.Cage, []string{mine, TrialFlag, string(b)}, dir, map[string]string{"TEMP": h.exchange(id, p), "TMP": h.exchange(id, p)}, 30*time.Second)
+	var seen Seen
 	if err == nil && code == 0 {
 		err = json.Unmarshal([]byte(out), &seen)
 	}
 	if err != nil || code != 0 {
 		h.Log.Print(fmt.Sprintf("%s: the project folder does not hold: %v, %d, %s", id, err, code, strings.TrimSpace(out)))
 		return problem("试了一下，Windows 在这台电脑上没能把它关在文件夹里，所以没有启用。原因在日志里。", "A trial showed that Windows does not keep it in the folder on this computer, so it was not switched on. The log has the reason.")
+	}
+	if len(seen.Lacks) > 0 {
+		return lacks(seen.Lacks[0])
 	}
 	p.Sees = seen.Sees
 	return nil
@@ -405,17 +437,25 @@ func (h *Hub) check(id string, p *Project) error {
 // free says whether everything that a plugin's program does now is held in the
 // project folder, with a copy of what is there. Then only what Windows does
 // not hold is worth a question.
-func (h *Hub) free(id string) bool {
+func (h *Hub) free(r *runner) bool {
+	id := r.id()
 	p := h.store.Plugin(id).Project
-	if p == nil || !h.projectable(id) {
+	if p == nil {
 		return false
 	}
-	port := h.port(id)
-	if who, err := h.opt.Fence.Port(p.Cage, port); err != nil || who != cage.Inside {
+	pl := h.plug(id)
+	in := func() bool {
+		if !h.projectable(id) {
+			return h.inFolder(r, pl)
+		}
+		who, err := h.opt.Fence.Port(p.Cage, h.port(id))
+		return err == nil && who == cage.Inside
+	}
+	if !in() {
 		return false
 	}
 	fail := func(err error) bool { h.Log.Print(id + ": project folder: " + err.Error()); return false }
-	k, err := h.keeper(id, p)
+	k, err := h.keeper(p)
 	if err != nil {
 		return fail(err)
 	}
@@ -426,8 +466,7 @@ func (h *Hub) free(id string) bool {
 	if err := h.opt.Fence.Add(p.Cage, p.Folder, l.Fresh); err != nil { // moved in by the user since
 		return fail(err)
 	}
-	who, err := h.opt.Fence.Port(p.Cage, port) // looking may have taken a while
-	return err == nil && who == cage.Inside
+	return in() // looking may have taken a while
 }
 
 // Restore puts back what was in the project folder.
@@ -436,7 +475,7 @@ func (h *Hub) Restore(id, entry string) error {
 	if p == nil {
 		return problem("还没选项目文件夹。", "No project folder is chosen yet.")
 	}
-	k, err := h.keeper(id, p)
+	k, err := h.keeper(p)
 	if err != nil {
 		return err
 	}
@@ -449,6 +488,10 @@ func (h *Hub) Restore(id, entry string) error {
 
 // ProjectView is the project folder for the page.
 type ProjectView struct {
+	Kind    string      `json:"kind"`             // blender, or plugin: the plugin's own program is held
+	Why     string      `json:"why,omitempty"`    // why that cannot be
+	Others  []string    `json:"others,omitempty"` // folders that other plugins use
+	Quiet   bool        `json:"quiet,omitempty"`
 	Folder  string      `json:"folder,omitempty"`
 	Blender string      `json:"blender,omitempty"`
 	State   string      `json:"state"`           // none, closed, open, mute: open, but the add-on in it does not answer, or other: a Blender that was not started from here
@@ -470,15 +513,18 @@ func (h *Hub) Project(id string) *ProjectView { return h.projectView(id) }
 
 func (h *Hub) projectView(id string) *ProjectView {
 	if !h.projectable(id) {
+		if r, err := h.runner(id); err == nil {
+			return h.heldView(r, h.plug(id))
+		}
 		return nil
 	}
-	v := &ProjectView{State: "none"}
+	v := &ProjectView{Kind: "blender", State: "none"}
 	h.projects.mu.Lock()
 	v.Busy, v.Problem, v.Note = h.projects.busy[id], h.projects.last[id], h.projects.note[id]
-	k := h.projects.kept[id]
 	h.projects.mu.Unlock()
 	p := h.store.Plugin(id).Project
 	if p == nil {
+		v.Others = h.others(id)
 		return v
 	}
 	v.Folder, v.Sees, v.State, v.Scene, v.Left, v.Closed = p.Folder, p.Sees, "closed", p.Scene, p.Left, p.Closed
@@ -494,10 +540,7 @@ func (h *Hub) projectView(id string) *ProjectView {
 		v.State = "mute"
 	}
 	if v.Busy == "" {
-		if k == nil {
-			k, _ = h.keeper(id, p)
-		}
-		if k != nil {
+		if k, _ := h.keeper(p); k != nil {
 			kept := k.View(50)
 			v.Kept = &kept
 		}

@@ -10,12 +10,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
+	"hub.local/internal/cage"
 	"hub.local/internal/dial"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
@@ -55,6 +57,7 @@ type runner struct {
 	tools   []bridge.Tool // the last list, kept after the plugin stops
 	extra   []string      // other names the gate asks about
 	backend bridge.Backend
+	cage    cage.ID       // that its program was started in, if any
 	changed chan struct{} // closes on the next change of state
 	cancel  context.CancelFunc
 	ended   chan struct{}
@@ -93,6 +96,13 @@ func (r *runner) on() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.cancel != nil
+}
+
+// inCage notes which cage the program was started in, empty for none.
+func (r *runner) inCage(c cage.ID) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cage = c
 }
 
 func (r *runner) set(s State, detail, arg string) {
@@ -215,6 +225,9 @@ func (e *settingErr) Error() string {
 	if e.detail == "folder" {
 		return "folder does not exist: " + e.arg
 	}
+	if e.detail == "project" {
+		return "not started, because the project folder does not hold it: " + e.arg
+	}
 	return "a setting is missing: " + e.arg
 }
 
@@ -234,7 +247,7 @@ func (r *runner) vars(p *plugin.Plugin) (plugin.Vars, error) {
 		if s.Secret {
 			r.log.Hide(got[s.Key])
 		}
-		if s.Required && got[s.Key] == "" && s.Default == "" {
+		if s.Required && got[s.Key] == "" && s.Default == "" && !(s.Key == folderSetting && r.h.heldIn(p) != nil) {
 			return v, &settingErr{"setting", s.Key}
 		}
 	}
@@ -243,6 +256,7 @@ func (r *runner) vars(p *plugin.Plugin) (plugin.Vars, error) {
 
 // once starts the plugin and returns when the connection to it is over.
 func (r *runner) once(ctx context.Context, p *plugin.Plugin) error {
+	r.inCage("")
 	for _, n := range p.Needs {
 		if _, err := proc.Look(n.Command); err != nil {
 			return fmt.Errorf("%w: %s", err, n.Command)
@@ -353,6 +367,15 @@ func extras(info json.RawMessage) (out []string) {
 }
 
 func (r *runner) spec(p *plugin.Plugin, v plugin.Vars) (proc.Spec, error) {
+	if pr := r.h.heldIn(p); pr != nil {
+		s, err := r.h.heldSpec(p, pr, v, dial.Env())
+		if err != nil {
+			return s, &settingErr{"project", err.Error()}
+		}
+		r.inCage(pr.Cage)
+		s.Stderr = r.log
+		return s, nil
+	}
 	c, err := v.ExpandCommand(*p.Run)
 	if err != nil {
 		return proc.Spec{}, err
@@ -362,7 +385,7 @@ func (r *runner) spec(p *plugin.Plugin, v plugin.Vars) (proc.Spec, error) {
 	}
 	env := dial.Env() // what the plugin says itself comes first
 	if r.h.store.Plugin(p.ID).Project != nil && r.h.projectable(p.ID) {
-		tmp := r.h.exchange(p.ID) // Blender can write nowhere else but in the project
+		tmp := r.h.exchange(p.ID, r.h.store.Plugin(p.ID).Project) // Blender can write nowhere else but in the project
 		if err := os.MkdirAll(tmp, 0o700); err != nil {
 			return proc.Spec{}, err
 		}
@@ -413,6 +436,10 @@ func (r *runner) openHTTP(ctx context.Context, p *plugin.Plugin, v plugin.Vars, 
 	}
 	target, host, err := addr()
 	var nr *plugin.NotReady
+	held := r.h.heldIn(p)
+	if err == nil && held != nil && pr == nil && Listening(host) {
+		return nil, nil, &settingErr{"project", "something else uses " + host + " already, so the program cannot be started in the folder"}
+	}
 	if err != nil && !(p.Run != nil && errors.As(err, &nr)) {
 		return nil, nil, err
 	}
@@ -429,6 +456,9 @@ func (r *runner) openHTTP(ctx context.Context, p *plugin.Plugin, v plugin.Vars, 
 			return nil, nil, fmt.Errorf("%w: %s", err, s.Command)
 		}
 		deadline := time.Now().Add(portTimeout)
+		if held != nil {
+			deadline = deadline.Add(2 * portTimeout) // everything is downloaded once more
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -443,6 +473,13 @@ func (r *runner) openHTTP(ctx context.Context, p *plugin.Plugin, v plugin.Vars, 
 			if time.Now().After(deadline) {
 				return nil, pr, fmt.Errorf("nothing listens on %s", host)
 			}
+		}
+	}
+	if held != nil {
+		_, port, _ := net.SplitHostPort(host)
+		n, _ := strconv.Atoi(port)
+		if who, err := r.h.opt.Fence.Port(held.Cage, n); err != nil || who != cage.Inside {
+			return nil, pr, &settingErr{"project", "the program that answers at " + host + " is not the one in the folder"}
 		}
 	}
 	headers, err := v.ExpandMap(p.HTTP.Headers)

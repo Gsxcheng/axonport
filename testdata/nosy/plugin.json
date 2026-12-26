@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "nosy",
+  "name": "Nosy",
+  "version": "1.0.0",
+  "transport": "stdio",
+  "run": { "command": "node", "args": ["server.js"] }
+}
