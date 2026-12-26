@@ -1,5 +1,5 @@
-// Package cage starts a program that Windows itself keeps out of the user's
-// other files.
+// Package cage starts a program that the system itself keeps out of the user's
+// other files. This describes Windows; for the Mac see start_darwin.go.
 //
 // The program gets a restricted token at low integrity. Windows then checks
 // every access twice: once for the user, and once for a short list of
@@ -25,9 +25,9 @@ import (
 	"time"
 )
 
-var ErrUnsupported = errors.New("only on Windows")
+var ErrUnsupported = errors.New("only on Windows and macOS")
 
-// ID is the identity of one cage, as a Windows SID.
+// ID is the identity of one cage, as a Windows SID. Elsewhere it is just a name.
 type ID string
 
 // New makes an identity that no user and no program has.
@@ -70,6 +70,7 @@ func (System) Own() []string                               { return own() }
 func (System) Fits(dir string) error                       { return Fits(dir) }
 func (System) Open(id ID, dir string) ([]string, error)    { return id.Open(dir) }
 func (System) Holds(id ID, pid uint32) bool                { return inside(pid, id) }
+func (System) Lend(id ID, path string) error               { return id.Lend(path) }
 func (System) Add(id ID, dir string, names []string) error { return id.Add(dir, names) }
 func (System) Close(id ID, dir string) error               { return id.Close(dir) }
 func (System) Port(id ID, port int) (Port, error)          { return id.Port(port) }

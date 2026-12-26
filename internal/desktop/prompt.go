@@ -1,6 +1,10 @@
 package desktop
 
-import "errors"
+import (
+	"errors"
+	"sync/atomic"
+	"time"
+)
 
 // Question is what the confirmation window shows. The texts are ready to show.
 type Question struct {
@@ -31,6 +35,16 @@ const (
 	AnswerOnce   = "once"
 	AnswerAlways = "always"
 )
+
+// The windows also end with these.
+const (
+	answerDetails = "details"
+	answerBack    = "back"
+)
+
+const guardFor = 1200 * time.Millisecond // against a click meant for another window
+
+var queued atomic.Int32 // questions behind the one that shows
 
 // rows is about how many lines a text takes at a width in half characters.
 func rows(s string, width int) int {

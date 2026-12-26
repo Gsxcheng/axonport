@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"hub.local/internal/brand"
 	"hub.local/internal/plugin"
 )
 
@@ -34,7 +33,7 @@ const (
 type Options struct {
 	Version string
 	DataDir string
-	Exe     string // of this program
+	Exe     string // what gets replaced, see Whole
 	Can     bool   // false where it cannot replace itself; then it only tells
 	Client  func() *http.Client
 	Prefix  func() string
@@ -262,13 +261,13 @@ func (u *Updater) Install(ctx context.Context) (err error) {
 		return err
 	}
 	u.set("installing", nil)
-	p := &Plan{Release: *r, New: filepath.Join(filepath.Dir(u.opt.Exe), brand.ID+".new.exe")}
+	p := &Plan{Release: *r, New: beside(u.opt.Exe)}
 	if err := copyChecked(file, p.New, r.SHA256); err != nil {
-		return plugin.NewProblem("新版放不进软件所在的文件夹："+filepath.Dir(u.opt.Exe)+"。把软件移到一个普通文件夹（比如 D:\\"+brand.ID+"）再试。 "+err.Error(),
-			"The new version cannot be written to the program's folder, "+filepath.Dir(u.opt.Exe)+". Move the program to an ordinary folder and try again. "+err.Error())
+		return plugin.NewProblem("新版放不进软件所在的文件夹："+filepath.Dir(u.opt.Exe)+"。把软件移到一个普通文件夹（比如 "+ordinary+"）再试。 "+err.Error(),
+			"The new version cannot be written to the program's folder, "+filepath.Dir(u.opt.Exe)+". Move the program to an ordinary folder, such as "+ordinary+", and try again. "+err.Error())
 	}
 	if err := try(ctx, p.New, r.Version, u.opt.DataDir); err != nil {
-		os.Remove(p.New)
+		os.RemoveAll(p.New)
 		u.fail(r.Version, err)
 		return err
 	}
@@ -352,7 +351,9 @@ func (u *Updater) Run(ctx context.Context) {
 			return true
 		}
 	}
-	os.Remove(filepath.Join(filepath.Dir(u.opt.Exe), brand.ID+".new.exe")) // left over
+	if u.opt.Can {
+		os.RemoveAll(beside(u.opt.Exe)) // left over
+	}
 	for next := time.Now().Add(first); wait(max(time.Second, min(time.Minute, time.Until(next)))); {
 		if m := u.mode(); m == Off {
 			continue

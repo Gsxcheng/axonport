@@ -1,3 +1,5 @@
+//go:build windows || darwin
+
 package main
 
 import (
@@ -44,7 +46,7 @@ func TestHeld(t *testing.T) {
 	defer os.Remove(outside)
 
 	// The data lies where it does for users, not in a folder for all.
-	root, err := os.MkdirTemp(os.Getenv("LOCALAPPDATA"), "axonport-test-")
+	root, err := os.MkdirTemp(ownData(), "axonport-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +136,7 @@ func TestHeld(t *testing.T) {
 		refused(t, id, "write", a{"path": filepath.Join(home, "made.txt")})
 		refused(t, id, "read", a{"path": filepath.Join(root, "data", "config.json")})
 		refused(t, id, "write", a{"path": filepath.Join(plugins, id, "server.js")})
-		fine(t, id, "shell", "code 0", a{"path": `echo hello> %TEMP%\told.txt`})
+		fine(t, id, "shell", "code 0", a{"path": "echo hello> " + tempFile})
 		refused(t, id, "shell", a{"path": "echo x>" + outside})
 	}
 	tests := map[string]func(*testing.T){
@@ -200,7 +202,7 @@ func TestHeld(t *testing.T) {
 		t.Error("the file outside was changed:", string(b))
 	}
 	// What was changed can be had back, and nothing is left when it ends.
-	rooms, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramData"), "axonport-*"))
+	rooms, _ := filepath.Glob(roomsAt())
 	if len(rooms) != 1 {
 		t.Error("rooms:", rooms)
 	}
@@ -217,11 +219,10 @@ func TestHeld(t *testing.T) {
 			t.Errorf("%+v", v.Project)
 		}
 	}
-	if rooms, _ := filepath.Glob(filepath.Join(os.Getenv("ProgramData"), "axonport-*")); len(rooms) != 0 {
+	if rooms, _ := filepath.Glob(roomsAt()); len(rooms) != 0 {
 		t.Error("left:", rooms)
 	}
-	out, _ := exec.Command("icacls", project).CombinedOutput()
-	if s := string(out); strings.Contains(s, "-4242") || strings.Contains(s, "Low") {
+	if s := rightsLeft(project); s != "" {
 		t.Error("rights are left:", s)
 	}
 }

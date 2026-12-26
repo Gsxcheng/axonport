@@ -16,8 +16,27 @@ jobs:
   test:
     uses: ./.github/workflows/test.yml
 
-  build:
+  # The app for the Mac has to be put together and sealed on a Mac.
+  mac:
     needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go run ./tools/release -mac -out dist -tag "$TAG"
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: dist
+          if-no-files-found: error
+
+  build:
+    needs: mac
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -25,6 +44,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false # nothing that another run left behind goes into a release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac
+          path: dist
       - run: go run ./tools/release -out dist -tag "$TAG"
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}

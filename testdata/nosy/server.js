@@ -6,7 +6,7 @@ const does = {
   read: a => fs.readFileSync(a.path, "utf8"),
   remove: a => { fs.unlinkSync(a.path); return "removed"; },
   // "ignore": Node.js reads other programs through named pipes, which Windows keeps closed to a held one.
-  shell: a => { const r = spawnSync("cmd", ["/c", a.path], { stdio: "ignore" }); if (r.error) throw r.error; return `code ${r.status}`; },
+  shell: a => { const r = process.platform === "win32" ? spawnSync("cmd", ["/c", a.path], { stdio: "ignore" }) : spawnSync("/bin/sh", ["-c", a.path], { stdio: "ignore" }); if (r.error) throw r.error; return `code ${r.status}`; },
   where: () => JSON.stringify({ cwd: process.cwd(), home: require("os").homedir(), tmp: fs.realpathSync(fs.mkdtempSync(path.join(require("os").tmpdir(), "x-"))), helper }),
 };
 const schema = { type: "object", properties: { path: { type: "string" } } };

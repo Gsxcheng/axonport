@@ -20,27 +20,57 @@ func put(t *testing.T, p ...string) string {
 	return f
 }
 
-func TestSettings(t *testing.T) {
+// both runs a test as on Windows and as on a Mac.
+func both(t *testing.T, f func(t *testing.T)) {
+	defer func(was bool) { onMac = was }(onMac)
+	for _, onMac = range []bool{false, true} {
+		t.Run(program(), f)
+	}
+}
+
+// fake makes a program without its version, at a place as people unpack it.
+func fake(t *testing.T, p ...string) string {
+	if onMac {
+		return put(t, filepath.Join(p...)+".app", "Contents", "MacOS", "Blender")
+	}
+	return put(t, append(p[:len(p):len(p)], "blender.exe")...)
+}
+
+func TestSettings(t *testing.T) { both(t, testSettings) }
+
+func testSettings(t *testing.T) {
 	d, app := t.TempDir(), t.TempDir()
-	exe := put(t, d, "blender.exe")
+	exe := fake(t, d, "Blender")
 	if Is(exe) {
 		t.Error("a file of that name alone is no Blender")
 	}
-	put(t, d, "4.10", "x")
-	put(t, d, "4.9", "x")
-	put(t, d, "5.notes", "x")
-	if v := Version(exe); v != "4.10" || !Is(exe) || Is(filepath.Join(d, "4.9", "x")) {
+	put(t, share(exe), "4.10", "x")
+	put(t, share(exe), "4.9", "x")
+	put(t, share(exe), "5.notes", "x")
+	if v := Version(exe); v != "4.10" || !Is(exe) || Is(filepath.Join(share(exe), "4.9", "x")) {
 		t.Error(v)
+	}
+	if onMac && At(d) != exe {
+		t.Error(At(d))
+	}
+	for _, p := range []string{exe, Home(exe)} {
+		if At(p) != exe {
+			t.Error(p, At(p))
+		}
 	}
 	if s := Settings(exe, app); s != "" {
 		t.Error("settings that are not there:", s)
 	}
-	put(t, app, "Blender Foundation", "Blender", "4.10", "config", "userpref.blend")
-	if s := Settings(exe, app); s != filepath.Join(app, "Blender Foundation", "Blender", "4.10") {
+	of := []string{app, "Blender Foundation", "Blender", "4.10"}
+	if onMac {
+		of = []string{app, "Blender", "4.10"}
+	}
+	put(t, append(of, "config", "userpref.blend")...)
+	if s := Settings(exe, app); s != filepath.Join(of...) {
 		t.Error(s)
 	}
-	put(t, d, "portable", "config", "userpref.blend")
-	if s := Settings(exe, app); s != filepath.Join(d, "portable") {
+	put(t, share(exe), "portable", "config", "userpref.blend")
+	if s := Settings(exe, app); s != filepath.Join(share(exe), "portable") {
 		t.Error(s)
 	}
 }
@@ -104,11 +134,13 @@ func TestFileOf(t *testing.T) {
 	}
 }
 
-func TestNewest(t *testing.T) {
+func TestNewest(t *testing.T) { both(t, testNewest) }
+
+func testNewest(t *testing.T) {
 	d := t.TempDir()
 	at := func(p ...string) string {
-		exe := put(t, append([]string{d}, append(p[1:], "blender.exe")...)...)
-		put(t, filepath.Dir(exe), p[0], "x")
+		exe := fake(t, append([]string{d}, p[1:]...)...)
+		put(t, share(exe), p[0], "x")
 		return exe
 	}
 	at("4.2", "D", "blender-4.2.1-windows-x64")
