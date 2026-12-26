@@ -2,11 +2,11 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/logo-dark.svg"><img src="docs/pictures/logo-light.svg" alt="AxonPort" width="360"></picture>
 
-**One small tray app for all your MCP servers**
+**One small app in the tray or menu bar for all your MCP servers**
 
 One port · a plugin market · one-click updates · a folder that keeps the AI in
 
-**Windows** works today · **macOS** is being made, nothing to download yet
+**Windows** works today · **macOS** comes with the next version
 
 [Download](https://github.com/Gsxcheng/axonport/releases/latest) · [Get started](#get-started) · [Write a plugin](docs/plugin-guide.md) · [Changes](CHANGELOG.md) · [中文](README.md)
 
@@ -16,7 +16,7 @@ One port · a plugin market · one-click updates · a folder that keeps the AI i
 
 MCP (Model Context Protocol) lets an AI use the programs on your computer. Install a few servers, and each wants a window, a port, a token and a tunnel of its own. AxonPort puts them in one place: each server is a plugin with a switch and a button that copies what your AI program needs.
 
-- **A single exe**, nothing to install. It sits in the tray, shows a red dot when a plugin stopped, and says why in plain words.
+- **Nothing to install**: a single exe on Windows, an app on the Mac. It sits in the tray (on a Mac, the menu bar), shows a red dot when a plugin stopped, and says why in plain words.
 - **One port**, with an address and a token for each plugin. New plugins need no new tunnel route.
 - **Kept apart**: a plugin that crashes restarts by itself, and the others go on.
 - **Updates itself** with one click. It checks where the file comes from first, and goes back to the old version if the new one does not start.
@@ -63,19 +63,21 @@ What is not there can be added as a command, such as `uvx some-mcp==1.2.3`. Plug
 
 ## Get started
 
-1. Download the zip from [Releases](https://github.com/Gsxcheng/axonport/releases/latest), unpack it to a folder where it stays, and double-click `axonport.exe`. It has no code signature, so Windows may stop it: "More info → Run anyway".
+1. Download the zip from [Releases](https://github.com/Gsxcheng/axonport/releases/latest) and open it.
+   - **Windows**: unpack it to a folder where it stays, and double-click `axonport.exe`. It has no code signature, so the system may stop it: "More info → Run anyway".
+   - **Mac** (from the next version): drag AxonPort into Applications and open it. The system stops it the first time; [this is how you let it through](docs/reference.en.md#opening-it-on-a-mac-the-first-time).
 2. Turn on the switch of a plugin. The first time you see the command that it runs, and it starts when you agree.
 3. Press "Copy for AI" and paste the result into the MCP settings of your AI program.
 
-The tray icon opens the page again. To reach it from elsewhere, see [how to connect a tunnel](docs/reference.en.md#reaching-it-from-outside).
+The icon in the tray or menu bar opens the page again. To reach it from elsewhere, see [how to connect a tunnel](docs/reference.en.md#reaching-it-from-outside).
 
 ## Where it stands
 
-This is an early version (v0.8), and the pictures show the next one in the making. The automated tests pass on Windows and Linux, with a real Blender on GitHub's Windows among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates have only been tried on a simulated Windows (Wine) so far.
+This is an early version (v0.8), and the pictures show the next one in the making. The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates have been tried on GitHub's Macs, and for Windows only on a simulated one (Wine). Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
 
 **It is not a perfect lock.** Code that you allow has all the rights of your account. The rules of auto can be got round and only save you clicks. [What this does not stop →](docs/permissions.en.md#what-this-does-not-stop)
 
-In the making: a macOS version, which comes out once it has passed on a real Mac. Planned: a server version with Docker and a login, the stateless protocol of MCP 2026-07-28, and a tray on Linux.
+In the making: the project folder on the Mac. Planned: a server version with Docker and a login, the stateless protocol of MCP 2026-07-28, and a tray on Linux.
 
 ## More
 

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package desktop
 
@@ -7,28 +7,22 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"os/signal"
-	"runtime"
-	"syscall"
 )
-
-func opener() string {
-	if runtime.GOOS == "darwin" {
-		return "open"
-	}
-	return "xdg-open"
-}
 
 func OpenPage(url string) error {
 	fmt.Println("Open this address once, on this computer:\n  " + url)
-	return exec.Command(opener(), url).Start()
+	return exec.Command("xdg-open", url).Start()
 }
 
 func LetFront()                   {}
-func OpenFolder(dir string) error { return exec.Command(opener(), dir).Start() }
+func OpenFolder(dir string) error { return exec.Command("xdg-open", dir).Start() }
 func PickFolder(string, string) (string, error) {
 	return "", errors.New("not supported on this system yet")
 }
+
+// Misplaced is for the Mac, where a downloaded app has to be moved first.
+func Misplaced(string) string { return "" }
+
 func LoginStart() (on, can bool)         { return false, false }
 func SetLoginStart(bool, []string) error { return errors.New("not supported on this system yet") }
 func KeepLoginStart([]string) error      { return nil }
@@ -39,15 +33,6 @@ func Alert(text string)                  { fmt.Fprintln(os.Stderr, text) }
 func Tray(t TrayOptions, quit <-chan struct{}) {
 	t.Ready()
 	Wait(quit)
-}
-
-func Wait(quit <-chan struct{}) {
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	select {
-	case <-sig:
-	case <-quit:
-	}
 }
 
 // Shortcut is only there on Windows, as project folders are.

@@ -24,6 +24,7 @@ const (
 	ReleaseFile = "update.json"
 	ProofFile   = "provenance.json"
 	File        = brand.ID + "-windows-amd64.exe"
+	MacFile     = brand.ID + "-macos.zip"
 )
 
 // Page is where people find the releases.
@@ -37,6 +38,14 @@ type Release struct {
 	File    string      `json:"file"`
 	Size    int64       `json:"size"`
 	SHA256  string      `json:"sha256"`
+	Mac     *Part       `json:"mac,omitempty"` // the above is for Windows
+}
+
+// Part is the file for another system.
+type Part struct {
+	File   string `json:"file"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
 }
 
 var versionRe = regexp.MustCompile(`^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$`)
@@ -164,7 +173,10 @@ func (u *Updater) latest(ctx context.Context) (*Release, []byte, error) {
 	if err := u.opt.Prove(proof, fmt.Sprintf("%x", sha256.Sum256(b)), refOf(r.Version)); err != nil {
 		return nil, nil, errProof{err}
 	}
-	if r.File != File || r.Size <= 0 || r.Size > 200<<20 || len(r.SHA256) != 64 {
+	if !r.part() {
+		return nil, nil, nil // nothing for this system in it
+	}
+	if r.File != mine || r.Size <= 0 || r.Size > 200<<20 || len(r.SHA256) != 64 {
 		return nil, nil, errors.New(ReleaseFile + " does not fit this program")
 	}
 	return &r, proof, nil

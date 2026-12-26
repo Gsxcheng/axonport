@@ -2,11 +2,11 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/logo-dark.svg"><img src="docs/pictures/logo-light.svg" alt="AxonPort" width="360"></picture>
 
-**一个待在托盘里的小软件，管好你所有的 MCP**
+**一个待在托盘或菜单栏里的小软件，管好你所有的 MCP**
 
 一个端口 · 插件市场 · 点一下就更新 · 能把 AI 关在项目文件夹里
 
-**Windows** 现在能用 · **macOS** 正在做，还不能下载
+**Windows** 现在能用 · **macOS** 下一版就有
 
 [下载](https://github.com/Gsxcheng/axonport/releases/latest) · [开始用](#开始用) · [写插件](docs/plugin-guide.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
@@ -16,7 +16,7 @@
 
 MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，每个都要自己的窗口、端口、token 和隧道。AxonPort 把它们收到一处：每个 MCP 是一个插件，一个开关，一个「复制给 AI 用」的按钮。
 
-- **单个 exe**，不用安装。待在托盘里，有插件停了，图标上出现红点，用大白话写出原因。
+- **不用安装**，Windows 上是一个 exe，Mac 上是一个 app。待在托盘（Mac 是菜单栏）里，有插件停了，图标上出现红点，用大白话写出原因。
 - **只开一个端口**，每个插件一个地址和 token。加插件不用再改隧道。
 - **互不影响**：一个崩了自己重启，别的照常。
 - **自己会更新**：点一下就换好，装之前核对来源，启动不了自动退回旧版。
@@ -63,19 +63,21 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 ## 开始用
 
-1. 从 [Releases](https://github.com/Gsxcheng/axonport/releases/latest) 下载压缩包，解压到固定的文件夹，双击 `axonport.exe`。程序没有代码签名，Windows 可能会拦：「更多信息 → 仍要运行」。
+1. 从 [Releases](https://github.com/Gsxcheng/axonport/releases/latest) 下载压缩包，打开它。
+   - **Windows**：解压到固定的文件夹，双击 `axonport.exe`。程序没有代码签名，系统可能会拦：「更多信息 → 仍要运行」。
+   - **Mac**（下一版起）：把 AxonPort 拖进「应用程序」再打开。第一次系统会拦，[照这几步放行](docs/reference.md#mac-第一次打开)。
 2. 打开一个插件右边的开关。第一次会给你看它要运行的命令，确认后才运行。
 3. 点「复制给 AI 用」，粘贴到 AI 软件的 MCP 设置里。
 
-之后点托盘图标就能再打开页面。要从外面连，看[隧道怎么接](docs/reference.md#从外面连)。
+之后点托盘（Mac 是菜单栏）里的图标，就能再打开页面。要从外面连，看[隧道怎么接](docs/reference.md#从外面连)。
 
 ## 现在到哪一步
 
-早期版本（v0.8），截图是开发中的下一版。自动测试在 Windows 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新功能目前只在模拟的 Windows（Wine）上试过。
+早期版本（v0.8），截图是开发中的下一版。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新功能在 GitHub 的 Mac 上试过，Windows 的只在模拟的环境（Wine）里试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
 
 **它不是万能的锁。** 你点了允许的代码，就有你这个账号的全部权限；自动审批的规则能被绕过，只是帮你少点几下。[挡不住什么 →](docs/permissions.md#挡不住什么)
 
-正在做：macOS 版，在真的 Mac 上试过之前不会放出来。之后想做：Docker 服务器版（管理界面加登录）、MCP 2026-07-28 的无状态协议、Linux 的托盘。
+正在做：Mac 上的项目文件夹。之后想做：Docker 服务器版（管理界面加登录）、MCP 2026-07-28 的无状态协议、Linux 的托盘。
 
 ## 更多
 

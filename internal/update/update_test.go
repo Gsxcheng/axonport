@@ -1,6 +1,7 @@
 package update
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,9 +99,28 @@ type server struct {
 }
 
 func (s *server) put(version string, exe []byte) {
-	r := Release{Version: version, Date: "2026-12-23", Notes: plugin.Text{"zh": "- 新", "en": "- new"}, File: File, Size: int64(len(exe)), SHA256: fmt.Sprintf("%x", sha256.Sum256(exe))}
+	exe = packed(exe)
+	r := Release{Version: version, Date: "2026-12-23", Notes: plugin.Text{"zh": "- 新", "en": "- new"}, File: mine, Size: int64(len(exe)), SHA256: fmt.Sprintf("%x", sha256.Sum256(exe))}
+	r.Mac = &Part{r.File, r.Size, r.SHA256} // where it counts, the rest does not
 	b, _ := json.Marshal(r)
-	s.files = map[string][]byte{"/latest/download/" + ReleaseFile: b, "/download/v" + version + "/" + ProofFile: []byte("proof"), "/download/v" + version + "/" + File: exe}
+	s.files = map[string][]byte{"/latest/download/" + ReleaseFile: b, "/download/v" + version + "/" + ProofFile: []byte("proof"), "/download/v" + version + "/" + mine: exe}
+}
+
+// packed is what a release has in it for this system.
+func packed(exe []byte) []byte {
+	if runtime.GOOS != "darwin" {
+		return exe
+	}
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	for name, what := range map[string][]byte{"Contents/MacOS/axonport": exe, "Contents/Info.plist": []byte("x")} {
+		h := &zip.FileHeader{Name: "AxonPort.app/" + name}
+		h.SetMode(0o755)
+		w, _ := z.CreateHeader(h)
+		w.Write(what)
+	}
+	z.Close()
+	return b.Bytes()
 }
 
 func serve(t *testing.T) *server {
@@ -128,11 +149,16 @@ type world struct {
 
 func setup(t *testing.T) *world {
 	dir := t.TempDir()
-	w := &world{s: serve(t), dir: dir, exe: filepath.Join(dir, "axonport.exe"), log: filepath.Join(dir, "log"), config: filepath.Join(dir, "config.json")}
+	whole := filepath.Join(dir, "axonport.exe")
+	if runtime.GOOS == "darwin" {
+		whole = filepath.Join(dir, "AxonPort.app")
+		os.MkdirAll(filepath.Dir(program(whole)), 0o755)
+	}
+	w := &world{s: serve(t), dir: dir, exe: program(whole), log: filepath.Join(dir, "log"), config: filepath.Join(dir, "config.json")}
 	os.WriteFile(w.config, []byte("mine"), 0o600)
 	t.Setenv("FAKE_LOG", w.log)
 	t.Setenv("FAKE_CONFIG", w.config)
-	w.Updater = New(Options{Version: "1.0.0", DataDir: dir, Exe: w.exe, Can: true, Client: func() *http.Client { return w.s.Client() }, Prefix: func() string { return "" },
+	w.Updater = New(Options{Version: "1.0.0", DataDir: dir, Exe: whole, Can: true, Client: func() *http.Client { return w.s.Client() }, Prefix: func() string { return "" },
 		Idle: func() bool { return true }, Restart: func(p *Plan) { w.plan = p }, Log: func(s string) { t.Log(s) }, From: w.s.URL + "/releases",
 		Prove: func(proof []byte, sum, ref string) error {
 			w.provenDigest = append(w.provenDigest, sum+" "+ref)
@@ -207,12 +233,12 @@ func TestDownloadIsChecked(t *testing.T) {
 	w.s.put("1.1.0", []byte("good"))
 	w.Check(t.Context(), true)
 	for _, bad := range []string{"evil", "goo", "good and more"} {
-		w.s.files["/download/v1.1.0/"+File] = []byte(bad)
+		w.s.files["/download/v1.1.0/"+mine] = []byte(bad)
 		if err := w.Install(t.Context()); err == nil || w.plan != nil || w.View().Problem == nil || w.View().Doing != "" {
 			t.Errorf("%q went in: %v", bad, err)
 		}
-		if f, _ := filepath.Glob(filepath.Join(w.dir, "*.new.exe")); f != nil {
-			t.Error(f)
+		if exists(beside(w.opt.Exe)) {
+			t.Error("left over")
 		}
 	}
 }
@@ -244,7 +270,8 @@ func TestReplace(t *testing.T) {
 				t.Errorf("ran %q, want %q", got, c.log)
 			}
 			now, _ := os.ReadFile(w.exe)
-			old, _ := os.ReadFile(filepath.Join(w.dir, "axonport.old.exe"))
+			stem, end := parted(w.opt.Exe)
+			old, _ := os.ReadFile(program(stem + end))
 			v := New(w.opt).View() // as the version that runs now reads it
 			if c.why == "" {
 				if string(now) != string(next) || string(old) != string(was) || v.Done == nil || v.Done.To != "1.1.0" || v.Failed != nil {
