@@ -38,7 +38,10 @@ type Options struct {
 	// read, where their servers do not say so.
 	Reads map[string][]string
 	Own   fs.FS // our repository's market folder, for listings that name no commit
-	Fence Fence // keeps Blender in a project folder; nil where that is not possible
+	// OnFiles names plugins of our market that work on files and do nothing
+	// else that would be worth a question.
+	OnFiles []string
+	Fence   Fence // keeps programs in a project folder; nil where that is not possible
 }
 
 type Hub struct {
@@ -79,7 +82,7 @@ func New(opt Options) (*Hub, error) {
 	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
-		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{},
+		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{}, soon: map[string]*Project{},
 			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
@@ -256,13 +259,13 @@ func (h *Hub) Remove(id string) error {
 		return err
 	}
 	if p := h.store.Plugin(id).Project; p != nil && h.opt.Fence != nil {
-		if who, _ := h.opt.Fence.Port(p.Cage, h.port(id)); who == cage.Inside {
+		if who, _ := h.opt.Fence.Port(p.Cage, h.port(id)); h.projectable(id) && who == cage.Inside {
 			return problem("项目文件夹里的 Blender 还开着。先存好、关掉它。", "The Blender in the project folder is still open. Save and close it first.")
 		}
-		if err := h.opt.Fence.Close(p.Cage, p.Folder); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		r.stop()
+		if err := h.letGo(id, p); err != nil {
 			return err
 		}
-		os.RemoveAll(h.cageDir(id))
 	}
 	r.stop()
 	if _, err := h.putAway(r.dir()); err != nil {

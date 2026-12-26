@@ -188,6 +188,15 @@ func rule(p *plugin.Plugin, c PluginConfig, tool string) plugin.Rule {
 	return r
 }
 
+// asked says whether it was the user who wants to be asked about a tool.
+func (h *Hub) asked(p *plugin.Plugin, tool string) bool {
+	c := h.store.Plugin(p.ID)
+	if l := c.Access[tool]; l.Valid() {
+		return l == plugin.Ask
+	}
+	return c.Access[otherTools] == plugin.Ask && len(p.Rule(tool).Tools) == 0
+}
+
 func (h *Hub) visible(r *runner, tool string) bool {
 	r.mu.Lock()
 	p := r.plug
@@ -247,12 +256,17 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 	switch level {
 	case plugin.Allow:
 		e.Decision = "allow"
+		if h.heldIn(p) != nil && p.Rule(c.Name).For(names) != plugin.Allow { // it may change files
+			h.free(r)
+		}
 	case plugin.Ask, plugin.Auto:
 		found, sum, writes := h.look(p, ru, c)
 		w = h.made.before(p.ID, writes)
 		// Before anything runs in the project folder, also what the rules let
 		// through, what is there now is copied.
-		free := level == plugin.Auto && h.free(p.ID)
+		pr := h.store.Plugin(p.ID).Project
+		quiet := level == plugin.Ask && pr != nil && pr.Quiet && !h.asked(p, c.Name)
+		free := (level == plugin.Auto || quiet) && h.free(r)
 		left := review.Allowed(found, h.store.Plugin(p.ID).Always[c.Name])
 		if len(found) == 0 {
 			e.Decision = "rule"
@@ -260,6 +274,10 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		}
 		if len(left) == 0 {
 			e.Decision = Always
+			break
+		}
+		if free && quiet {
+			e.Decision = "folder"
 			break
 		}
 		if free {
@@ -275,7 +293,7 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		}
 		a := question(ru.Note, left, sum, c)
 		a.From = from.Name
-		if pr := h.store.Plugin(p.ID).Project; pr != nil && level == plugin.Auto && !free && len(review.Beyond(left)) == 0 {
+		if pr != nil && h.projectable(p.ID) && level == plugin.Auto && !free && len(review.Beyond(left)) == 0 {
 			a.Tip = plugin.Text{"zh": "你自己打开的 Blender 没关在项目文件夹里，所以还要问你。到页面上点「搬进项目文件夹」，这类事就不再问。",
 				"en": "The Blender that you opened yourself is not held in the project folder, so you are asked. Press Move it into the project folder on the page, and this is no longer asked."}
 		}

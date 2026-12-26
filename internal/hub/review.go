@@ -197,7 +197,7 @@ func (h *Hub) note(r *runner, from Connection) string {
 		}
 	}
 	if len(tools) == 0 {
-		return ""
+		return h.heldNote(p)
 	}
 	s := "Code for " + strings.Join(tools, ", ") + " is read before it runs. Code that only works in the open scene runs at once. " +
 		"Files, programs, network, installs, unknown modules, and code or names that are put together at run time wait for the user, so leave them out where you can. " +

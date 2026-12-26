@@ -1,0 +1,33 @@
+// A plugin for tests that does what it is told, to see what holds it.
+const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
+const helper = require("./helper.js"); // its own files have to be there
+const does = {
+  write: a => { fs.writeFileSync(a.path, "nosy"); return "written"; },
+  read: a => fs.readFileSync(a.path, "utf8"),
+  remove: a => { fs.unlinkSync(a.path); return "removed"; },
+  // "ignore": Node.js reads other programs through named pipes, which Windows keeps closed to a held one.
+  shell: a => { const r = spawnSync("cmd", ["/c", a.path], { stdio: "ignore" }); if (r.error) throw r.error; return `code ${r.status}`; },
+  where: () => JSON.stringify({ cwd: process.cwd(), home: require("os").homedir(), tmp: fs.realpathSync(fs.mkdtempSync(path.join(require("os").tmpdir(), "x-"))), helper }),
+};
+const schema = { type: "object", properties: { path: { type: "string" } } };
+const answer = m => {
+  if (m.method === "initialize") return { protocolVersion: "2025-06-18", serverInfo: { name: "nosy", version: "1" }, capabilities: { tools: {} } };
+  if (m.method === "tools/list") return { tools: Object.keys(does).map(name => ({ name, description: name, inputSchema: schema })) };
+  if (m.method !== "tools/call") return {};
+  try { return { content: [{ type: "text", text: "OK " + does[m.params.name](m.params.arguments || {}) }] }; }
+  catch (e) { return { content: [{ type: "text", text: "FAILED " + e.code + " " + e.message }], isError: true }; }
+};
+const reply = m => JSON.stringify({ jsonrpc: "2.0", id: m.id, result: answer(m) });
+if (process.env.PORT) {
+  require("http").createServer((q, r) => {
+    let b = "";
+    q.on("data", d => b += d).on("end", () => {
+      if (q.method !== "POST") return r.writeHead(405).end();
+      const m = JSON.parse(b);
+      if (m.id === undefined) return r.writeHead(202).end();
+      r.writeHead(200, { "Content-Type": "application/json" }).end(reply(m));
+    });
+  }).listen(+process.env.PORT, "127.0.0.1");
+} else {
+  require("readline").createInterface({ input: process.stdin }).on("line", l => { const m = JSON.parse(l); if (m.id !== undefined) console.log(reply(m)); }).on("close", () => process.exit());
+}

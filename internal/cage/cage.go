@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os/exec"
 	"time"
 )
 
@@ -72,6 +73,8 @@ func (System) Holds(id ID, pid uint32) bool                { return inside(pid, 
 func (System) Add(id ID, dir string, names []string) error { return id.Add(dir, names) }
 func (System) Close(id ID, dir string) error               { return id.Close(dir) }
 func (System) Port(id ID, port int) (Port, error)          { return id.Port(port) }
+func (System) Room(id ID) (string, error)                  { return id.Room() }
+func (System) Enter(id ID, c *exec.Cmd) (func(), error)    { return id.Enter(c) }
 func (System) Start(id ID, args []string, dir string, env map[string]string) (int, error) {
 	return id.Start(args, dir, env)
 }

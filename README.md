@@ -11,7 +11,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - **互不影响**：每个插件是独立的进程，一个崩了会自己重启，别的照常。
 - **接隧道方便**：只开一个端口。加插件不用再改隧道，地址是 `https://你的域名/<插件>/mcp`。
 - **AI 做什么由你定**：每个工具可以设成直接放行、自动审批、先问你、禁止。「先问你」会在屏幕右下角弹一个小窗，说清要做什么，你点了才执行；「自动审批」替你放过普通的建模代码，别的才弹窗，可以选仅本次允许、始终允许或拒绝。
-- **给 Blender 一个项目文件夹**：AI 在里面随便做，不弹窗；由 Windows 管住，它改不了文件夹外面的文件，删掉、改掉的还能[找回](#项目文件夹)。
+- **给插件一个项目文件夹**：AI 在里面随便做，不弹窗；由 Windows 管住，它改不了文件夹外面的文件，删掉、改掉的还能[找回](#项目文件夹)。Blender 和软件自己启动的插件都能用。
 - **插件市场**：能搜，看得到说明、作者、许可证和它要运行的命令，点一下就装。谁都能把自己仓库里的插件[放上来](docs/publish.md)。
 - **自己会更新**：有新版点一下就换好，装之前核对来源，启动不了会自动退回旧版。
 - **插件就是一个文件夹**：一个 `plugin.json` 就够，见[插件怎么写](docs/plugin-guide.md)。在网页上填一条命令、选文件夹或压缩包、填 Git 地址都能加。
@@ -97,7 +97,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 ### 项目文件夹
 
-嫌弹窗多，就给 Blender 选一个项目文件夹（只有 Windows 版有，在 Blender 插件那一页）。AI 在里面新建、改动、删除都不问你，它存的东西也都落在这里。
+嫌弹窗多，就给插件选一个项目文件夹（只有 Windows 版有，在每个插件自己那一页）。AI 在里面新建、改动、删除都不问你，它存的东西也都落在这里。先说 Blender，[别的插件](#别的插件也能关进去)在后面。
 
 点「选文件夹…」，选一个专门放这个项目的文件夹，就这一步。之后：
 
@@ -111,7 +111,7 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 
 | 谁来管 | 管什么 |
 | --- | --- |
-| Windows 管住 | 文件夹以外，不能新建、改动、删除任何文件；看不到你的桌面、文档、下载和浏览器数据；不能设开机启动、不能往别的程序里塞东西。它启动的别的程序也一样，藏起来的代码也一样 |
+| Windows 管住 | 文件夹以外，不能新建、改动、删除任何文件；你的桌面、文档、下载和浏览器数据一般也看不到，每次启动前会试一遍，看得到的会列在页面上；不能设开机启动、不能往别的程序里塞东西。它启动的别的程序也一样，藏起来的代码也一样 |
 | 软件的规则管，看到了会问你 | 联网、安装、读密码、写出能运行的程序，还有「权限」里设成先问你的工具。规则只读代码的文字，**藏起来的联网看不出来** |
 | 没人管 | 别的硬盘上，这台电脑谁都能看的文件，它看得到；它能关掉你开着的别的程序，能读剪贴板；现在场景里没保存的内容，丢了找不回 |
 
@@ -123,6 +123,24 @@ AxonPort 是一个待在 Windows 任务栏托盘里的软件，管这台电脑�
 - 它存不到别处，「另存为」到桌面会失败。
 - 本机的 NTFS 硬盘都能用，D 盘这样的第二块硬盘也行，不需要管理员权限。文件夹和里面的文件会多一条权限，点「不用了」会收回。
 - 不是你创建的文件（比如管理员放进去的），软件改不了它的权限，Blender 也就用不了，页面会列出来。自己复制一份就行。
+
+#### 别的插件也能关进去
+
+在插件那一页点「选文件夹…」就行，也可以点「用同一个」，和 Blender 放在一起。关住的是插件自己的程序，由软件启动，所以没有别的事要你做。它启动时关不住，就不会启动。
+
+| 插件 | 能不能关 |
+| --- | --- |
+| 文件夹、Git、Excel、记事本、时间 | 能，在里面做事不问你。在真 Windows 上逐个试过，C 盘和第二块硬盘都试了 |
+| 读网页 | 能，但每个网址还是问你，因为联网不归 Windows 管 |
+| 别人做的插件 | 软件启动的都能选。它想先问你的事还是会问，信得过再勾「在里面做事不用问我」 |
+| OpenChatCut、App Sandbox | 不能。它们是你自己打开的软件，不是 AxonPort 启动的 |
+| Telegram | 不能。它要在自己的文件夹里运行，登录信息也在那里 |
+
+- 要填「文件夹」的插件（比如 Git），关进去以后用的就是项目文件夹，不用再填。
+- 头一次会把它用的东西（Python、依赖包）重新下载一份，单独放在 `C:\ProgramData\axonport-…`，只有你和它能打开，点「不用了」就删掉。
+- **联网没人管。** 关进去的插件照样能上网，也能指挥这台电脑上开着的别的程序。
+- 它要用的程序（比如 Node.js）得装给所有用户；装在你自己文件夹里的，它打不开，页面会写明。uv 不用管，软件会复制一份给它。
+- 用 Node.js 写的插件，关进去以后没法再开别的程序并读它的输出，这是 Windows 的限制。有这种需要的插件会报「EPERM」，点「不用了」就恢复。
 
 ### 交给对方 AI 审
 
@@ -236,7 +254,9 @@ The page only listens on this computer and opens through a one-time ticket from 
 
 The approach draws on the automatic review in [OpenAI Codex](https://github.com/openai/codex) (Apache-2.0) and on [toolgate](https://github.com/RiskAverseTech/toolgate) (MIT); no code or text was copied. The ideas of plugins, and of authors keeping them in their own repositories, come from [Magpie](https://github.com/yetone/magpie).
 
-**A project folder** ends most of the questions (Windows only, for the Blender plugin). Choose a folder on the plugin's page, once; the AI may then make, change and delete files in it without asking. When an AI with a valid token needs Blender and none is open, Blender opens in the folder by itself, which the record of calls shows. You can also start it from the page or from a shortcut on the desktop. This does not rest on reading code: that Blender runs under a restricted identity to which Windows opens only this folder. It cannot make, change or delete files anywhere else, nor read your desktop, documents, downloads or browser data, and the same goes for whatever it starts. Before each start a trial in the folder has to show that this holds. Not held by Windows: the network, which only the rules look at, so hidden network use goes unseen; files on other drives that everyone on the computer may read; ending other programs and the clipboard. Before each call the folder is copied, so files that were changed or deleted can be had back for 30 days, up to 20 GB and 4 GB per file. A Blender that you open in the usual way is not held and still asks; one button on the page moves it into the folder. Blender asks about unsaved work first, and a file that lies elsewhere is copied, never moved. Folders on any local NTFS drive work, without administrator rights. The idea of a restricted identity comes from the Windows sandbox of OpenAI Codex.
+**A project folder** ends most of the questions (Windows only). First for Blender: choose a folder on the plugin's page, once; the AI may then make, change and delete files in it without asking. When an AI with a valid token needs Blender and none is open, Blender opens in the folder by itself, which the record of calls shows. You can also start it from the page or from a shortcut on the desktop. This does not rest on reading code: that Blender runs under a restricted identity to which Windows opens only this folder. It cannot make, change or delete files anywhere else, nor usually read your desktop, documents, downloads or browser data (a trial finds out, and the page lists what it can see), and the same goes for whatever it starts. Before each start a trial in the folder has to show that this holds. Not held by Windows: the network, which only the rules look at, so hidden network use goes unseen; files on other drives that everyone on the computer may read; ending other programs and the clipboard. Before each call the folder is copied, so files that were changed or deleted can be had back for 30 days, up to 20 GB and 4 GB per file. A Blender that you open in the usual way is not held and still asks; one button on the page moves it into the folder. Blender asks about unsaved work first, and a file that lies elsewhere is copied, never moved. Folders on any local NTFS drive work, without administrator rights. The idea of a restricted identity comes from the Windows sandbox of OpenAI Codex.
+
+**Other plugins can have one too**, their own or the same as Blender's. There it is the plugin's own program that is held, so choosing the folder is all, and a program that cannot be held is not started. Files, Git, Excel, notes and time work in it without asking; each was tried on real Windows, on C: and on a second drive. Fetch works, but still asks about each address, because Windows does not hold the network. Plugins of other people still ask about what they want to ask, until you tick that they need not. OpenChatCut and App Sandbox cannot be held, because you open those programs yourself, nor can Telegram, which runs in a folder of its own that also has its sign-in. What a held plugin uses is downloaded once more into a folder of its own under `C:\ProgramData`, which is removed when you stop. Programs such as Node.js have to be installed for all users. A held plugin can still go online and direct other programs that are open on the computer. A held plugin written for Node.js cannot start another program and read what it prints (“EPERM”), because Windows keeps the pipes that Node.js makes for that closed to it.
 
 To keep the network out as well, run Blender in a virtual machine.
 

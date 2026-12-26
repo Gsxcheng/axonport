@@ -20,6 +20,9 @@ type Spec struct {
 	Env     map[string]string
 	Stderr  io.Writer
 	Stdout  io.Writer // nil gives a pipe in Proc.Stdout
+	// Enter puts the program into a cage before it starts. What it returns is
+	// called after that.
+	Enter func(*exec.Cmd) (func(), error)
 }
 
 type Proc struct {
@@ -73,6 +76,23 @@ func Look(name string) (string, error) {
 	return p, nil
 }
 
+// Direct names the program behind npx.cmd and npm.cmd. Those are batch files,
+// and Windows mixes up their command line when an argument has a space in it.
+func Direct(exe string, args []string) (string, []string) {
+	name := strings.ToLower(filepath.Base(exe))
+	if name != "npx.cmd" && name != "npm.cmd" {
+		return exe, args
+	}
+	dir := filepath.Dir(exe)
+	node, cli := filepath.Join(dir, "node.exe"), filepath.Join(dir, "node_modules", "npm", "bin", strings.TrimSuffix(name, ".cmd")+"-cli.js")
+	for _, f := range []string{node, cli} {
+		if _, err := os.Stat(f); err != nil {
+			return exe, args
+		}
+	}
+	return node, append([]string{cli}, args...)
+}
+
 func environ(extra map[string]string) []string {
 	// Children need the whole environment: on Windows many programs fail
 	// without SystemRoot, APPDATA and the like.
@@ -92,6 +112,7 @@ func Start(s Spec) (*Proc, error) {
 	if err != nil {
 		return nil, err
 	}
+	exe, s.Args = Direct(exe, s.Args)
 	cmd := exec.Command(exe, s.Args...)
 	cmd.Dir, cmd.Env, cmd.Stderr = s.Dir, environ(s.Env), s.Stderr
 	cmd.WaitDelay = 2 * time.Second
@@ -112,6 +133,16 @@ func Start(s Spec) (*Proc, error) {
 		defer w.Close()
 	}
 	prepare(cmd)
+	if s.Enter != nil {
+		leave, err := s.Enter(cmd)
+		if err != nil {
+			if p.Stdout != nil {
+				p.Stdout.Close()
+			}
+			return nil, err
+		}
+		defer leave()
+	}
 	if err := cmd.Start(); err != nil {
 		if p.Stdout != nil {
 			p.Stdout.Close()

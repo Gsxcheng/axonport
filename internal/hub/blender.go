@@ -169,11 +169,11 @@ func (h *Hub) startBlender(id, file string) error {
 		return err
 	}
 	// Settings that code in the cage could have changed are never used again.
-	old, _ := filepath.Glob(filepath.Join(h.cageDir(id), "home-*"))
+	old, _ := filepath.Glob(filepath.Join(h.base(id, p), "home-*"))
 	for _, d := range old {
 		os.RemoveAll(d)
 	}
-	home, err := os.MkdirTemp(h.cageDir(id), "home-")
+	home, err := os.MkdirTemp(h.base(id, p), "home-")
 	if err != nil {
 		return err
 	}
@@ -182,10 +182,17 @@ func (h *Hub) startBlender(id, file string) error {
 			return err
 		}
 	}
+	fix := filepath.Join(home, "scripts", "startup")
+	if err := os.MkdirAll(fix, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(fix, "axonport_folder.py"), []byte(pythonFix+"def register():\n    pass\ndef unregister():\n    pass\n"), 0o644); err != nil {
+		return err
+	}
 	if _, err := h.opt.Fence.Open(p.Cage, home); err != nil {
 		return err
 	}
-	tmp, cache, mine := h.exchange(id), h.cache(id), h.home(id)
+	tmp, cache, mine := h.exchange(id, p), h.cache(id, p), h.home(id, p)
 	pid, err := h.opt.Fence.Start(p.Cage, args, p.Folder, map[string]string{"TEMP": tmp, "TMP": tmp, "BLENDER_USER_RESOURCES": home,
 		"USERPROFILE": mine, "LOCALAPPDATA": filepath.Join(mine, "AppData", "Local"), "APPDATA": filepath.Join(mine, "AppData", "Roaming"),
 		"OPTIX_CACHE_PATH": filepath.Join(cache, "optix"), "CUDA_CACHE_PATH": filepath.Join(cache, "cuda")})

@@ -141,6 +141,7 @@ function reason(p) {
   let text = say(p.why) || T.whyUnknown, raw = p.arg;
   if (p.detail === "folder") [text, raw] = [T.noFolder(p.arg), ""];
   if (p.detail === "setting") [text, raw] = [T.needSetting(say((p.settings.find(s => s.key === p.arg) || {}).label) || p.arg), ""];
+  if (p.detail === "project") [text, raw] = [T.hNot, say((p.project || {}).problem) ? "" : p.arg];
   if (p.detail === "command") { if (p.missing) return null; [text, raw] = [T.missingNoCmd(p.arg.split(": ").pop()), ""]; }
   return h("div.reason", null, h("b", null, text), raw && h("small", null, raw.length > 300 ? raw.slice(0, 300) + "…" : raw));
 }
@@ -217,34 +218,42 @@ function project(p) {
   const pick = act(async () => { const r = await post("/pick", { text: T.pPickTitle, path: j.folder || "" }); if (r.path) await use(r.path); });
   const typed = h("input", { type: "text", spellcheck: false, autocomplete: "off", placeholder: "D:\\", "aria-label": T.pType });
   const problem = say(j.problem) && h("p.warn", null, say(j.problem));
-  const holds = h("details.holds", null, h("summary", null, T.pWho), h("dl", null, row(T.pWindows, T.pWindowsText), row(T.pRules, T.pRulesText), row(T.pNobody, T.pNobodyText)));
-  const title = h("h2", null, T.pTitle);
+  const own = j.kind === "plugin", title = h("h2", null, T.pTitle);
+  if (j.why) return h("section.box.pad.project", null, title, h("p.quiet", null, T.hWhy[j.why]));
+  const holds = h("details.holds", null, h("summary", null, T.pWho), h("dl", null, row(T.pWindows, T.pWindowsText),
+    (!own || p.tools.some(t => t.level === "auto")) && row(T.pRules, T.pRulesText), row(T.pNobody, own ? T.hNobodyText : T.pNobodyText)));
   if (j.busy) return h("section.box.pad.project", null, title, h("p.busy", null, T.pBusy[j.busy]),
     j.busy === "move" && h("div.buttons", null, h("button", { onclick: act(async () => { await post("/stop"); await refresh(true); }) }, T.pStop)));
-  if (j.state === "none") return h("section.box.pad.project", null, title, h("p.lead", null, T.pText), problem,
-    h("div.buttons", null, h("button.main", { onclick: pick }, T.pPick)),
+  if (j.state === "none") return h("section.box.pad.project", null, title, h("p.lead", null, own ? T.hText : T.pText), problem,
+    h("div.buttons", null, h("button.main", { onclick: pick }, T.pPick), (j.others || []).slice(0, 3).map(f => h("button", { onclick: act(() => use(f)) }, T.hSame(f)))),
     h("details.holds", null, h("summary", null, T.pType), h("form.typed", { onsubmit: act(async e => { e.preventDefault(); await use(typed.value); }) }, typed, h("button", { type: "submit" }, T.pUse))), holds);
   if (chosen === null || !(j.scenes || []).includes(chosen)) chosen = chosen === "" ? "" : j.scene || "";
   const scene = h("select", { "aria-label": T.pScene, onchange: e => { chosen = e.target.value; e.target.blur(); } }, h("option", { value: "" }, T.pEmpty), (j.scenes || []).map(n => h("option", { value: n, selected: n === chosen }, n)));
   const open = act(async () => { await post("/open", { path: scene.value }); await refresh(true); });
   const where = act(async () => { const r = await post("/pick", { text: T.pBlenderTitle, path: (j.blender || "").replace(/[^\\]+$/, "") }); if (r.path) { await post("/program", { path: r.path }); await refresh(true); } });
   const back = e => h("li", null, h("div", null, h("b", null, e.path), h("small", null, T.pWas[e.kind](e.to), " · ", h("span", { "data-ago": e.time }, ago(e.time)), " · ", size(e.size))),
-    h("button.small", { disabled: !!restoring, onclick: act(async () => { restoring = e.id; try { await post("/restore", { id: e.id }); toast(T.pRestored(e.path)); } finally { restoring = ""; } await refresh(true); }) }, T.pRestore));
-  const k = j.kept, inside = j.state === "open" || j.state === "mute", can = j.state === "closed" && j.blender;
+    h("button.small", { disabled: !!restoring, onclick: act(async () => { restoring = e.id; try { await post("/restore", { id: e.id }); toast(T.pRestored(e.path, !own)); } finally { restoring = ""; } await refresh(true); }) }, T.pRestore));
+  const old = k => k && h("details.kept", { open: keptOpen, ontoggle: e => { keptOpen = e.target.open; } }, h("summary", null, k.entries.length ? T.pKept(k.entries.length) : T.pKeptNone),
+    h("p.quiet", null, T.pKeptText(k.files, size(k.used)), k.skipped > 0 && ` ${T.pSkipped(k.skipped)}`), k.entries.length > 0 && h("ul.access.olds", null, k.entries.map(back)));
+  const warnings = [j.closed > 0 && h("p.warn", null, T.pLeft(j.closed, (j.left || []).join("、"), own)), (j.sees || []).length > 0 && h("p.warn", null, T.pSees(j.sees.join("、")))];
+  const where1 = line(T.pFolder, j.folder, h("button.small", { onclick: act(() => post("/show")) }, T.pShow));
+  if (own) return h(`section.box.pad.project.is-${j.state}`, null, title, where1,
+    h(`p.lead${j.state === "open" ? ".good" : ""}`, null, j.state === "open" ? j.quiet ? T.hOpenQuiet : T.hOpen : T.hClosed), problem,
+    h("div.quietly", null, toggle(T.hQuiet, j.quiet, on => post("/quiet", { on })), h("small", null, T.hQuietText)),
+    old(j.kept), warnings, holds,
+    h("div.buttons", null, h("button", { onclick: pick }, T.pOther), h("button.quiet", { onclick: () => ask(T.pEnd, T.hEndAsk, T.pEnd, () => use("")) }, T.pEnd)));
+  const inside = j.state === "open" || j.state === "mute", can = j.state === "closed" && j.blender;
   // The row stays when it has to wait, and says why.
   const wait = inside ? T.pWait.open : j.state === "other" ? j.loose ? T.pWait.other : T.pWait.taken : T.pWait.none;
   return h(`section.box.pad.project.is-${j.state}`, null, title,
-    line(T.pFolder, j.folder, h("button.small", { onclick: act(() => post("/show")) }, T.pShow)),
+    where1,
     line("Blender", j.blender || T.pNoBlender, h("button.small", { onclick: where }, j.blender ? T.pBlenderOther : T.pBlenderPick)),
     h(`p.lead${j.state === "open" ? ".good" : ""}`, null, j.state === "other" && !j.loose ? T.pTaken : j.state === "closed" && j.loose ? T.pState.yours : !j.blender && !inside ? T.pState.lost : T.pState[j.state]), problem,
     say(j.note) && h("p.note", null, say(j.note)),
     j.loose && !inside && h("div.warn.loose", null, h("p", null, T.pLoose(j.file)), h("button", { onclick: act(async () => { await post("/move"); await refresh(true); }) }, T.pMove), h("small", null, T.pMoveText)),
     h("div.buttons", null, can ? scene : h("select", { "aria-label": T.pScene, disabled: true }, h("option", null, wait)),
       h("button.main", { onclick: open, disabled: !can }, inside ? T.pOpened : T.pOpen)),
-    k && h("details.kept", { open: keptOpen, ontoggle: e => { keptOpen = e.target.open; } }, h("summary", null, k.entries.length ? T.pKept(k.entries.length) : T.pKeptNone),
-      h("p.quiet", null, T.pKeptText(k.files, size(k.used)), k.skipped > 0 && ` ${T.pSkipped(k.skipped)}`), k.entries.length > 0 && h("ul.access.olds", null, k.entries.map(back))),
-    j.closed > 0 && h("p.warn", null, T.pLeft(j.closed, (j.left || []).join("、"))),
-    (j.sees || []).length > 0 && h("p.warn", null, T.pSees(j.sees.join("、"))), holds,
+    old(j.kept), warnings, holds,
     h("div.buttons", null, h("button", { onclick: act(async () => { await post("/shortcut", { name: T.pShortcutName }); toast(T.pShortcutDone); }) }, T.pShortcut),
       h("button", { onclick: pick, disabled: inside }, T.pOther),
       h("button.quiet", { disabled: inside, onclick: () => ask(T.pEnd, T.pEndAsk, T.pEnd, () => use("")) }, T.pEnd)));
@@ -258,7 +267,9 @@ function details(p) {
   const remote = state.publicBase && `${state.publicBase}/${p.id}/mcp`;
   const copyBtn = v => h("button.small", { onclick: act(() => copy(v)) }, T.copy);
   const values = drafts[p.id] = drafts[p.id] || {};
-  const fields = settingFields(p.settings, values);
+  // While the plugin is held, the project folder is the one it works in.
+  const heldNow = p.project && p.project.kind === "plugin" && p.project.folder;
+  const fields = settingFields((p.settings || []).filter(s => !(heldNow && s.key === "folder")), values);
   const from = p.source || {}, own = from.kind !== "builtin";
   return [
     project(p),
