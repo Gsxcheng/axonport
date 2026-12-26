@@ -254,7 +254,21 @@ const TEXT = {
     gone: "The program has quit", goneHint: "You can close this page.",
   },
 };
+// What is different on a Mac. The page is only ever open on the computer that
+// the program runs on.
+const ON_MAC = {
+  zh: {
+    offlineHint: "从「应用程序」里打开 AxonPort，这个页面会自己接上。",
+    noSessionHint: "软件重启过，或者这个页面太久没用了。点下面的按钮，或者点屏幕顶上菜单栏里的图标。",
+    nProxyHint: "留空就跟随这台 Mac 的代理设置，填 direct 表示不用代理。插件联网也走它。",
+  },
+  en: {
+    offlineHint: "Open AxonPort from your Applications and this page goes on by itself.",
+    noSessionHint: "The program was restarted, or the page was not used for a long time. Use the button or the icon in the menu bar.",
+    nProxyHint: "Leave empty to follow the settings of this Mac; direct means none. Plugins use it too.",
+  },
+};
 const LANG = /^zh/i.test(navigator.language) ? "zh" : "en";
-const T = TEXT[LANG];
+const T = { ...TEXT[LANG], ...(/^Mac/.test(navigator.platform) ? ON_MAC[LANG] : {}) };
 // A manifest's text is a string or an object by language.
 const say = t => !t ? "" : typeof t === "string" ? t : t[LANG] || t.en || t.zh || Object.values(t)[0] || "";

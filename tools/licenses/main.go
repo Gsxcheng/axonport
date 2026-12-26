@@ -40,7 +40,7 @@ func run() error {
 	check := flag.Bool("check", false, "only compare")
 	flag.Parse()
 	mods := map[string]module{}
-	for _, sys := range []string{"windows", "linux"} {
+	for _, sys := range []string{"windows", "linux", "darwin"} {
 		c := exec.Command("go", "list", "-deps", "-json=ImportPath,Dir,Module", ".")
 		c.Env = append(os.Environ(), "GOOS="+sys, "GOARCH=amd64", "CGO_ENABLED=0")
 		c.Stderr = os.Stderr

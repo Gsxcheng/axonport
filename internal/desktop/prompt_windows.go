@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -96,7 +95,6 @@ const (
 	idOnce        = 101
 	idAlways      = 102
 	idText        = 103
-	guardFor      = 1200 * time.Millisecond // against a click meant for another window
 )
 
 // prompt is the window that is open; there is one at a time.
@@ -245,14 +243,6 @@ func Prompt(q Question, gone <-chan struct{}) (string, error) {
 		}
 	}
 }
-
-// The windows also end with these.
-const (
-	answerDetails = "details"
-	answerBack    = "back"
-)
-
-var queued atomic.Int32 // questions behind the one that shows
 
 func large(q Question, gone <-chan struct{}) (string, error) {
 	promptOnce.Do(registerPrompt)
