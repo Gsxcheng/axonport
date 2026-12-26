@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -67,8 +66,7 @@ func copyChecked(from, to, want string) error {
 	if fmt.Sprintf("%x", sha256.Sum256(b)) != want {
 		return errProof{errors.New("the file changed after the download")}
 	}
-	os.Remove(to)
-	return os.WriteFile(to, b, 0o755)
+	return put(b, to)
 }
 
 // rename waits a little for a virus scanner to let go.
@@ -86,7 +84,7 @@ func rename(from, to string) (err error) {
 func try(ctx context.Context, exe, version, data string) error {
 	ctx, cancel := context.WithTimeout(ctx, tryFor)
 	defer cancel()
-	c := exec.CommandContext(ctx, exe, TryFlag, "--data", data)
+	c := exec.CommandContext(ctx, program(exe), TryFlag, "--data", data)
 	c.WaitDelay = time.Second
 	var out bytes.Buffer
 	c.Stdout = &out
@@ -112,13 +110,13 @@ func try(ctx context.Context, exe, version, data string) error {
 // aside is where the running program's file goes. It stays there until the
 // next update, for whoever wants it back.
 func aside(exe string) string {
-	base := strings.TrimSuffix(exe, filepath.Ext(exe)) + ".old"
-	name := base + filepath.Ext(exe)
+	base, end := parted(exe)
+	name := base + end
 	for n := 2; ; n++ {
-		if os.Remove(name); !exists(name) {
+		if os.RemoveAll(name); !exists(name) {
 			return name
 		}
-		name = fmt.Sprintf("%s-%d%s", base, n, filepath.Ext(exe)) // it still runs
+		name = fmt.Sprintf("%s-%d%s", base, n, end) // it still runs
 	}
 }
 
@@ -181,7 +179,7 @@ func (u *Updater) Replace(p *Plan, args []string, files []string, h Handover) er
 // aways removes the file of a program that just ended.
 func aways(exe string) (err error) {
 	for i := range 20 {
-		if err = os.Remove(exe); err == nil || errors.Is(err, os.ErrNotExist) {
+		if err = os.RemoveAll(exe); err == nil {
 			return nil
 		}
 		time.Sleep(time.Duration(i+1) * 50 * time.Millisecond)
@@ -195,7 +193,8 @@ func start(exe string, args []string, h Handover) error {
 	if err != nil {
 		return err
 	}
-	c := exec.Command(exe, args...)
+	c := exec.Command(program(exe), args...)
+	apart(c)
 	c.Stdin = bytes.NewReader(append(in, '\n'))
 	out, err := c.StdoutPipe()
 	if err != nil {

@@ -10,7 +10,7 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -28,13 +28,41 @@ jobs:
           name: axonport-windows
           path: axonport.exe
 
+  # The app for the Mac, put together as for a release and opened, on both kinds
+  # of Mac.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.os == 'macos-15-intel'
+        run: go test ./...
+      - run: go run ./tools/release -mac -out dist
+      - run: |
+          ditto -x -k dist/axonport-macos.zip /Applications
+          open /Applications/AxonPort.app
+          curl -sS --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9191/api/hello
+          osascript -e 'quit app "AxonPort"'
+          for i in $(seq 20); do pgrep -x axonport || exit 0; sleep 1; done; exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: axonport-${{ matrix.os }}
+          path: dist
+
   # The plugins that we say we have tried, each started once by the program
   # itself, with the versions they name.
   market:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

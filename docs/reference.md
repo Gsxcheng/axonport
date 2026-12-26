@@ -2,12 +2,27 @@
 
 [English](reference.en.md) · [回到首页](../README.md)
 
+- [Mac 第一次打开](#mac-第一次打开)
 - [加插件](#加插件)
 - [从外面连](#从外面连)
 - [更新](#更新)
 - [安全](#安全)
 - [参数](#参数)
 - [从源码构建](#从源码构建)
+
+## Mac 第一次打开
+
+要 macOS 13 以上，苹果芯片和 Intel 的 Mac 都行。AxonPort 没有花钱买苹果的签名，所以第一次打开会被拦。放行一次就行：
+
+1. 解压，把 AxonPort 拖进「应用程序」。留在「下载」里的话，系统会从一个临时的地方运行它，它会提醒你先挪好。
+2. 打开它。系统说无法验证，点「完成」，别点「移到废纸篓」。
+3. 打开「系统设置 → 隐私与安全性」，往下找到提到 AxonPort 的那一行，点「仍要打开」，再确认一次。macOS 13 和 14 上也可以按住 Control 点它的图标，选「打开」。
+
+屏幕顶上的菜单栏里出现小脸图标，管理页面也会打开。这几步是苹果[自己写的办法](https://support.apple.com/zh-cn/102445)，只放行这一个软件，不用关掉系统的保护。以后在软件里点更新，不用再来一遍。
+
+插件头一次用到桌面、文稿、下载里的文件时，系统会问你准不准。更新以后可能会再问一次，因为没有苹果的签名，系统认不出新旧两版是同一个软件。
+
+不想用了：在图标的菜单里去掉「开机自动启动」的勾，退出，再删掉「应用程序」里的 AxonPort 和 `~/Library/Application Support/axonport`。
 
 ## 加插件
 
@@ -34,7 +49,7 @@
 
 ## 更新
 
-- 每 6 小时看一眼 GitHub 上有没有新版，有就在页面和托盘菜单里提示。你点「更新并重启」才装；也可以在「设置」里改成电脑空闲时自动更新，或者不检查。
+- 每 6 小时看一眼 GitHub 上有没有新版，有就在页面和图标的菜单里提示。你点「更新并重启」才装；也可以在「设置」里改成电脑空闲时自动更新，或者不检查。
 - 装之前会核对 GitHub 签的编译证明（[artifact attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations)），确认这个文件是 GitHub 用本仓库那个版本的代码编译的。对不上就不装，只换掉发布页上的文件骗不过它。
 - 旧版先把插件停好，把正在用的会话交给新版。新版启动不了或者没反应，会自动退回旧版，设置和 token 也恢复成更新前的样子。
 - 从 Git 地址装的插件有新版，会在列表上标出来。运行的命令没变，点一下就更新；变了会再给你看一遍。
@@ -47,7 +62,7 @@
 - **要放到公网，推荐在这个地址前面再加一层 Cloudflare Access**（或类似的登录），只放行你的客户端，例如 MCP Portal 的 service token。这样只拿到 token 的人也进不来。
 - 管理页面在另一个端口（9191），只能从托盘图标打开：图标给浏览器一张只能用一次的票，换来的会话存在你的浏览器里，刷新、换标签页都还在，软件退出就失效。别的网站、别的本机端口和经隧道来的请求都会被拒绝。
 - 从 Git 或压缩包加插件时只写文件，不运行里面的任何东西。带绝对路径、`..` 或怪名字的文件会让整个包被拒绝。
-- token 和加密设置在 Windows 上用 DPAPI 保存，只有同一个 Windows 用户能读；其他系统上靠文件权限。日志只记工具名和耗时，插件自己打印的内容会原样进日志。调用记录会存参数，本软件知道的 token 和加密设置会抹掉，名字像密码的参数也会抹掉，但写在代码里的密码认不出来。
+- token 和加密设置在 Windows 上用 DPAPI 保存，只有同一个 Windows 用户能读；Mac 和 Linux 上靠文件权限，只有你的账号能读。日志只记工具名和耗时，插件自己打印的内容会原样进日志。调用记录会存参数，本软件知道的 token 和加密设置会抹掉，名字像密码的参数也会抹掉，但写在代码里的密码认不出来。
 
 ## 参数
 
@@ -55,13 +70,13 @@
 | --- | --- | --- |
 | `--mcp-listen` | `AXONPORT_MCP_LISTEN` | `127.0.0.1:9192` |
 | `--admin-listen` | `AXONPORT_ADMIN_LISTEN` | `127.0.0.1:9191`，只能是 127.0.0.1 |
-| `--data` | `AXONPORT_DATA` | `%LOCALAPPDATA%\axonport` |
-| `--plugins` | `AXONPORT_PLUGINS` | 程序旁边的 `plugins` |
+| `--data` | `AXONPORT_DATA` | `%LOCALAPPDATA%\axonport`，Mac 上是 `~/Library/Application Support/axonport` |
+| `--plugins` | `AXONPORT_PLUGINS` | 程序旁边的 `plugins`，Mac 上在数据文件夹里 |
 | `--headless` | `AXONPORT_HEADLESS` | 没有托盘和弹窗，给服务器用 |
 | `--hidden` | | 第一次启动也不打开页面 |
 
 `AXONPORT_TOKEN_<插件>` 和 `AXONPORT_SET_<插件>_<设置>` 可以从外面给 token 和设置。
-程序旁边放一个 `axonport.local.json`（[例子](../axonport.local.example.json)），第一次启动会读进去，适合给自己的电脑预填。别提交它。
+程序旁边（Mac 上是数据文件夹里）放一个 `axonport.local.json`（[例子](../axonport.local.example.json)），第一次启动会读进去，适合给自己的电脑预填。别提交它。
 
 ## 从源码构建
 
@@ -70,6 +85,7 @@
 ```sh
 go test ./...
 GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
+go run ./tools/release -mac -out dist   # 在 Mac 上：做出 AxonPort.app 和它的压缩包
 ```
 
 插件市场的目录由 `.github/workflows/market.yml` 每小时更新一次，放在 `market` 分支上。GitHub 会在仓库 60 天没有动静后停掉定时任务，到 Actions 页面点一下就能恢复；停着的时候，软件会直接去问 GitHub。

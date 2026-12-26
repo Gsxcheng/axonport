@@ -1,5 +1,5 @@
 // Package dial is how this program reaches the internet: through the proxy the
-// user set, or the one Windows uses, and with mirrors for what plugins load.
+// user set, or the one the system uses, and with mirrors for what plugins load.
 package dial
 
 import (
@@ -139,4 +139,21 @@ func pick(server, scheme string) string {
 		}
 	}
 	return socks
+}
+
+// scutil brings what a Mac says about its proxies into the form that pick reads.
+func scutil(out string) string {
+	v := map[string]string{}
+	for l := range strings.Lines(out) {
+		if k, x, ok := strings.Cut(l, " : "); ok {
+			v[strings.TrimSpace(k)] = strings.TrimSpace(x)
+		}
+	}
+	var list []string
+	for _, k := range [][2]string{{"HTTP", "http"}, {"HTTPS", "https"}, {"SOCKS", "socks"}} {
+		if v[k[0]+"Enable"] == "1" && v[k[0]+"Proxy"] != "" && v[k[0]+"Port"] != "" {
+			list = append(list, k[1]+"="+net.JoinHostPort(v[k[0]+"Proxy"], v[k[0]+"Port"]))
+		}
+	}
+	return strings.Join(list, ";")
 }

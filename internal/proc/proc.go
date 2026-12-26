@@ -3,11 +3,14 @@
 package proc
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -50,10 +53,25 @@ func extraPath() []string {
 	if v := os.Getenv("ProgramFiles"); v != "" {
 		out = append(out, filepath.Join(v, "nodejs"))
 	}
-	if os.Getenv("LOCALAPPDATA") == "" {
-		out = append(out, "/usr/local/bin", "/opt/homebrew/bin")
+	if runtime.GOOS != "windows" {
+		// What the shell's settings add to PATH is not there for a program
+		// that the desktop starts.
+		out = append(out, "/usr/local/bin", "/opt/homebrew/bin", "/opt/local/bin")
+		if home, err := os.UserHomeDir(); err == nil {
+			out = append(out, filepath.Join(home, ".volta", "bin"), filepath.Join(home, ".bun", "bin"), filepath.Join(home, ".deno", "bin"))
+			if l, _ := filepath.Glob(filepath.Join(home, ".nvm", "versions", "node", "v*", "bin")); len(l) > 0 {
+				slices.SortFunc(l, func(a, b string) int { return cmp.Compare(major(a), major(b)) })
+				out = append(out, l[len(l)-1])
+			}
+		}
 	}
 	return out
+}
+
+// major is the number after the v in a folder of nvm.
+func major(dir string) (n int) {
+	fmt.Sscanf(filepath.Base(filepath.Dir(dir)), "v%d", &n)
+	return n
 }
 
 // Setup adds those folders to PATH, once, at program start.
