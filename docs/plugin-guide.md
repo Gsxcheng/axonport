@@ -112,13 +112,13 @@
 
 ## 关进项目文件夹
 
-Windows 上，用户可以把你的插件关进一个文件夹（见[项目文件夹](permissions.md#项目文件夹)）。不用你写什么，但有几件事会影响它能不能用：
+Windows 和 Mac 上，用户可以把你的插件关进一个文件夹（见[项目文件夹](permissions.md#项目文件夹)）。不用你写什么，但有几件事会影响它能不能用：
 
 - 只有主程序启动的插件（写了 `run`）能关，而且 `run.cwd` 要在插件文件夹里，或者不写。
 - 它在里面看到的 `${dir}` 是插件文件夹的一份副本；`${data}` 还是原来那个，可以写。
-- `HOME`、`USERPROFILE`、`APPDATA`、`TEMP` 和 uv、npm 的缓存都换成它单独的一份，所以读不到用户主目录里的配置和登录信息。需要的东西做成设置。
+- `HOME`、`USERPROFILE`、`APPDATA`、`TEMP`（Mac 上是 `HOME` 和 `TMPDIR`）和 uv、npm 的缓存都换成它单独的一份，所以读不到用户主目录里的配置和登录信息。需要的东西做成设置。
 - 没写 `cwd`、参数里也没提到插件文件夹里的文件时，工作目录就是项目文件夹。
-- Node.js 的插件在里面用 `child_process` 开别的程序时，`stdio` 只能用 `inherit`、`ignore` 或文件，用默认的 `pipe` 会报 `EPERM`。Python 没有这个问题。
+- Windows 上，Node.js 的插件在里面用 `child_process` 开别的程序时，`stdio` 只能用 `inherit`、`ignore` 或文件，用默认的 `pipe` 会报 `EPERM`。Python 没有这个问题，Mac 上也没有。
 - 设成 `ask` 的工具默认还是问，除非用户勾上「在里面做事不用问我」。
 
 ## 规矩

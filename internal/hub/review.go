@@ -210,7 +210,7 @@ func (h *Hub) note(r *runner, from Connection) string {
 	}
 	if c.Project != nil && h.projectable(p.ID) {
 		s += " The user keeps this work in one project folder: " + c.Project.Folder + ". Save everything there and nowhere else, with full paths. " +
-			"When Blender was started in that folder, Windows itself refuses to write anywhere else and to read the user's own folders, and in return code runs there without a window, also when it changes or deletes files in the folder; " +
+			"When Blender was started in that folder, " + holder() + " itself refuses to write anywhere else and to read the user's own folders, and in return code runs there without a window, also when it changes or deletes files in the folder; " +
 			"only network, installs and passwords still wait for the user. If something outside is refused, do not look for another way: tell the user which file is needed, and they can copy it into the folder. " +
 			"Keep originals that the user put there: work on a copy with another name."
 	}

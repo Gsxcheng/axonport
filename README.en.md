@@ -38,11 +38,11 @@ Ordinary modelling code passes by itself. "Always allow" remembers one kind of a
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-en-dark.png"><img src="docs/pictures/folder-en-light.png" alt="The project folder: free inside, held by Windows outside, old files can be had back" width="860"></picture>
 
-Choose a folder, and the AI does as it likes in there without a window. Files outside are **held by the system** (on Windows so far): it cannot change or delete them, and that does not rest on reading code. What it deletes or changes inside comes back with "Restore". No administrator rights needed.
+Choose a folder, and the AI does as it likes in there without a window. Files outside are **held by the system**: it cannot change or delete them, and that does not rest on reading code. What it deletes or changes inside comes back with "Restore". No administrator rights needed.
 
-Windows does not hold the network, so a held plugin can still go online. [What is held, and what is not →](docs/permissions.en.md#project-folder)
+The system does not hold the network, so a held plugin can still go online. [What is held, and what is not →](docs/permissions.en.md#project-folder)
 
-> In 0.8 this is for Blender. Git, Excel, Filesystem and others can be held too from the next version on.
+> In 0.8 only Blender on Windows can be held. The Mac, and plugins such as Git, Excel and files, come with the next version.
 
 ## The plugin market
 
@@ -73,11 +73,11 @@ The icon in the tray or menu bar opens the page again. To reach it from elsewher
 
 ## Where it stands
 
-This is an early version (v0.8), and the pictures show the next one in the making. The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates have been tried on GitHub's Macs, and for Windows only on a simulated one (Wine). Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
+This is an early version (v0.8), and the pictures show the next one in the making. The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows and Mac among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates have been tried on GitHub's Macs, and for Windows only on a simulated one (Wine). Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
 
 **It is not a perfect lock.** Code that you allow has all the rights of your account. The rules of auto can be got round and only save you clicks. [What this does not stop →](docs/permissions.en.md#what-this-does-not-stop)
 
-In the making: the project folder on the Mac. Planned: a server version with Docker and a login, the stateless protocol of MCP 2026-07-28, and a tray on Linux.
+Planned: a server version with Docker and a login, the stateless protocol of MCP 2026-07-28, and a tray on Linux.
 
 ## More
 

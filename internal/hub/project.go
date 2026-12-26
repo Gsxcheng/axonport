@@ -23,7 +23,7 @@ import (
 )
 
 // Project is a folder in which an AI may do as it likes, because the program
-// that works for it is kept in there by Windows.
+// that works for it is kept in there by the system.
 type Project struct {
 	Folder  string  `json:"folder"`
 	Cage    cage.ID `json:"cage"`
@@ -53,6 +53,7 @@ type Fence interface {
 	Open(id cage.ID, dir string) (left []string, err error) // left is what stays closed to it
 	Holds(id cage.ID, pid uint32) bool                      // any cage when id is empty
 	Add(id cage.ID, dir string, names []string) error
+	Lend(id cage.ID, path string) error // to read a program
 	Close(id cage.ID, dir string) error
 	Port(id cage.ID, port int) (cage.Port, error)
 	Room(id cage.ID) (string, error)
@@ -133,7 +134,7 @@ func whole(p string) string {
 func (h *Hub) fit(dir string) (string, error) {
 	dir = strings.Trim(strings.TrimSpace(dir), `"`)
 	if !filepath.IsAbs(dir) {
-		return "", problem("要写完整的文件夹地址，比如 D:\\项目\\房子。", `Write the whole address of the folder, such as D:\projects\house.`)
+		return "", problem("要写完整的文件夹地址，比如 "+by(`D:\项目\房子`, "/Users/你的用户名/项目/房子")+"。", "Write the whole address of the folder, such as "+by(`D:\projects\house`, "/Users/you/projects/house")+".")
 	}
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -142,24 +143,26 @@ func (h *Hub) fit(dir string) (string, error) {
 	if i, err := os.Stat(real); err != nil || !i.IsDir() {
 		return "", problem("这不是一个文件夹。", "This is not a folder.")
 	}
-	if filepath.Dir(real) == real {
+	if onMac && strings.EqualFold(filepath.Ext(real), ".app") {
+		return "", problem("这是一个软件，不是文件夹。", "This is a program and not a folder.")
+	}
+	if drive(real) {
 		return "", problem("不能选整个盘。在里面建一个文件夹，专门放这个项目。", "A whole drive is too much. Make a folder in it for this project.")
 	}
 	home, _ := os.UserHomeDir()
 	exe, _ := os.Executable()
-	hold := []string{home, h.opt.DataDir, h.opt.PluginsDir, filepath.Dir(exe), os.Getenv("SystemRoot"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramData"), os.Getenv("OneDrive")}
-	for _, d := range []string{"Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music", "AppData"} {
-		hold = append(hold, filepath.Join(home, d), filepath.Join(os.Getenv("OneDrive"), d))
-	}
+	hold, closed := crowded(home)
+	hold = append(hold, h.opt.DataDir, h.opt.PluginsDir, filepath.Dir(exe))
+	closed = append(closed, h.opt.DataDir, h.opt.PluginsDir)
 	for _, b := range h.projects.opened() {
-		hold = append(hold, filepath.Dir(b.Exe))
+		hold = append(hold, blender.Home(b.Exe))
 	}
 	for _, d := range hold {
 		if d != "" && filepath.IsAbs(d) && within(whole(d), real) {
 			return "", problem("这个文件夹太大，里面有别的东西。选一个专门放这个项目的文件夹。", "This folder holds other things as well. Choose one that is only for this project.")
 		}
 	}
-	for _, d := range []string{h.opt.DataDir, h.opt.PluginsDir, filepath.Join(home, "AppData"), os.Getenv("SystemRoot"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramData")} {
+	for _, d := range closed {
 		if d != "" && filepath.IsAbs(d) && within(real, whole(d)) {
 			return "", problem("这里是放软件和系统文件的地方，换一个文件夹。", "This is a place for programs and the system. Choose another folder.")
 		}
@@ -288,11 +291,15 @@ func (h *Hub) ready(id string, p *Project, need ...string) error {
 		return err
 	}
 	p.Closed, p.Left = len(left), slices.Clip(left[:min(3, len(left))])
-	// Windows' own folders of the user are out of reach in there, so it gets
-	// its own. Graphics drivers keep the shaders they have built in them, and
-	// without that every start of Blender would build all of them again.
+	// The user's own folders are out of reach in there, so it gets others.
+	// Graphics drivers keep the shaders they have built in them, and without
+	// that every start of Blender would build all of them again.
 	mine := h.home(id, p)
-	for _, d := range []string{h.exchange(id, p), filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "Roaming")} {
+	dirs := []string{h.exchange(id, p), mine}
+	if !onMac {
+		dirs = append(dirs, filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "Roaming"))
+	}
+	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return err
 		}
@@ -308,6 +315,11 @@ func (h *Hub) ready(id string, p *Project, need ...string) error {
 	}
 	if _, err := k.Look(); err != nil {
 		return err
+	}
+	for _, n := range need {
+		if l := loan(n); l != "" {
+			h.opt.Fence.Lend(p.Cage, l) // when it does not help, the trial says so
+		}
 	}
 	return h.check(id, p, need)
 }
@@ -418,14 +430,15 @@ func (h *Hub) check(id string, p *Project, need []string) error {
 	if _, err := h.opt.Fence.Open(p.Cage, dir); err != nil {
 		return err
 	}
-	out, code, err := h.opt.Fence.Run(p.Cage, []string{mine, TrialFlag, string(b)}, dir, map[string]string{"TEMP": h.exchange(id, p), "TMP": h.exchange(id, p)}, 30*time.Second)
+	defer h.opt.Fence.Close(p.Cage, dir)
+	out, code, err := h.opt.Fence.Run(p.Cage, []string{mine, TrialFlag, string(b)}, dir, moved(h.home(id, p), h.exchange(id, p)), 30*time.Second)
 	var seen Seen
 	if err == nil && code == 0 {
 		err = json.Unmarshal([]byte(out), &seen)
 	}
 	if err != nil || code != 0 {
 		h.Log.Print(fmt.Sprintf("%s: the project folder does not hold: %v, %d, %s", id, err, code, strings.TrimSpace(out)))
-		return problem("试了一下，Windows 在这台电脑上没能把它关在文件夹里，所以没有启用。原因在日志里。", "A trial showed that Windows does not keep it in the folder on this computer, so it was not switched on. The log has the reason.")
+		return problem("试了一下，"+holder()+" 在这台电脑上没能把它关在文件夹里，所以没有启用。原因在日志里。", "A trial showed that "+holder()+" does not keep it in the folder on this computer, so it was not switched on. The log has the reason.")
 	}
 	if len(seen.Lacks) > 0 {
 		return lacks(seen.Lacks[0])
@@ -435,7 +448,7 @@ func (h *Hub) check(id string, p *Project, need []string) error {
 }
 
 // free says whether everything that a plugin's program does now is held in the
-// project folder, with a copy of what is there. Then only what Windows does
+// project folder, with a copy of what is there. Then only what the system does
 // not hold is worth a question.
 func (h *Hub) free(r *runner) bool {
 	id := r.id()

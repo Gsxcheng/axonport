@@ -7,6 +7,7 @@ The page shows the part of a version in the language of its reader, so write bot
 
 ### 中文
 - 有 Mac 版了，苹果芯片和 Intel 的都行，macOS 13 以上。菜单栏图标、管理页面、说人话的弹窗、开机启动、点一下就更新，和 Windows 上一样。没有花钱买苹果的签名，第一次打开要多点一下，步骤写在说明里。
+- Mac 上也能把插件关进项目文件夹，包括 Blender：由 macOS 自带的沙箱管住，不用管理员权限。
 - 项目文件夹选一次就不用再管：AI 要用 Blender 而它没开着时，软件自己在文件夹里打开它，并带上你上次打开的文件。「调用记录」里能看到。
 - 免安装的 Blender 也找得到：见过一次就记住；找不到时在页面上选一次位置。
 - 能放一个快捷方式到桌面，双击打开的就是关在文件夹里的 Blender。
@@ -21,6 +22,7 @@ The page shows the part of a version in the language of its reader, so write bot
 
 ### English
 - There is a version for the Mac, for Apple silicon and Intel, from macOS 13. The icon in the menu bar, the page, the window that asks in plain words, starting at login and updating with one click are the same as on Windows. It has no paid signature from Apple, so the first opening takes one more step; the guide shows it.
+- Plugins can be kept in a project folder on a Mac as well, Blender among them: the sandbox of macOS holds them, without an administrator.
 - Choose the project folder once, and that is all: when an AI needs Blender and none is open, it opens in the folder by itself, with the file that you had open last. The record of calls shows it.
 - A portable Blender is found too. It is remembered once it has been seen, and you can point to it on the page.
 - A shortcut on the desktop opens the Blender that is kept in the folder.

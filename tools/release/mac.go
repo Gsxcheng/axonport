@@ -61,7 +61,7 @@ const info = `<?xml version="1.0" encoding="UTF-8"?>
 
 // asks are the reasons that the system shows when it asks the user.
 var asks = [][3]string{
-	{"NSDesktopFolderUsageDescription", "A plugin that you turned on wants to use files there.", "你打开的一个插件要用那里的文件。"},
+	{"NSDesktopFolderUsageDescription", "For a shortcut that you asked for, or a plugin that you turned on.", "要放你点的快捷方式，或者你打开的一个插件要用那里的文件。"},
 	{"NSDocumentsFolderUsageDescription", "A plugin that you turned on wants to use files there.", "你打开的一个插件要用那里的文件。"},
 	{"NSDownloadsFolderUsageDescription", "A plugin that you turned on wants to use files there.", "你打开的一个插件要用那里的文件。"},
 	{"NSRemovableVolumesUsageDescription", "A plugin that you turned on wants to use files there.", "你打开的一个插件要用那里的文件。"},

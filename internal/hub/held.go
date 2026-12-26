@@ -89,7 +89,7 @@ func (h *Hub) base(id string, p *Project) string {
 }
 
 // sharing says whether another plugin works in the same project folder. They
-// have one cage then, because Windows keeps one set of rights for a file.
+// have one cage then, because the system keeps one set of rights for a file.
 func (h *Hub) sharing(id string, c cage.ID) bool {
 	for other, p := range h.projectsNow() {
 		if other != id && p.Cage == c {
@@ -337,12 +337,14 @@ func (h *Hub) heldSpec(pl *plugin.Plugin, p *Project, v plugin.Vars, env map[str
 		c.Cwd = now.Folder
 	}
 	at := func(n ...string) string { return filepath.Join(append([]string{base}, n...)...) }
-	tmp := h.exchange(pl.ID, &now)
+	maps.Copy(env, moved(home, h.exchange(pl.ID, &now)))
 	maps.Copy(env, map[string]string{
-		"TEMP": tmp, "TMP": tmp, "HOME": home, "USERPROFILE": home, "LOCALAPPDATA": filepath.Join(home, "AppData", "Local"), "APPDATA": filepath.Join(home, "AppData", "Roaming"),
 		"UV_CACHE_DIR": at("cache", "uv"), "UV_PYTHON_INSTALL_DIR": at("cache", "python"), "UV_TOOL_DIR": at("cache", "tools"), "UV_PYTHON_PREFERENCE": "only-managed", "UV_NO_CONFIG": "1",
-		"npm_config_cache": at("cache", "npm"), "npm_config_prefix": at("cache", "node"), "PYTHONPATH": at("py"),
+		"npm_config_cache": at("cache", "npm"), "npm_config_prefix": at("cache", "node"),
 	})
+	if !onMac {
+		env["PYTHONPATH"] = at("py")
+	}
 	maps.Copy(env, c.Env)
 	return proc.Spec{Command: exe, Args: c.Args, Dir: c.Cwd, Env: env, Enter: func(x *exec.Cmd) (func(), error) { return h.opt.Fence.Enter(now.Cage, x) }}, nil
 }
@@ -443,7 +445,7 @@ func (h *Hub) heldNote(p *plugin.Plugin) string {
 		return ""
 	}
 	return "On this computer the program behind these tools is kept in one project folder: " + pr.Folder + ". Use full paths in that folder for every file. " +
-		"Windows refuses to write anywhere else and to read the user's own folders. If something outside is refused, do not look for another way: " +
+		holder() + " refuses to write anywhere else and to read the user's own folders. If something outside is refused, do not look for another way: " +
 		"tell the user which file is needed, and they can copy it into the folder."
 }
 
@@ -491,6 +493,7 @@ func (h *Hub) others(id string) (out []string) {
 
 // lacks turns the name of a program that the cage cannot read into words.
 func lacks(exe string) error {
-	return problem("它要用的程序装在只有你自己能打开的文件夹里（"+exe+"），关进去就用不了。把那个程序装给「所有用户」，再选一次文件夹。",
-		fmt.Sprintf("The program that it needs is in a folder that only you can open (%s), so it cannot be used in there. Install that program for all users, then choose the folder again.", exe))
+	return problem("它要用的程序装在只有你自己能打开的文件夹里（"+exe+"），关进去就用不了。"+by("把那个程序装给「所有用户」", "把它改装到大家都能用的地方：软件放进「应用程序」，命令行的用 Homebrew 装")+"，再选一次文件夹。",
+		fmt.Sprintf("The program that it needs is in a folder that only you can open (%s), so it cannot be used in there. %s, then choose the folder again.", exe,
+			by("Install that program for all users", "Put it where everybody can use it: an app in Applications, a command from Homebrew")))
 }

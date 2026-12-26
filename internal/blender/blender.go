@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,9 +16,28 @@ import (
 
 var numbered = regexp.MustCompile(`^(\d+)\.(\d+)$`)
 
-// Version is the folder next to the program that carries its version, such as 5.2.
+// onMac is changed by tests: a Blender there is an app, a folder that looks
+// like one file.
+var onMac = runtime.GOOS == "darwin"
+
+func program() string {
+	if onMac {
+		return "Blender"
+	}
+	return "blender.exe"
+}
+
+// share is the folder with what comes with the program.
+func share(exe string) string {
+	if onMac {
+		return filepath.Join(filepath.Dir(filepath.Dir(exe)), "Resources")
+	}
+	return filepath.Dir(exe)
+}
+
+// Version is the folder of the program that carries its version, such as 5.2.
 func Version(exe string) string {
-	l, err := os.ReadDir(filepath.Dir(exe))
+	l, err := os.ReadDir(share(exe))
 	if err != nil {
 		return ""
 	}
@@ -42,7 +62,31 @@ func newer(a, b string) bool {
 // Is says whether exe is a Blender program.
 func Is(exe string) bool {
 	i, err := os.Stat(exe)
-	return err == nil && i.Mode().IsRegular() && strings.EqualFold(filepath.Base(exe), "blender.exe") && Version(exe) != ""
+	return err == nil && i.Mode().IsRegular() && strings.EqualFold(filepath.Base(exe), program()) && Version(exe) != ""
+}
+
+// At is the program at a place that the user points to: the program itself,
+// the app, or the folder that it is in.
+func At(path string) string {
+	switch {
+	case onMac && strings.EqualFold(filepath.Ext(path), ".app"):
+		return inApp(path)
+	case onMac && !Is(path):
+		return newest([]string{path}, func(string) bool { return true })
+	case !onMac && !strings.EqualFold(filepath.Base(path), program()):
+		return filepath.Join(path, program())
+	}
+	return path
+}
+
+func inApp(app string) string { return filepath.Join(app, "Contents", "MacOS", program()) }
+
+// Home is what the user knows as Blender: the app, or the folder it is in.
+func Home(exe string) string {
+	if onMac {
+		return filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	}
+	return filepath.Dir(exe)
 }
 
 // newest finds the latest Blender that ok lets through in folders whose names
@@ -56,7 +100,11 @@ func newest(places []string, ok func(string) bool) (best string) {
 				continue
 			}
 			d := filepath.Join(dir, e.Name())
-			if p := filepath.Join(d, "blender.exe"); Is(p) && ok(p) && (best == "" || newer(Version(p), Version(best))) {
+			p := filepath.Join(d, program())
+			if onMac {
+				p = inApp(d)
+			}
+			if Is(p) && ok(p) && (best == "" || newer(Version(p), Version(best))) {
 				best = p
 			}
 			if deeper {
@@ -73,7 +121,11 @@ func newest(places []string, ok func(string) bool) (best string) {
 // Settings is the folder with the user's settings and add-ons, or nothing when
 // Blender was never used.
 func Settings(exe, appData string) string {
-	for _, d := range []string{filepath.Join(filepath.Dir(exe), "portable"), filepath.Join(appData, "Blender Foundation", "Blender", Version(exe))} {
+	mine := filepath.Join(appData, "Blender Foundation", "Blender")
+	if onMac {
+		mine = filepath.Join(appData, "Blender")
+	}
+	for _, d := range []string{filepath.Join(share(exe), "portable"), filepath.Join(mine, Version(exe))} {
 		if i, err := os.Stat(d); err == nil && i.IsDir() && Version(exe) != "" {
 			return d
 		}

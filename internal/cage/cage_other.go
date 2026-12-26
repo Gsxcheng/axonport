@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package cage
 
@@ -12,6 +12,7 @@ const Supported = false
 func (ID) Open(string) ([]string, error) { return nil, ErrUnsupported }
 func (ID) Close(string) error            { return ErrUnsupported }
 func (ID) Add(string, []string) error    { return ErrUnsupported }
+func (ID) Lend(string) error             { return ErrUnsupported }
 func (ID) Start([]string, string, map[string]string) (int, error) {
 	return 0, ErrUnsupported
 }

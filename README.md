@@ -38,11 +38,11 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-zh-dark.png"><img src="docs/pictures/folder-zh-light.png" alt="项目文件夹：在里面不用问，外面由 Windows 挡住，旧文件能找回" width="860"></picture>
 
-选一个文件夹，AI 在里面随便做，不弹窗。文件夹外面的文件，**由系统挡住**（现在是 Windows 版），它改不了也删不掉，不靠猜代码。里面删掉、改掉的，还能点「恢复」找回来。不需要管理员权限。
+选一个文件夹，AI 在里面随便做，不弹窗。文件夹外面的文件，**由系统挡住**，它改不了也删不掉，不靠猜代码。里面删掉、改掉的，还能点「恢复」找回来。不需要管理员权限。
 
-联网不归 Windows 管，关进去的插件照样能上网。[管得住什么、管不住什么 →](docs/permissions.md#项目文件夹)
+联网不归系统管，关进去的插件照样能上网。[管得住什么、管不住什么 →](docs/permissions.md#项目文件夹)
 
-> 0.8 里能关的是 Blender。Git、Excel、文件夹等插件也能关，要等下一版。
+> 0.8 里能关的是 Windows 上的 Blender。Mac，还有 Git、Excel、文件夹等插件，要等下一版。
 
 ## 插件市场
 
@@ -73,11 +73,11 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 ## 现在到哪一步
 
-早期版本（v0.8），截图是开发中的下一版。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新功能在 GitHub 的 Mac 上试过，Windows 的只在模拟的环境（Wine）里试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
+早期版本（v0.8），截图是开发中的下一版。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 和 Mac 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新功能在 GitHub 的 Mac 上试过，Windows 的只在模拟的环境（Wine）里试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
 
 **它不是万能的锁。** 你点了允许的代码，就有你这个账号的全部权限；自动审批的规则能被绕过，只是帮你少点几下。[挡不住什么 →](docs/permissions.md#挡不住什么)
 
-正在做：Mac 上的项目文件夹。之后想做：Docker 服务器版（管理界面加登录）、MCP 2026-07-28 的无状态协议、Linux 的托盘。
+之后想做：Docker 服务器版（管理界面加登录）、MCP 2026-07-28 的无状态协议、Linux 的托盘。
 
 ## 更多
 

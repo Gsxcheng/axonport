@@ -43,9 +43,9 @@ For tools that run Python code. There is nothing to set up, no model is called, 
 
 ## Project folder
 
-> In 0.8 this is for Blender only, and you open Blender from the page yourself. Opening by itself, and other plugins, come with the next version.
+> In 0.8 this is for Blender on Windows only, and you open Blender from the page yourself. Opening by itself, other plugins and the Mac come with the next version.
 
-To end most of the questions, choose a project folder on the plugin's page (Windows only). In there the AI may make, change and delete files without asking, and what it saves goes there. Blender first, [other plugins](#other-plugins) after that.
+To end most of the questions, choose a project folder on the plugin's page, on Windows or a Mac. In there the AI may make, change and delete files without asking, and what it saves goes there. Blender first, [other plugins](#other-plugins) after that.
 
 Press "Choose a folder…" and pick one for this project. That is all there is to do. From then on:
 
@@ -53,11 +53,11 @@ Press "Choose a folder…" and pick one for this project. That is all there is t
 - **To open it yourself**, choose a file on the page and press the button there, or put a shortcut on the desktop.
 - **A Blender that you open in the usual way is not held** and still asks. The page says so, and one button moves it into the folder. Blender asks about unsaved work first, and a file that lies elsewhere is copied, never moved.
 
-This does not rest on reading code. That Blender runs under a restricted Windows identity to which only this folder is open. Before each start a trial has to show that this holds, or it is not used.
+This does not rest on reading code but on the rights that the system gives. On Windows, that Blender runs under a restricted identity to which only this folder is open; a Mac has a sandbox of its own, with [a few differences](#on-a-mac). Before each start a trial has to show that this holds, or it is not used.
 
 | Held by | What |
 | --- | --- |
-| Windows | It cannot make, change or delete any file outside the folder. Your desktop, documents, downloads and browser data are usually out of sight too; a trial before each start finds out, and the page lists what can be seen. It cannot start with Windows or put itself into other programs. The same goes for whatever it starts, and for hidden code |
+| The system | It cannot make, change or delete any file outside the folder. Your desktop, documents, downloads and browser data are usually out of sight too; a trial before each start finds out, and the page lists what can be seen. It cannot start with Windows or put itself into other programs. The same goes for whatever it starts, and for hidden code |
 | The rules, which ask you | Going online, installing, reading passwords, writing files that can be run, and tools that you set to ask. Rules only read the text of the code, so **hidden network use goes unseen** |
 | Nobody | It can read files on other drives that everyone on this computer may read, close other programs and read the clipboard. What was not saved in the open scene cannot be had back |
 
@@ -65,7 +65,7 @@ This does not rest on reading code. That Blender runs under a restricted Windows
 
 - This Blender uses a copy of your settings and add-ons. Settings changed in it are gone when it closes.
 - It cannot save elsewhere: "Save as" to the desktop fails.
-- Any local NTFS drive will do, and administrator rights are not needed. The folder gets one more entry in its permissions, which "Stop using it" takes away again.
+- Administrator rights are not needed. On Windows any local NTFS drive will do, and the folder gets one more entry in its permissions, which "Stop using it" takes away again.
 - Files that you did not make, such as those of an administrator, cannot be opened to it. The page lists them; make a copy of your own.
 
 ### Other plugins
@@ -74,17 +74,27 @@ Choose a folder on the plugin's page, or the same one as Blender's. Here it is t
 
 | Plugin | Can it be held |
 | --- | --- |
-| Filesystem, Git, Excel, Memory, Time | Yes, and it works in there without asking. Each was tried on real Windows, on C: and on a second drive |
-| Fetch | Yes, but it still asks about each address, because Windows does not hold the network |
+| Filesystem, Git, Excel, Memory, Time | Yes, and it works in there without asking. Each was tried on real Windows and on real Macs |
+| Fetch | Yes, but it still asks about each address, because the system does not hold the network |
 | Other people's plugins | Any that this program starts. They still ask about what they want to ask, until you tick "It need not ask me in there" |
 | OpenChatCut, App Sandbox | No. You open those programs yourself |
 | Telegram | No. It runs in a folder of its own, where its sign-in is too |
 
 - A plugin with a "folder" setting, such as Git, uses the project folder while it is held.
-- What it uses (Python, packages) is downloaded once more into a folder under `C:\ProgramData\axonport-…` that only you and it can open. "Stop using it" removes that.
+- What it uses (Python, packages) is downloaded once more into a folder under `C:\ProgramData\axonport-…` (on a Mac, `~/Library/Application Support/axonport-rooms`) that only you and it can open. "Stop using it" removes that.
 - **Nobody holds the network.** A held plugin can go online, and direct other programs that are open on this computer.
-- Programs that it needs, such as Node.js, have to be installed for all users. The page says when one is out of reach. uv needs nothing: it gets a copy.
-- A held plugin written for Node.js cannot start another program and read what it prints. Windows does not allow it, and the plugin reports "EPERM".
+- On Windows, programs that it needs, such as Node.js, have to be installed for all users. The page says when one is out of reach. uv needs nothing: it gets a copy.
+- On Windows, a held plugin written for Node.js cannot start another program and read what it prints. Windows does not allow it, and the plugin reports "EPERM".
+
+### On a Mac
+
+It is used in the same way. What holds the plugin is the sandbox that macOS comes with. It needs no administrator and changes nothing on the folder. The differences:
+
+- **It sees less.** Nothing in your home folder can be read (desktop, documents, downloads, pictures, other projects), and no external drive. It can read installed apps and the files of the system.
+- **It cannot have others do it.** It cannot direct Finder or Terminal, open other apps, start things at login or end your programs.
+- **Blender is looked for in Applications**, or you choose it once on the page. Blender 5 comes for Apple silicon only.
+- The sandbox is started with `sandbox-exec`. Apple calls that command deprecated, but every macOS has it. Should it go or stop holding one day, the trial before each start fails and the page says why; nothing is let out quietly.
+- A program that it needs may lie in your own folders, such as Node.js from nvm or fnm: it can read the folder of that one program and not change it. The page says when one is out of reach; the same program from Homebrew works then.
 
 ## Leaving it to the other side
 

@@ -186,7 +186,8 @@ func Alert(message string) {
 
 var picking sync.Mutex
 
-// PickFolder has the user choose a folder in a window of the system.
+// PickFolder has the user choose a folder in a window of the system. An app,
+// which is a folder too, may be chosen as well.
 func PickFolder(title, start string) (path string, err error) {
 	if !picking.TryLock() {
 		return "", syscall.EBUSY
@@ -195,7 +196,8 @@ func PickFolder(title, start string) (path string, err error) {
 	do(func() {
 		p := send(class("NSOpenPanel"), "openPanel")
 		send(p, "setCanChooseDirectories:", true)
-		send(p, "setCanChooseFiles:", false)
+		send(p, "setCanChooseFiles:", true)
+		send(p, "setAllowedFileTypes:", send(class("NSArray"), "arrayWithObject:", text("app")))
 		send(p, "setCanCreateDirectories:", true)
 		send(p, "setMessage:", text(title))
 		if start != "" {
@@ -281,6 +283,3 @@ func KeepLoginStart(command []string) error {
 }
 
 func MoveLoginStart(_, _ []string) error { return nil } // there were no earlier builds here
-
-// Shortcut is not there yet.
-func Shortcut(name, exe, args, icon string) error { return errors.ErrUnsupported }
