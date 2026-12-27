@@ -66,7 +66,7 @@
 
 ## 整个 MCP 目录
 
-「发现」里除了我们接的和作者自己放的，还有整个官方 MCP 目录，从下一版开始有。
+「发现」里除了我们接的和作者自己放的，还有整个官方 MCP 目录。
 
 - 内容来自[官方 MCP 目录](https://registry.modelcontextprotocol.io)（Official MCP Registry）。那里登记的数据是公有领域（CC0），本项目和它没有隶属关系。
 - [`catalogue.yml`](../.github/workflows/catalogue.yml) 每天去取一次，放在 `catalogue` 分支上，也带证明。软件不直接问官方目录，因为它希望由市场来汇总。

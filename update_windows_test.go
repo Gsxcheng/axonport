@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -22,7 +23,8 @@ import (
 
 // TestUpdate builds the program in several versions and lets one update
 // itself: to one that works, to one that crashes and to one that never
-// answers. It needs UPDATE, because it takes some minutes.
+// answers. It needs UPDATE, because it takes some minutes. OLD is the source
+// of a released version: that one comes first then, as on people's computers.
 func TestUpdate(t *testing.T) {
 	if os.Getenv("UPDATE") == "" {
 		t.Skip("UPDATE is not set")
@@ -57,11 +59,12 @@ func TestUpdate(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	build := func(version, breaks string) *file {
+	build := func(src, version, breaks string) *file {
 		t.Helper()
 		out := filepath.Join(root, version+".exe")
 		c := exec.Command("go", "build", "-tags", "tryout", "-o", out, "-ldflags",
 			"-H windowsgui -X main.version="+version+" -X hub.local/internal/update.from="+srv.URL+" -X hub.local/internal/update.breaks="+breaks, ".")
+		c.Dir = src
 		if o, err := c.CombinedOutput(); err != nil {
 			t.Fatal(err, string(o))
 		}
@@ -71,16 +74,45 @@ func TestUpdate(t *testing.T) {
 		}
 		return &file{version, b}
 	}
+	old, base := os.Getenv("OLD"), "0.0.1"
+	if old != "" {
+		copied := filepath.Join(root, "old")
+		if err := os.CopyFS(copied, os.DirFS(old)); err != nil {
+			t.Fatal(err)
+		}
+		old = copied
+		base = asReleased(t, old)
+	}
+	first := build(old, base, "")
 	dir, data := filepath.Join(root, "我的 软件"), filepath.Join(root, "data")
 	os.MkdirAll(dir, 0o755)
 	os.MkdirAll(data, 0o700)
 	exe := filepath.Join(dir, "axonport.exe")
-	if err := os.WriteFile(exe, build("0.9.0", "").b, 0o755); err != nil {
+	if err := os.WriteFile(exe, first.b, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// It updates by itself when nothing is going on, by the same steps as after
 	// a click.
 	os.WriteFile(filepath.Join(data, "update.json"), []byte(`{"mode":"auto"}`), 0o600)
+	// What people have set, which has to be there afterwards.
+	settings := map[string]string{
+		"config.json":  `{"publicBase":"https://mine.example","plugins":{"blender":{"connections":[{"id":"4a6f2a26243e7e9c","name":"My AI"}]}}}`,
+		"secrets.json": `{"tokens":{"blender":"the token","blender/4a6f2a26243e7e9c":"another"}}`,
+	}
+	for name, b := range settings {
+		os.WriteFile(filepath.Join(data, name), []byte(b), 0o600)
+	}
+	same := func() bool {
+		for name, was := range settings {
+			b, _ := os.ReadFile(filepath.Join(data, name))
+			var x, y any
+			if json.Unmarshal(b, &x) != nil || json.Unmarshal([]byte(was), &y) != nil || !reflect.DeepEqual(x, y) {
+				t.Logf("%s: %s", name, b)
+				return false
+			}
+		}
+		return true
+	}
 	up := func() bool {
 		c := http.Client{Timeout: time.Second}
 		r, err := c.Get("http://" + page + "/api/hello")
@@ -137,7 +169,7 @@ func TestUpdate(t *testing.T) {
 		}
 		go c.Wait()
 		away, was := time.Duration(0), false
-		for end := time.Now().Add(2 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(4 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
 			ok := up()
 			if was && !ok {
 				from := time.Now()
@@ -171,18 +203,64 @@ func TestUpdate(t *testing.T) {
 		return away
 	}
 
-	away := round(build("0.9.1", ""), func(k kept) bool { return k.Done != nil && k.Done.To == "0.9.1" })
-	if v := version(); v != "0.9.1" {
-		t.Errorf("it is %s", v)
-	}
-	t.Log("0.9.0 to 0.9.1: away for", away.Round(100*time.Millisecond))
-	for _, how := range []string{"crash", "hang"} {
-		end()
-		next := map[string]string{"crash": "0.9.2", "hang": "0.9.3"}[how]
-		away := round(build(next, how), func(k kept) bool { return k.Failed != nil && k.Failed.Version == next })
-		if v := version(); v != "0.9.1" {
-			t.Errorf("%s: it is %s", how, v)
+	was := base
+	for i, how := range []string{"crash", "hang", "", "crash", "hang"} {
+		next := fmt.Sprintf("0.99.%d", i)
+		away := round(build("", next, how), func(k kept) bool {
+			return how != "" && k.Failed != nil && k.Failed.Version == next || how == "" && k.Done != nil && k.Done.To == next
+		})
+		if how == "" {
+			t.Logf("%s to %s: away for %s", was, next, away.Round(100*time.Millisecond))
+			was = next
+		} else {
+			t.Logf("%s to %s (%s): back after %s, %v", was, next, how, away.Round(100*time.Millisecond), now().Failed.Why)
 		}
-		t.Logf("%s (%s): back after %s, %v", next, how, away.Round(100*time.Millisecond), now().Failed.Why)
+		if v := version(); v != was {
+			t.Errorf("%q: it is %s, not %s", how, v, was)
+		}
+		if !same() {
+			t.Errorf("%q: the settings are not what they were", how)
+		}
+		end()
 	}
+}
+
+// asReleased makes the source of a released version take its updates from the
+// server of this test. 0.8.0 also needs an icon beside the clock to end, and
+// the Windows of GitHub's machines takes none, so it is let go without. The
+// rest stays as it is.
+func asReleased(t *testing.T, src string) string {
+	t.Helper()
+	change := func(name string, pairs ...string) {
+		t.Helper()
+		f := filepath.Join(src, filepath.FromSlash(name))
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for i := 0; i < len(pairs); i += 2 {
+			if strings.Count(s, pairs[i]) != 1 {
+				t.Fatalf("%s does not say %q once", name, pairs[i])
+			}
+			s = strings.Replace(s, pairs[i], pairs[i+1], 1)
+		}
+		if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("internal/update/updater.go",
+		"\nconst (\n\tfirst", "\nvar from, breaks string\n\nconst (\n\tfirst",
+		"first = 20 * time.Second", "first = 3 * time.Second",
+		"opt.From = Page", "opt.From = from",
+		"opt.Prove = prove", "opt.Prove = func([]byte, string, string) error { return nil }")
+	change("internal/desktop/desktop_windows.go",
+		"\tsystray.Run(func() {", "\tgo func() { t.Ready(); <-quit; systray.Quit() }()\n\tsystray.Run(func() {")
+	b, err := os.ReadFile(filepath.Join(src, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(b), "\nvar version = \"")
+	v, _, _ := strings.Cut(rest, "\"")
+	return v
 }
