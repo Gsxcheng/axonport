@@ -35,6 +35,9 @@ func newHubs(t *testing.T) *hubs { // not parallel: it replaces the addresses
 	a, r, c, f := API, Raw, CDN, fetch.GitHub
 	API, Raw, CDN, fetch.GitHub = s.URL+"/api", s.URL+"/raw", s.URL+"/cdn", s.URL
 	t.Cleanup(func() { s.Close(); API, Raw, CDN, fetch.GitHub = a, r, c, f; dial.Set(dial.Settings{}) })
+	n, p, x, y := NPMCounts, PyPICounts, npmPause, pypiPause // nobody there knows any downloads
+	NPMCounts, PyPICounts, npmPause, pypiPause = s.URL+"/npm", s.URL+"/pypi", 0, 0
+	t.Cleanup(func() { NPMCounts, PyPICounts, npmPause, pypiPause = n, p, x, y })
 	return g
 }
 

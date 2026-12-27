@@ -15,36 +15,16 @@ import (
 // registered is the kind of a Source whose URL is a name in the MCP Registry.
 const registered = "registry"
 
-// CatalogueView is what a search in the whole catalogue gives.
-type CatalogueView struct {
-	Made    int64        `json:"made"` // unix time in ms
-	All     int          `json:"all"`
-	Found   int          `json:"found"`
-	Plugins []MarketView `json:"plugins"`
-}
-
-// SearchCatalogue looks among the servers of other people that nobody reviewed.
-func (h *Hub) SearchCatalogue(ctx context.Context, asked string) (*CatalogueView, error) {
-	if h.opt.Catalogue == nil {
-		return nil, errors.New("no catalogue")
+// entryView makes a server of the catalogue ready for the page.
+func (h *Hub) entryView(e *market.Entry) MarketView {
+	p := plugin.Plugin{Manifest: e.Plugin}
+	x := MarketView{Listing: market.Listing{Repo: e.Name, Weekly: e.Weekly, Plugin: e.Plugin}, Key: e.Name, By: e.Plugin.Author, URL: e.Page(),
+		Supported: e.Plugin.Supported(h.opt.Headless), Command: approval(&p).Command, Loose: p.Loose(), Stars: e.Stars, Shelf: e.Shelf, Wide: true}
+	if repo, sure := e.Home(); repo != "" {
+		x.Home, x.HomeURL, x.Claimed = repo, github+repo, !sure
 	}
-	c, err := h.opt.Catalogue.Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	hits, n := c.Search(asked)
-	v := &CatalogueView{Made: c.Made * 1000, All: len(c.Servers), Found: n, Plugins: []MarketView{}}
-	for _, e := range hits {
-		p := plugin.Plugin{Manifest: e.Plugin}
-		x := MarketView{Listing: market.Listing{Repo: e.Name, Plugin: e.Plugin}, Key: e.Name, By: e.Plugin.Author, URL: e.Page(),
-			Supported: e.Plugin.Supported(h.opt.Headless), Command: approval(&p).Command, Loose: p.Loose(), Stars: e.Stars}
-		if repo, sure := e.Home(); repo != "" {
-			x.Home, x.HomeURL, x.Claimed = repo, github+repo, !sure
-		}
-		_, x.Installed = h.registeredAs(e.Name)
-		v.Plugins = append(v.Plugins, x)
-	}
-	return v, nil
+	_, x.Installed = h.registeredAs(e.Name)
+	return x
 }
 
 // registeredAs is the id under which a server of the registry is in place here.

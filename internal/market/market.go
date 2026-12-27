@@ -53,6 +53,7 @@ type Listing struct {
 	Commit  string `json:"commit,omitempty"` // that the rest is from
 	Digest  string `json:"digest,omitempty"` // of the plugin's files at that commit
 	Stars   int    `json:"stars,omitempty"`  // of Home; for ours 0 means unknown
+	Weekly  *int   `json:"weekly,omitempty"` // downloads of its package in the last week; nil when unknown
 	Tried   *Tried `json:"tried,omitempty"`  // only for those in our repository
 	Builtin bool   `json:"builtin,omitempty"`
 

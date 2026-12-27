@@ -9,7 +9,7 @@ on:
     - cron: "17 3 * * *"
   push:
     branches: [main]
-    paths: ["internal/market/catalogue.go", "internal/market/stars.go", "internal/plugin/registry.go", ".github/workflows/catalogue.yml"]
+    paths: ["internal/market/catalogue.go", "internal/market/stars.go", "internal/market/downloads.go", "internal/market/kinds.go", "internal/plugin/registry.go", ".github/workflows/catalogue.yml"]
   workflow_dispatch:
 permissions:
   contents: read

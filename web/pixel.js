@@ -108,6 +108,166 @@ cccccc..cccc
 ......cc....
 ............
 ............`,
+  // the pages of plugins, and the shelves of the market
+  builtin: `
+cccccccccccc
+c....cc....c
+c....cc....c
+cccccccccccc
+c..........c
+c...cccc...c
+c..........c
+c..........c
+cccccccccccc`,
+  discover: `
+...cccccc...
+.cc......cc.
+.c.....cc.c.
+c....ccc...c
+c...cccc...c
+c...ccc....c
+c..cc......c
+.c........c.
+.cc......cc.
+...cccccc...`,
+  installed: `
+....cc....
+....cc....
+....cc....
+.cccccccc.
+..cccccc..
+...cccc...
+....cc....
+..........
+cccccccccc`,
+  find: `
+..cccc....
+.c....c...
+c......c..
+c......c..
+c......c..
+.c....c...
+..cccccc..
+......ccc.
+.......ccc`,
+  chev: `
+c.....c
+cc...cc
+.cc.cc.
+..ccc..
+...c...`,
+  right: `
+c...
+cc..
+.cc.
+..cc
+.cc.
+cc..
+c...`,
+  design: `
+.....cc.....
+...cc..cc...
+.cc......cc.
+c.cc....cc.c
+c...cccc...c
+c....cc....c
+c....cc....c
+c....cc....c
+.cc..cc..cc.
+...cccccc...
+.....cc.....`,
+  media: `
+cccccccccccc
+c.c......c.c
+cccccccccccc
+c..........c
+c...cc.....c
+c...cccc...c
+c...cccc...c
+c...cc.....c
+cccccccccccc
+c.c......c.c
+cccccccccccc`,
+  web: `
+....cccc....
+..cc.cc.cc..
+.c..c..c..c.
+.c..c..c..c.
+cccccccccccc
+c...c..c...c
+c...c..c...c
+cccccccccccc
+.c..c..c..c.
+.c..c..c..c.
+..cc.cc.cc..
+....cccc....`,
+  docs: `
+cccccccccccc
+c..........c
+cccccccccccc
+c...c...c..c
+cccccccccccc
+c...c...c..c
+cccccccccccc
+c...c...c..c
+cccccccccccc`,
+  data: `
+..cccccccc..
+cc........cc
+c..........c
+cccccccccccc
+c..........c
+c..........c
+cccccccccccc
+c..........c
+cc........cc
+..cccccccc..`,
+  chat: `
+cccccccccccc
+c..........c
+c.cccccc...c
+c..........c
+c.cccccccc.c
+c..........c
+cccccc.ccccc
+....c.c.....
+....cc......
+....c.......`,
+  dev: `
+............
+...c....c...
+..c..c...c..
+.c...c....c.
+c....c.....c
+c...c......c
+.c..c.....c.
+..c.c....c..
+...c....c...
+............`,
+  ai: `
+..c..c..c..
+..c..c..c..
+ccccccccccc
+c.........c
+c.ccccccc.c
+c.c.....c.c
+c.c.....c.c
+c.ccccccc.c
+c.........c
+ccccccccccc
+..c..c..c..
+..c..c..c..`,
+  system: `
+.cccc.......
+c....c......
+c.....ccccc.
+c..........c
+cccccccccccc
+c..........c
+c..........c
+c..........c
+c..........c
+.cccccccccc.`,
 };
 
 // pixel draws one of them at a size for each square.

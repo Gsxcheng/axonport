@@ -58,8 +58,10 @@ type Entry struct {
 	Name    string          `json:"name"` // in the registry
 	Kind    string          `json:"kind"` // npm or pypi
 	Package string          `json:"package"`
-	Updated string          `json:"updated"`         // day
-	Stars   *int            `json:"stars,omitempty"` // of Home; nil when unknown
+	Updated string          `json:"updated"`          // day
+	Stars   *int            `json:"stars,omitempty"`  // of Home; nil when unknown
+	Weekly  *int            `json:"weekly,omitempty"` // downloads in the last week, the same
+	Shelf   string          `json:"shelf,omitempty"`  // one of Kinds
 	Plugin  plugin.Manifest `json:"plugin"`
 }
 
@@ -74,7 +76,9 @@ func (e *Entry) tidy() bool {
 		}
 		l.Plugin.Settings[i] = s
 	}
-	e.Plugin = l.Plugin
+	if e.Plugin = l.Plugin; !slices.Contains(Kinds, e.Shelf) {
+		e.Shelf = Kind(&e.Plugin)
+	}
 	return true
 }
 
@@ -131,7 +135,10 @@ func Collect(ctx context.Context, token string, withdrawn []Withdrawn, log func(
 	}
 	slices.SortFunc(c.Servers, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	log(fmt.Sprintf("%d servers, %d of them can be started here", all, len(c.Servers)))
-	c.star(ctx, token, log)
+	if token != "" { // without one this is a test, or only a look
+		c.star(ctx, token, log)
+		c.count(ctx, log)
+	}
 	return c, nil
 }
 
@@ -201,7 +208,13 @@ func openCatalogue(b []byte, prove func(proof []byte, sum, workflow, ref string)
 	if c.Schema != schema || c.Made <= 0 {
 		return nil, errors.New("the catalogue is for another version of this program")
 	}
-	c.Servers = slices.DeleteFunc(c.Servers, func(e Entry) bool { return !e.tidy() })
+	good := c.Servers[:0]
+	for _, e := range c.Servers {
+		if e.tidy() {
+			good = append(good, e)
+		}
+	}
+	c.Servers = good
 	return &c, nil
 }
 
@@ -242,16 +255,10 @@ func (s *Shelf) keep(c *Catalogue) *Catalogue {
 func (s *Shelf) Get(ctx context.Context) (*Catalogue, error) {
 	s.work.Lock()
 	defer s.work.Unlock()
+	c := s.here()
 	s.mu.Lock()
-	c, looked := s.c, s.looked
+	looked := s.looked
 	s.mu.Unlock()
-	if c == nil {
-		if b, err := os.ReadFile(s.file()); err == nil {
-			if c, err = openCatalogue(b, s.opt.Prove); err != nil {
-				s.opt.Log("catalogue: " + err.Error())
-			}
-		}
-	}
 	if c != nil && (time.Since(time.Unix(c.Made, 0)) < catalogueKeep+6*time.Hour || time.Since(looked) < time.Hour) {
 		return s.keep(c), nil
 	}
@@ -277,6 +284,39 @@ func (s *Shelf) Get(ctx context.Context) (*Catalogue, error) {
 	return s.keep(next), nil
 }
 
+// Here gives the catalogue only if it is on this computer.
+func (s *Shelf) Here() *Catalogue {
+	if !s.work.TryLock() { // somebody is fetching it
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.c
+	}
+	defer s.work.Unlock()
+	c := s.here()
+	if c != nil {
+		s.keep(c)
+	}
+	return c
+}
+
+func (s *Shelf) here() *Catalogue {
+	s.mu.Lock()
+	c := s.c
+	s.mu.Unlock()
+	if c != nil {
+		return c
+	}
+	b, err := os.ReadFile(s.file())
+	if err != nil {
+		return nil
+	}
+	if c, err = openCatalogue(b, s.opt.Prove); err != nil {
+		s.opt.Log("catalogue: " + err.Error())
+		return nil
+	}
+	return c
+}
+
 func (s *Shelf) fetch(ctx context.Context, made int64) (*Catalogue, []byte, error) {
 	var errs []error
 	for _, u := range places(CatalogueBranch, CatalogueFile) {
@@ -297,6 +337,19 @@ func (s *Shelf) fetch(ctx context.Context, made int64) (*Catalogue, []byte, erro
 	return nil, nil, errors.Join(errs...)
 }
 
+// Known says how many servers have their stars and their downloads.
+func (c *Catalogue) Known() (stars, weekly int) {
+	for _, e := range c.Servers {
+		if e.Stars != nil {
+			stars++
+		}
+		if e.Weekly != nil {
+			weekly++
+		}
+	}
+	return
+}
+
 // Find gives the server with this name.
 func (c *Catalogue) Find(name string) (Entry, bool) {
 	i, ok := slices.BinarySearchFunc(c.Servers, name, func(e Entry, n string) int { return strings.Compare(e.Name, n) })
@@ -314,7 +367,7 @@ const (
 // Search gives the servers that hold every word, the best first, and how many
 // there are.
 func (c *Catalogue) Search(asked string) ([]Entry, int) {
-	words := strings.Fields(strings.ToLower(asked))
+	words := Words(asked)
 	if len(words) == 0 {
 		return nil, 0
 	}
@@ -352,6 +405,12 @@ func (e *Entry) stars() int {
 	}
 	return *e.Stars
 }
+
+// Words are what a search is for.
+func Words(asked string) []string { return strings.Fields(strings.ToLower(asked)) }
+
+// Points says how well an entry fits, 0 when a word is missing.
+func (e *Entry) Points(words []string) int { return e.points(words) }
 
 // points says how well an entry fits, 0 when a word is missing.
 func (e *Entry) points(words []string) int {

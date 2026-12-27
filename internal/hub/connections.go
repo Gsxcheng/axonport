@@ -103,6 +103,9 @@ func (h *Hub) Connect(id, name string) (Connection, string, error) {
 // HandOver sets whether the user leaves ordinary calls of a connection to the
 // reviewer at its other end. Only the page on this computer reaches this.
 func (h *Hub) HandOver(id, conn string, on bool) error {
+	if on && h.store.IsOff(FeatureHand) {
+		return errHandOff
+	}
 	found := false
 	err := h.store.Update(id, func(p *PluginConfig) {
 		p.Connections = slices.Clone(p.Connections)

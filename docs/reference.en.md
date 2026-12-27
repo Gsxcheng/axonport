@@ -26,10 +26,13 @@ To remove it: untick "Open at login" in the menu of its icon, quit, and delete A
 
 ## Adding plugins
 
-**From the market**: press "Install", look at the command that it runs, and agree. There are two groups:
+**From Plugins › Discover**: press "Install", look at the command that it runs, and agree. Each card says which repository the plugin is from, its stars on GitHub, its downloads last week and its version. There are three sources:
 
-- **Tried by us**: they lie in this repository. We ran each of them, and the page says when, where and how. That is no promise that they are safe.
-- **From everyone**: they lie in their authors' own GitHub repositories and show up through the topic `axonport-plugin`. **Nobody has reviewed them.** Install what you trust.
+- **Set up by us**: we wrote how they are started, in this repository. Each was started for real, and its details say when, where and how. That is no promise that they are safe.
+- **Listed by authors**: they lie in their authors' own GitHub repositories and show up through the topic `axonport-plugin`. **Nobody has reviewed them.** Install what you trust.
+- **Official MCP Registry**: what others have [registered there](publish.en.md#the-whole-mcp-catalogue). **Nobody has reviewed these either**, and you can switch them off under Built in.
+
+What is in place is under Installed, where each row has its buttons to update, turn off and remove. The plugins that come with the program and the features you can switch off are under Built in.
 
 A plugin that turns out to do harm is taken out, and stopped with the reason where it is installed. See [how to put yours there](publish.en.md).
 

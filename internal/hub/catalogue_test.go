@@ -54,9 +54,9 @@ func TestCatalogue(t *testing.T) { // not parallel: it replaces addresses
 	ctx := t.Context()
 	find := func() MarketView {
 		t.Helper()
-		v, err := r.h.SearchCatalogue(ctx, "one")
-		if err != nil || len(v.Plugins) != 1 || v.All != 1 {
-			t.Fatalf("%+v %v", v, err)
+		v := r.h.Discover(ctx, Find{Asked: "one", Most: 10})
+		if v.Problem != nil || len(v.Plugins) != 1 || v.All != 1 {
+			t.Fatalf("%+v", v)
 		}
 		return v.Plugins[0]
 	}

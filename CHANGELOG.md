@@ -7,6 +7,8 @@ The page shows the part of a version in the language of its reader, so write bot
 
 ### 中文
 - 市场里能搜整个官方 MCP 目录了：近三万个能在电脑上跑的现成 MCP，看过登记的人、许可证和命令，确认了才装。没有人审核过它们，每个工具默认先问你。有新版会提示。
+- 插件分成三页：「发现」有今日推荐、下载排行、分类、来源和排序，每张卡片写着来源仓库、星数和上周下载量；「已安装」能一键全部更新，停用和移除就在那一行；「内置」是软件自带的插件和可以关掉的功能。
+- 「发现」底下直接填 npm 包名、GitHub 仓库或一条命令就能装。
 - 改了一处：插件的环境变量没填的，不再传一个空值，当作没有。
 - 有 Mac 版了，苹果芯片和 Intel 的都行，macOS 13 以上。菜单栏图标、管理页面、说人话的弹窗、开机启动、点一下就更新，和 Windows 上一样。没有花钱买苹果的签名，第一次打开要多点一下，步骤写在说明里。
 - Mac 上也能把插件关进项目文件夹，包括 Blender：由 macOS 自带的沙箱管住，不用管理员权限。
@@ -24,6 +26,8 @@ The page shows the part of a version in the language of its reader, so write bot
 
 ### English
 - The market searches the whole Official MCP Registry: nearly thirty thousand servers that run on a computer. You see who registered one, its license and the command before it is installed. Nobody has reviewed them, and every tool asks first. New versions are pointed out.
+- Plugins have three pages now. Discover has a pick of the day, the most downloaded, categories, sources and sorting, and each card names the repository, its stars and last week's downloads. Installed updates everything with one click and has the buttons to turn off and remove in each row. Built in holds the plugins that come with the program and the features you can switch off.
+- At the bottom of Discover, the name of an npm package, a GitHub repository or a whole command is enough to install.
 - Changed: an environment variable of a plugin that you leave empty is no longer passed on as an empty value, but not at all.
 - There is a version for the Mac, for Apple silicon and Intel, from macOS 13. The icon in the menu bar, the page, the window that asks in plain words, starting at login and updating with one click are the same as on Windows. It has no paid signature from Apple, so the first opening takes one more step; the guide shows it.
 - Plugins can be kept in a project folder on a Mac as well, Blender among them: the sandbox of macOS holds them, without an administrator.
