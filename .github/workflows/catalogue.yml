@@ -9,7 +9,7 @@ on:
     - cron: "17 3 * * *"
   push:
     branches: [main]
-    paths: ["internal/market/catalogue.go", "internal/plugin/registry.go", ".github/workflows/catalogue.yml"]
+    paths: ["internal/market/catalogue.go", "internal/market/stars.go", "internal/market/downloads.go", "internal/market/kinds.go", "internal/plugin/registry.go", ".github/workflows/catalogue.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The token is only for asking GitHub how many stars the repositories have.
       - run: go run ./tools/market -catalogue dist
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: catalogue

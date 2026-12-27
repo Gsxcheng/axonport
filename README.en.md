@@ -50,7 +50,7 @@ The system does not hold the network, so a held plugin can still go online. [Wha
 
 Press "Install", look at the command that it runs, and agree. Anyone can keep a plugin in their own GitHub repository, give it the topic `axonport-plugin`, and it shows up here: [add yours](docs/publish.en.md). Nobody has reviewed other people's plugins, so install what you trust.
 
-A search also looks through the [Official MCP Registry](https://registry.modelcontextprotocol.io): nearly thirty thousand servers that run on a computer, each installed with a click instead of a command to look up. Nobody has reviewed those either. [Where they come from →](docs/publish.en.md#the-whole-mcp-catalogue) (from the next version on)
+It also holds the [Official MCP Registry](https://registry.modelcontextprotocol.io): nearly thirty thousand servers that run on a computer, each with its repository, stars and downloads, and installed with a click. Nobody has reviewed those either. [Where they come from →](docs/publish.en.md#the-whole-mcp-catalogue) (from the next version on)
 
 | Plugin | What it does |
 | --- | --- |

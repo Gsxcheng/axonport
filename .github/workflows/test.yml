@@ -74,6 +74,12 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: go run ./tools/market -try
+      # The questions for stars and downloads, put to the real GitHub, npm and
+      # PyPI.
+      - if: runner.os == 'Linux'
+        run: go run ./tools/market -numbers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # The program updates itself on a real Windows, and goes back when the new
   # version does not work.

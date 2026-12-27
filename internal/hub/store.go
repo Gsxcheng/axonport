@@ -42,6 +42,7 @@ type configFile struct {
 	Seeded     bool                     `json:"seeded,omitempty"`
 	Shown      bool                     `json:"shown,omitempty"` // the page was opened once
 	Network    dial.Settings            `json:"network,omitzero"`
+	Off        []string                 `json:"off,omitempty"` // features that the user does not want
 	Plugins    map[string]*PluginConfig `json:"plugins,omitempty"`
 }
 

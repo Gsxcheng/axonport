@@ -85,6 +85,7 @@ func New(opt Options) (*Hub, error) {
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
 		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{}, soon: map[string]*Project{},
 			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
+	h.calls.off = func() bool { return st.IsOff(FeatureRecord) }
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
@@ -338,6 +339,7 @@ type View struct {
 	Description plugin.Text   `json:"description"`
 	Homepage    string        `json:"homepage"`
 	License     string        `json:"license"`
+	Shelf       string        `json:"shelf"` // one of market.Kinds
 	Transport   string        `json:"transport"`
 	Supported   bool          `json:"supported"`
 	State       State         `json:"state"`
@@ -438,6 +440,7 @@ type StateView struct {
 	Builtin    []Choice `json:"builtin"` // that come with the program and are not in place
 
 	Network dial.Settings `json:"network"`
+	Off     []string      `json:"off"`               // features that the user switched off
 	Looked  int64         `json:"looked,omitempty"`  // when the plugins were last checked for updates
 	Looking bool          `json:"looking,omitempty"` // right now
 }
@@ -456,7 +459,7 @@ func (h *Hub) View() StateView {
 	for _, r := range rs {
 		r.mu.Lock()
 		p := r.plug
-		v := View{ID: p.ID, Name: p.Name, Version: p.Version, Description: p.Description, Homepage: p.Homepage, License: p.License,
+		v := View{ID: p.ID, Name: p.Name, Version: p.Version, Description: p.Description, Homepage: p.Homepage, License: p.License, Shelf: market.Kind(&p.Manifest),
 			Transport: p.Transport, Supported: p.Supported(h.opt.Headless), State: r.state, Detail: r.detail, Arg: r.arg,
 			Since: r.since.Unix(), External: r.state == Running && !r.own, ConnectOnly: p.Run == nil, Root: p.ID == root}
 		list, extra := r.tools, r.extra
@@ -498,7 +501,7 @@ func (h *Hub) View() StateView {
 		}
 		out.Plugins = append(out.Plugins, v)
 	}
-	out.Builtin, out.Network = h.Builtin(), h.store.Network()
+	out.Builtin, out.Network, out.Off = h.Builtin(), h.store.Network(), h.store.off()
 	out.Looked, out.Looking = h.updates.when()
 	slices.SortFunc(out.Plugins, func(a, b View) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out

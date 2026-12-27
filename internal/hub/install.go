@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"hub.local/internal/fetch"
+	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 )
@@ -60,6 +61,7 @@ type Choice struct {
 	Path        string      `json:"path"`
 	Name        string      `json:"name"`
 	Description plugin.Text `json:"description,omitempty"`
+	Shelf       string      `json:"shelf,omitempty"`
 }
 
 type stage struct {
@@ -226,7 +228,7 @@ func (h *Hub) Builtin() []Choice {
 			continue
 		}
 		if m, err := plugin.Parse(b); err == nil && !h.Has(m.ID) && m.Supported(h.opt.Headless) {
-			out = append(out, Choice{path.Dir(f), m.Name, m.Description})
+			out = append(out, Choice{path.Dir(f), m.Name, m.Description, market.Kind(m)})
 		}
 	}
 	return out
@@ -293,7 +295,7 @@ func (h *Hub) prepare(from Source, only string, values map[string]string, fill f
 	for _, p := range found {
 		if b, err := os.ReadFile(filepath.Join(s.dir, filepath.FromSlash(p), plugin.ManifestName)); err == nil {
 			if m, err := plugin.Parse(b); err == nil {
-				s.choices = append(s.choices, Choice{p, m.Name, m.Description})
+				s.choices = append(s.choices, Choice{Path: p, Name: m.Name, Description: m.Description})
 			}
 		}
 	}

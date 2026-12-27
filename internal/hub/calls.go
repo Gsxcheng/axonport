@@ -37,6 +37,7 @@ type Entry struct {
 
 type calls struct {
 	path string
+	off  func() bool // the user wants no record
 	mu   sync.Mutex
 	list []Entry
 }
@@ -82,6 +83,9 @@ func (c *calls) keep(e Entry) {
 }
 
 func (c *calls) put(e Entry) {
+	if c.off != nil && c.off() {
+		return
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.keep(e)
