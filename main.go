@@ -30,6 +30,7 @@ import (
 	"hub.local/internal/dial"
 	"hub.local/internal/hub"
 	"hub.local/internal/market"
+	"hub.local/internal/pipes"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 	"hub.local/internal/review"
@@ -637,6 +638,9 @@ func trial() bool {
 func main() {
 	if trial() {
 		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == pipes.Flag {
+		os.Exit(pipes.Helper(os.Args[2]))
 	}
 	if err := run(); err != nil {
 		if before != nil && before.Failed(err) {

@@ -1,0 +1,188 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"hub.local/internal/update"
+)
+
+// TestUpdate builds the program in several versions and lets one update
+// itself: to one that works, to one that crashes and to one that never
+// answers. It needs UPDATE, because it takes some minutes.
+func TestUpdate(t *testing.T) {
+	if os.Getenv("UPDATE") == "" {
+		t.Skip("UPDATE is not set")
+	}
+	const page = "127.0.0.1:19191"
+	root, err := os.MkdirTemp(ownData(), "axonport-update-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	type file struct {
+		version string
+		b       []byte
+	}
+	var offer atomic.Pointer[file]
+	var mu sync.Mutex
+	var got []string // what the program asked for
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f := offer.Load()
+		mu.Lock()
+		got = append(got, time.Now().Format("15:04:05 ")+r.URL.Path)
+		mu.Unlock()
+		switch {
+		case f == nil:
+			http.NotFound(w, r)
+		case strings.HasSuffix(r.URL.Path, "/update.json"):
+			json.NewEncoder(w).Encode(update.Release{Version: f.version, Date: "2026-12-27", File: "axonport-windows-amd64.exe", Size: int64(len(f.b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(f.b))})
+		case strings.HasSuffix(r.URL.Path, "/axonport-windows-amd64.exe"):
+			w.Write(f.b)
+		default:
+			io.WriteString(w, "{}")
+		}
+	}))
+	defer srv.Close()
+	build := func(version, breaks string) *file {
+		t.Helper()
+		out := filepath.Join(root, version+".exe")
+		c := exec.Command("go", "build", "-tags", "tryout", "-o", out, "-ldflags",
+			"-H windowsgui -X main.version="+version+" -X hub.local/internal/update.from="+srv.URL+" -X hub.local/internal/update.breaks="+breaks, ".")
+		if o, err := c.CombinedOutput(); err != nil {
+			t.Fatal(err, string(o))
+		}
+		b, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &file{version, b}
+	}
+	dir, data := filepath.Join(root, "我的 软件"), filepath.Join(root, "data")
+	os.MkdirAll(dir, 0o755)
+	os.MkdirAll(data, 0o700)
+	exe := filepath.Join(dir, "axonport.exe")
+	if err := os.WriteFile(exe, build("0.9.0", "").b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// It updates by itself when nothing is going on, by the same steps as after
+	// a click.
+	os.WriteFile(filepath.Join(data, "update.json"), []byte(`{"mode":"auto"}`), 0o600)
+	up := func() bool {
+		c := http.Client{Timeout: time.Second}
+		r, err := c.Get("http://" + page + "/api/hello")
+		if err != nil {
+			return false
+		}
+		r.Body.Close()
+		return r.StatusCode == http.StatusOK
+	}
+	runs := func() int {
+		out, _ := exec.Command("tasklist", "/fi", "imagename eq axonport.exe", "/fo", "csv", "/nh").Output()
+		return strings.Count(string(out), "axonport.exe")
+	}
+	end := func() {
+		exec.Command("taskkill", "/f", "/im", "axonport.exe").Run()
+		time.Sleep(time.Second)
+	}
+	defer end()
+	logs := func() string {
+		out := ""
+		filepath.WalkDir(data, func(p string, d os.DirEntry, err error) error {
+			if err == nil && strings.HasSuffix(p, ".log") {
+				b, _ := os.ReadFile(p)
+				out += "== " + d.Name() + "\n" + string(b)
+			}
+			return nil
+		})
+		return out
+	}
+	type kept struct {
+		Done   *struct{ From, To string }
+		Failed *struct {
+			Version string
+			Why     map[string]string
+		}
+	}
+	now := func() (k kept) {
+		b, _ := os.ReadFile(filepath.Join(data, "update.json"))
+		json.Unmarshal(b, &k)
+		return k
+	}
+	version := func() string {
+		out, _ := exec.Command(exe, "--version").Output()
+		return strings.TrimSpace(string(out))
+	}
+	// round starts what is there, offers f, and waits until it is settled.
+	round := func(f *file, settled func(kept) bool) time.Duration {
+		t.Helper()
+		offer.Store(f)
+		c := exec.Command(exe, "--hidden", "--data", data, "--plugins", filepath.Join(root, "plugins"), "--admin-listen", page, "--mcp-listen", "127.0.0.1:19192")
+		c.Dir = dir
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		go c.Wait()
+		away, was := time.Duration(0), false
+		for end := time.Now().Add(2 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
+			ok := up()
+			if was && !ok {
+				from := time.Now()
+				for !up() && time.Now().Before(end) {
+					time.Sleep(50 * time.Millisecond)
+				}
+				away += time.Since(from)
+			}
+			was = was || ok
+			if ok && settled(now()) {
+				break
+			}
+			if time.Now().After(end) {
+				mu.Lock()
+				defer mu.Unlock()
+				names, _ := os.ReadDir(dir)
+				t.Fatalf("version %s: nothing came of it, %+v, up %v, running %d, %v\n%s\n%s", f.version, now(), ok, runs(), names, strings.Join(got, "\n"), logs())
+			}
+		}
+		// The one before ends when the next says that it works.
+		for end := time.Now().Add(20 * time.Second); runs() != 1 && time.Now().Before(end); time.Sleep(300 * time.Millisecond) {
+		}
+		time.Sleep(2 * time.Second)
+		if n := runs(); n != 1 || !up() {
+			t.Errorf("after %s: %d programs run, answers %v\n%s", f.version, n, up(), logs())
+		}
+		names, _ := os.ReadDir(dir)
+		if len(names) > 2 || !slices.ContainsFunc(names, func(d os.DirEntry) bool { return d.Name() == "axonport.exe" }) { // and the one before, for whoever wants it back
+			t.Errorf("after %s: left behind %v", f.version, names)
+		}
+		return away
+	}
+
+	away := round(build("0.9.1", ""), func(k kept) bool { return k.Done != nil && k.Done.To == "0.9.1" })
+	if v := version(); v != "0.9.1" {
+		t.Errorf("it is %s", v)
+	}
+	t.Log("0.9.0 to 0.9.1: away for", away.Round(100*time.Millisecond))
+	for _, how := range []string{"crash", "hang"} {
+		end()
+		next := map[string]string{"crash": "0.9.2", "hang": "0.9.3"}[how]
+		away := round(build(next, how), func(k kept) bool { return k.Failed != nil && k.Failed.Version == next })
+		if v := version(); v != "0.9.1" {
+			t.Errorf("%s: it is %s", how, v)
+		}
+		t.Logf("%s (%s): back after %s, %v", next, how, away.Round(100*time.Millisecond), now().Failed.Why)
+	}
+}

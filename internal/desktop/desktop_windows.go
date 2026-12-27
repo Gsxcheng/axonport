@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
@@ -132,7 +134,34 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 		}
 		return b
 	}
+	// Without a taskbar there is no place for the icon: early after signing in,
+	// or while Windows starts it again. All but the icon works meanwhile.
+	t.Ready = sync.OnceFunc(t.Ready)
+	for i := 0; !taskbar(); i++ {
+		if i == 3 {
+			t.Ready()
+		}
+		select {
+		case <-time.After(time.Second):
+		case <-quit:
+			return
+		}
+	}
+	shown := make(chan struct{})
+	go func() {
+		select {
+		case <-shown:
+		case <-time.After(5 * time.Second): // Windows did not take the icon
+			t.Ready()
+			select {
+			case <-shown:
+			case <-quit:
+				systray.Quit()
+			}
+		}
+	}()
 	systray.Run(func() {
+		close(shown)
 		systray.SetIcon(icon)
 		systray.SetTooltip(brand.Name)
 		systray.SetOnTapped(t.Open)
@@ -196,6 +225,14 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 		}()
 		t.Ready()
 	}, nil)
+}
+
+var findWindow = windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
+
+func taskbar() bool {
+	name, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
+	w, _, _ := findWindow.Call(uintptr(unsafe.Pointer(name)), 0)
+	return w != 0
 }
 
 // cut keeps a tooltip within what Windows takes.

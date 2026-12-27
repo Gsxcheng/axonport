@@ -25,10 +25,12 @@ const (
 	Off  Mode = "off"  // look only when asked
 )
 
-const (
-	first = 20 * time.Second // after the start, when the plugins had their turn
-	every = 6 * time.Hour
-)
+const every = 6 * time.Hour
+
+var first = 20 * time.Second // after the start, when the plugins had their turn
+
+// tryout is only set in programs that TestUpdate builds, see tryout.go.
+var tryout func(*Options)
 
 type Options struct {
 	Version string
@@ -103,6 +105,9 @@ type Updater struct {
 }
 
 func New(opt Options) *Updater {
+	if tryout != nil {
+		tryout(&opt)
+	}
 	if opt.From == "" {
 		opt.From = Page
 	}

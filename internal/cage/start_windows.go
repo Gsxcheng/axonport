@@ -53,7 +53,7 @@ func (id ID) token() (windows.Token, error) {
 	if err != nil {
 		return 0, err
 	}
-	sids := []windows.SIDAndAttributes{{Sid: own}, {Sid: everyone}, {Sid: users}, {Sid: restricted}}
+	sids := []windows.SIDAndAttributes{{Sid: own}, {Sid: everyCage}, {Sid: everyone}, {Sid: users}, {Sid: restricted}}
 	keep := []*windows.SID{user.User.Sid, theSystem, own}
 	for _, g := range groups.AllGroups() {
 		if g.Attributes&windows.SE_GROUP_LOGON_ID == windows.SE_GROUP_LOGON_ID { // the windows of this sign-in

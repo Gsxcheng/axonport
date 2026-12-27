@@ -19,6 +19,11 @@ The page shows the part of a version in the language of its reader, so write bot
 - 修正：关在文件夹里的 Python 建不了临时文件夹，用到它的脚本会报「Permission denied」。
 - 修正：用 npx 的插件，参数里有空格（比如文件夹名）就启动不了。
 - 修正：从文件夹里打开 Blender 的那一瞬间，AI 的调用会报「没有在运行」。现在会等它。
+- 关在项目文件夹里的程序要是看得到你的桌面、文档这类文件夹，页面会列出来，点「别让它看」就挡住，你自己和别的软件照旧。「谁在管住它」那段话现在只写试出来的结果。
+- 修正：Windows 上，关在文件夹里的 Node.js 插件开别的程序会报「EPERM」。
+- 修正：Windows 的任务栏还没出来时启动（比如刚开机），托盘图标可能没有菜单，软件退不出，也换不上新版。
+- 关在文件夹里的 Blender 多了一个给显卡驱动存东西的文件夹，新一些的 NVIDIA 驱动可能要用它；少了它，每次打开后头一次 EEVEE 渲染都会慢。
+- 修正：插件那一页的提示被挤到右边。
 
 ### English
 - There is a version for the Mac, for Apple silicon and Intel, from macOS 13. The icon in the menu bar, the page, the window that asks in plain words, starting at login and updating with one click are the same as on Windows. It has no paid signature from Apple, so the first opening takes one more step; the guide shows it.
@@ -34,6 +39,11 @@ The page shows the part of a version in the language of its reader, so write bot
 - Fixed: Python in the folder could not make temporary folders, so scripts that need one failed with “Permission denied”.
 - Fixed: plugins that use npx did not start when an argument had a space in it, such as the name of a folder.
 - Fixed: calls that came at the very moment in which Blender opened in the folder were told that it was not running. They wait now.
+- When a program that is kept in a project folder can see folders such as your desktop or documents, the page lists them, and one button closes them to it. For you and all other programs nothing changes. "What holds it" now only says what the trial has shown.
+- Fixed: on Windows, plugins for Node.js that are kept in a folder could not start other programs and failed with “EPERM”.
+- Fixed: when the program started before the taskbar was there, as right after signing in, its icon could be without a menu, and the program could neither quit nor update itself.
+- Blender in the folder has one more place in which graphics drivers can keep things. Newer NVIDIA drivers may need it; without it, the first EEVEE render after each start is slow.
+- Fixed: hints on the page of a plugin were pushed to the right.
 
 ## 0.8.0
 

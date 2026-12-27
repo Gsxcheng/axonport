@@ -54,6 +54,18 @@ func TestMain(m *testing.M) {
 		fmt.Println(strings.Join(l, " "))
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "look" {
+		var l []string
+		for _, p := range os.Args[2:] {
+			_, err := os.ReadFile(p)
+			if i, e := os.Stat(p); e == nil && i.IsDir() {
+				_, err = os.ReadDir(p)
+			}
+			l = append(l, map[bool]string{true: "yes", false: "no"}[err == nil])
+		}
+		fmt.Println(strings.Join(l, " "))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "folders" {
 		for _, f := range []*windows.KNOWNFOLDERID{windows.FOLDERID_LocalAppData, windows.FOLDERID_LocalAppDataLow, windows.FOLDERID_RoamingAppData, windows.FOLDERID_Profile} {
 			d, err := windows.KnownFolderPath(f, windows.KF_FLAG_DONT_VERIFY)
@@ -562,5 +574,81 @@ func TestSecondDrive(t *testing.T) {
 	}
 	if err := id.Close(dir); err != nil {
 		t.Error(err)
+	}
+}
+
+// Some people have a desktop that every user of the computer may read. Shut
+// closes such a folder to programs in a cage, and only to them.
+func TestShut(t *testing.T) {
+	top := real(t, t.TempDir())
+	if err := command("icacls", top, "/grant", "*S-1-5-32-545:(OI)(CI)(RX)"); err != nil {
+		t.Fatal(err)
+	}
+	file := func(p string) string {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	letter, deep := file(filepath.Join(top, "letter.txt")), file(filepath.Join(top, "a", "b", "deep.txt"))
+	project := filepath.Join(top, "project")
+	mine := file(filepath.Join(project, "house.txt"))
+	id := New()
+	exe := self(t, id)
+	if _, err := id.Open(project); err != nil {
+		t.Fatal(err)
+	}
+	look := func(want string, paths ...string) {
+		t.Helper()
+		out, _, err := id.Run(append([]string{exe, "look"}, paths...), filepath.Dir(exe), nil, time.Minute)
+		if strings.TrimSpace(out) != want || err != nil {
+			t.Errorf("%v: %q, not %q, %v", paths, strings.TrimSpace(out), want, err)
+		}
+	}
+	look("yes yes yes yes yes", top, letter, deep, project, mine)
+	before := []string{Rights(top), Rights(letter), Rights(deep), Rights(mine)}
+	if err := Shut(top, true, []string{project}); err != nil {
+		t.Fatal(err)
+	}
+	later := file(filepath.Join(top, "a", "later.txt"))
+	made := file(filepath.Join(project, "new.txt"))
+	look("no no no no yes yes yes", top, letter, deep, later, project, mine, made)
+	for _, p := range []string{letter, deep, later, mine} { // nobody else feels it
+		if _, err := os.ReadFile(p); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := Shut(top, true, []string{project}); err != nil { // again
+		t.Error(err)
+	}
+	// A project folder that is chosen in there later is open to the cage.
+	next := filepath.Join(top, "a")
+	if _, err := id.Open(next); err != nil {
+		t.Fatal(err)
+	}
+	look("no yes yes yes", top, next, deep, later)
+	if err := id.Close(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unshut(top); err != nil {
+		t.Fatal(err)
+	}
+	look("yes yes yes yes", top, letter, deep, later)
+	for i, p := range []string{top, letter, deep, mine} {
+		if now := Rights(p); now != before[i] {
+			t.Errorf("%s: %s, before %s", p, now, before[i])
+		}
+	}
+	// Only the names in one folder.
+	if err := Shut(top, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	look("no yes", top, letter)
+	if err := Unshut(top); err != nil {
+		t.Fatal(err)
+	}
+	if now := Rights(top); now != before[0] {
+		t.Errorf("%s, before %s", now, before[0])
 	}
 }

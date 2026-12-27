@@ -266,6 +266,9 @@ func (h *Hub) Remove(id string) error {
 		if err := h.letGo(id, p); err != nil {
 			return err
 		}
+		if err := h.afterwards(id, p); err != nil {
+			h.Log.Print(id + ": project folder: " + err.Error())
+		}
 	}
 	r.stop()
 	if _, err := h.putAway(r.dir()); err != nil {

@@ -206,15 +206,18 @@ func TestBlender(t *testing.T) {
 
 	// What the graphics driver built is there again the next time.
 	own := ownHome(root)
-	n := 0
+	n, sizes := 0, map[string]int64{}
 	filepath.WalkDir(own, func(p string, e fs.DirEntry, err error) error {
 		if err == nil && !e.IsDir() {
-			if n++; n < 12 {
-				t.Log("own folder:", strings.TrimPrefix(p, own))
+			n++
+			parts := strings.Split(strings.TrimPrefix(p, own), string(filepath.Separator))
+			if i, err := e.Info(); err == nil {
+				sizes[strings.Join(parts[:min(len(parts)-1, 7)], "/")] += i.Size()
 			}
 		}
 		return nil
 	})
+	t.Log("own folder:", sizes)
 	if n == 0 {
 		t.Error("nothing uses its own folder")
 	}

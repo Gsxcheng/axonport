@@ -205,3 +205,9 @@ func inside(pid uint32, id ID) bool {
 
 // Guard has nothing to do here: the rules let no program in a cage end this one.
 func Guard() error { return nil }
+
+// Shut has nothing to do here: the rules keep the user's own folders closed,
+// whatever their rights say.
+func Shut(string, bool, []string) error { return ErrUnsupported }
+func Unshut(string) error               { return ErrUnsupported }
+func Rights(string) string              { return "" }

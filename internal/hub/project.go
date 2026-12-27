@@ -31,6 +31,8 @@ type Project struct {
 	// Sees are folders of the user's own that a program in the cage can look
 	// into after all, for instance because they were moved to another drive.
 	Sees []string `json:"sees,omitempty"`
+	// Shut are those that were closed to it since, see shut.go.
+	Shut []string `json:"shut,omitempty"`
 	// Left are files in the folder that are not the user's to open, some of
 	// them, and Closed says how many there are.
 	Left   []string `json:"left,omitempty"`
@@ -55,6 +57,9 @@ type Fence interface {
 	Add(id cage.ID, dir string, names []string) error
 	Lend(id cage.ID, path string) error // to read a program
 	Close(id cage.ID, dir string) error
+	Shut(dir string, deep bool, but []string) error // to every cage
+	Unshut(dir string) error
+	Rights(dir string) string
 	Port(id cage.ID, port int) (cage.Port, error)
 	Room(id cage.ID) (string, error)
 	Enter(id cage.ID, c *exec.Cmd) (func(), error)
@@ -213,6 +218,11 @@ func (h *Hub) SetProject(id, folder string) error {
 			if err := h.letGo(id, old); err != nil {
 				return err
 			}
+			if real == "" {
+				if err := h.afterwards(id, old); err != nil {
+					h.Log.Print(id + ": project folder: " + err.Error())
+				}
+			}
 			if err := h.setProject(id, nil); err != nil {
 				return err
 			}
@@ -222,7 +232,7 @@ func (h *Hub) SetProject(id, folder string) error {
 		}
 		p := &Project{Folder: real, Cage: c}
 		if old != nil {
-			p.Program = old.Program
+			p.Program, p.Shut = old.Program, old.Shut
 		}
 		if err := h.ready(id, p); err != nil {
 			h.letGo(id, p)
@@ -231,6 +241,7 @@ func (h *Hub) SetProject(id, folder string) error {
 		if err := h.setProject(id, p); err != nil {
 			return err
 		}
+		h.shutToo(id, p)
 		return h.renewPlugin(id)
 	})
 }
@@ -297,7 +308,7 @@ func (h *Hub) ready(id string, p *Project, need ...string) error {
 	mine := h.home(id, p)
 	dirs := []string{h.exchange(id, p), mine}
 	if !onMac {
-		dirs = append(dirs, filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "Roaming"))
+		dirs = append(dirs, filepath.Join(mine, "AppData", "Local"), filepath.Join(mine, "AppData", "LocalLow"), filepath.Join(mine, "AppData", "Roaming"))
 	}
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -443,6 +454,11 @@ func (h *Hub) check(id string, p *Project, need []string) error {
 	if len(seen.Lacks) > 0 {
 		return lacks(seen.Lacks[0])
 	}
+	for _, d := range seen.Sees {
+		if !has(p.Sees, d) {
+			h.Log.Print(fmt.Sprintf("%s: a program in the project folder can look into %s, because of its rights: %s", id, d, h.opt.Fence.Rights(d)))
+		}
+	}
 	p.Sees = seen.Sees
 	return nil
 }
@@ -518,6 +534,7 @@ type ProjectView struct {
 	Left    []string    `json:"left,omitempty"`  // some of what is not the user's to open
 	Closed  int         `json:"closed,omitempty"`
 	Sees    []string    `json:"sees,omitempty"`
+	Shut    []string    `json:"shut,omitempty"`
 	Kept    *keep.View  `json:"kept,omitempty"`
 }
 
@@ -540,6 +557,7 @@ func (h *Hub) projectView(id string) *ProjectView {
 		v.Others = h.others(id)
 		return v
 	}
+	v.Shut = p.Shut
 	v.Folder, v.Sees, v.State, v.Scene, v.Left, v.Closed = p.Folder, p.Sees, "closed", p.Scene, p.Left, p.Closed
 	for _, b := range h.loose() {
 		v.Loose, v.File = true, b.File
