@@ -6,7 +6,7 @@
 
 一个端口 · 插件市场 · 点一下就更新 · 能把 AI 关在项目文件夹里
 
-**Windows** 现在能用 · **macOS** 下一版就有
+**Windows** 10 以上 · **macOS** 13 以上，苹果芯片和 Intel 都行
 
 [下载](https://github.com/Gsxcheng/axonport/releases/latest) · [开始用](#开始用) · [写插件](docs/plugin-guide.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
@@ -42,15 +42,13 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 联网不归系统管，关进去的插件照样能上网。[管得住什么、管不住什么 →](docs/permissions.md#项目文件夹)
 
-> 0.8 里能关的是 Windows 上的 Blender。Mac，还有 Git、Excel、文件夹等插件，要等下一版。
-
 ## 插件市场
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/market-zh-dark.png"><img src="docs/pictures/market-zh-light.png" alt="插件市场：能搜，看得到作者、许可证和要运行的命令" width="860"></picture>
 
 点「安装」，看过它要运行的命令，确认就装好。谁都能把插件放在自己的 GitHub 仓库里，加上标签 `axonport-plugin`，自动出现在这里：[把你的插件放进来](docs/publish.md)。大家做的插件没有人审核过，只装信得过的。
 
-还能从[官方 MCP 目录](https://registry.modelcontextprotocol.io)里找，近三万个能在电脑上跑的现成 MCP，看得到来源仓库、星数和下载量，点一下就能装，不用自己找命令。它们同样没有人审核过，[怎么来的 →](docs/publish.md#整个-mcp-目录)（下一版起）
+还能从[官方 MCP 目录](https://registry.modelcontextprotocol.io)里找，近三万个能在电脑上跑的现成 MCP，看得到来源仓库、星数和下载量，点一下就能装，不用自己找命令。它们同样没有人审核过，[怎么来的 →](docs/publish.md#整个-mcp-目录)
 
 | 插件 | 做什么 |
 | --- | --- |
@@ -68,7 +66,7 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 1. 从 [Releases](https://github.com/Gsxcheng/axonport/releases/latest) 下载压缩包，打开它。
    - **Windows**：解压到固定的文件夹，双击 `axonport.exe`。程序没有代码签名，系统可能会拦：「更多信息 → 仍要运行」。
-   - **Mac**（下一版起）：把 AxonPort 拖进「应用程序」再打开。第一次系统会拦，[照这几步放行](docs/reference.md#mac-第一次打开)。
+   - **Mac**：把 AxonPort 拖进「应用程序」再打开。第一次系统会拦，[照这几步放行](docs/reference.md#mac-第一次打开)。
 2. 打开一个插件右边的开关。第一次会给你看它要运行的命令，确认后才运行。
 3. 点「复制给 AI 用」，粘贴到 AI 软件的 MCP 设置里。
 
@@ -76,7 +74,7 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 ## 现在到哪一步
 
-早期版本（v0.8），截图是开发中的下一版。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 和 Mac 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新功能在 GitHub 的 Mac 上试过，Windows 的只在模拟的环境（Wine）里试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
+早期版本（v0.9）。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 和 Mac 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新，还有新版坏了退回去，在 GitHub 的 Windows 和 Mac 上都试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
 
 **它不是万能的锁。** 你点了允许的代码，就有你这个账号的全部权限；自动审批的规则能被绕过，只是帮你少点几下。[挡不住什么 →](docs/permissions.md#挡不住什么)
 

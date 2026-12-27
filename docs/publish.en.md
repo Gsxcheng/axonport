@@ -66,7 +66,7 @@ Push your change and raise `version`. The market names an exact commit and is ma
 
 ## The whole MCP catalogue
 
-From the next version on, Discover holds the whole Official MCP Registry besides what we set up and what authors list.
+Discover also holds the whole Official MCP Registry besides what we set up and what authors list.
 
 - It comes from the [Official MCP Registry](https://registry.modelcontextprotocol.io), whose data is in the public domain (CC0). This project does not belong to it.
 - [`catalogue.yml`](../.github/workflows/catalogue.yml) collects it once a day and puts it on the branch `catalogue`, with a proof as well. Programs do not ask the registry themselves, because it wants marketplaces to do the collecting.

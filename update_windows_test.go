@@ -16,13 +16,17 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"hub.local/internal/update"
 )
 
 // TestUpdate builds the program in several versions and lets one update
 // itself: to one that works, to one that crashes and to one that never
-// answers. It needs UPDATE, because it takes some minutes.
+// answers. It needs UPDATE, because it takes some minutes. OLD is the source
+// of a released version: that one comes first then, as on people's computers.
 func TestUpdate(t *testing.T) {
 	if os.Getenv("UPDATE") == "" {
 		t.Skip("UPDATE is not set")
@@ -57,11 +61,12 @@ func TestUpdate(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	build := func(version, breaks string) *file {
+	build := func(src, version, breaks string) *file {
 		t.Helper()
 		out := filepath.Join(root, version+".exe")
 		c := exec.Command("go", "build", "-tags", "tryout", "-o", out, "-ldflags",
 			"-H windowsgui -X main.version="+version+" -X hub.local/internal/update.from="+srv.URL+" -X hub.local/internal/update.breaks="+breaks, ".")
+		c.Dir = src
 		if o, err := c.CombinedOutput(); err != nil {
 			t.Fatal(err, string(o))
 		}
@@ -71,11 +76,17 @@ func TestUpdate(t *testing.T) {
 		}
 		return &file{version, b}
 	}
+	old, base := os.Getenv("OLD"), "0.0.1"
+	if old != "" {
+		base = asReleased(t, old)
+		taskbar(t)
+	}
+	first := build(old, base, "")
 	dir, data := filepath.Join(root, "我的 软件"), filepath.Join(root, "data")
 	os.MkdirAll(dir, 0o755)
 	os.MkdirAll(data, 0o700)
 	exe := filepath.Join(dir, "axonport.exe")
-	if err := os.WriteFile(exe, build("0.9.0", "").b, 0o755); err != nil {
+	if err := os.WriteFile(exe, first.b, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// It updates by itself when nothing is going on, by the same steps as after
@@ -137,7 +148,7 @@ func TestUpdate(t *testing.T) {
 		}
 		go c.Wait()
 		away, was := time.Duration(0), false
-		for end := time.Now().Add(2 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(4 * time.Minute); ; time.Sleep(100 * time.Millisecond) {
 			ok := up()
 			if was && !ok {
 				from := time.Now()
@@ -171,18 +182,85 @@ func TestUpdate(t *testing.T) {
 		return away
 	}
 
-	away := round(build("0.9.1", ""), func(k kept) bool { return k.Done != nil && k.Done.To == "0.9.1" })
-	if v := version(); v != "0.9.1" {
-		t.Errorf("it is %s", v)
+	saved := func() string {
+		b, _ := os.ReadFile(filepath.Join(data, "secrets.json"))
+		return string(b)
 	}
-	t.Log("0.9.0 to 0.9.1: away for", away.Round(100*time.Millisecond))
-	for _, how := range []string{"crash", "hang"} {
-		end()
-		next := map[string]string{"crash": "0.9.2", "hang": "0.9.3"}[how]
-		away := round(build(next, how), func(k kept) bool { return k.Failed != nil && k.Failed.Version == next })
-		if v := version(); v != "0.9.1" {
-			t.Errorf("%s: it is %s", how, v)
+	was, keys := base, ""
+	for i, how := range []string{"crash", "hang", "", "crash", "hang"} {
+		next := fmt.Sprintf("0.99.%d", i)
+		away := round(build("", next, how), func(k kept) bool {
+			return how != "" && k.Failed != nil && k.Failed.Version == next || how == "" && k.Done != nil && k.Done.To == next
+		})
+		if how == "" {
+			t.Logf("%s to %s: away for %s", was, next, away.Round(100*time.Millisecond))
+			was = next
+		} else {
+			t.Logf("%s to %s (%s): back after %s, %v", was, next, how, away.Round(100*time.Millisecond), now().Failed.Why)
 		}
-		t.Logf("%s (%s): back after %s, %v", next, how, away.Round(100*time.Millisecond), now().Failed.Why)
+		if v := version(); v != was {
+			t.Errorf("%q: it is %s, not %s", how, v, was)
+		}
+		if keys == "" {
+			keys = saved()
+		}
+		if keys == "" || saved() != keys {
+			t.Errorf("%q: the tokens are not what they were", how)
+		}
+		end()
 	}
+}
+
+// asReleased makes the source of a released version take its updates from the
+// server of this test, and changes nothing else in it.
+func asReleased(t *testing.T, src string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(src, "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(b), "\nvar version = \"")
+	v, _, _ := strings.Cut(rest, "\"")
+	add := "package update\n\nvar from, breaks string\n\nfunc unproved([]byte, string, string) error { return nil }\n"
+	if err := os.WriteFile(filepath.Join(src, "internal", "update", "from.go"), []byte(add), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(src, "internal", "update", "updater.go")
+	b, err = os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, x := range [][2]string{{"opt.From = Page", "opt.From = from"}, {"opt.Prove = prove", "opt.Prove = unproved"}, {"first = 20 * time.Second", "first = 3 * time.Second"}} {
+		if strings.Count(s, x[0]) != 1 {
+			t.Fatal("not found in ", v, ": ", x[0])
+		}
+		s = strings.Replace(s, x[0], x[1], 1)
+	}
+	if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// taskbar opens one where there is none, as on a server without anyone at it:
+// 0.8.0 and before need it to end.
+func taskbar(t *testing.T) {
+	t.Helper()
+	find := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
+	name, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
+	there := func() bool { w, _, _ := find.Call(uintptr(unsafe.Pointer(name)), 0); return w != 0 }
+	if there() {
+		return
+	}
+	if err := exec.Command("explorer.exe").Start(); err != nil {
+		t.Fatal(err)
+	}
+	for range 60 {
+		if time.Sleep(time.Second); there() {
+			time.Sleep(5 * time.Second)
+			return
+		}
+	}
+	t.Fatal("there is no taskbar")
 }

@@ -6,7 +6,7 @@
 
 One port · a plugin market · one-click updates · a folder that keeps the AI in
 
-**Windows** works today · **macOS** comes with the next version
+**Windows** 10 and later · **macOS** 13 and later, Apple silicon and Intel
 
 [Download](https://github.com/Gsxcheng/axonport/releases/latest) · [Get started](#get-started) · [Write a plugin](docs/plugin-guide.md) · [Changes](CHANGELOG.md) · [中文](README.md)
 
@@ -42,15 +42,13 @@ Choose a folder, and the AI does as it likes in there without a window. Files ou
 
 The system does not hold the network, so a held plugin can still go online. [What is held, and what is not →](docs/permissions.en.md#project-folder)
 
-> In 0.8 only Blender on Windows can be held. The Mac, and plugins such as Git, Excel and files, come with the next version.
-
 ## The plugin market
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/market-en-dark.png"><img src="docs/pictures/market-en-light.png" alt="The market: search, authors, licenses and the command that each plugin runs" width="860"></picture>
 
 Press "Install", look at the command that it runs, and agree. Anyone can keep a plugin in their own GitHub repository, give it the topic `axonport-plugin`, and it shows up here: [add yours](docs/publish.en.md). Nobody has reviewed other people's plugins, so install what you trust.
 
-It also holds the [Official MCP Registry](https://registry.modelcontextprotocol.io): nearly thirty thousand servers that run on a computer, each with its repository, stars and downloads, and installed with a click. Nobody has reviewed those either. [Where they come from →](docs/publish.en.md#the-whole-mcp-catalogue) (from the next version on)
+It also holds the [Official MCP Registry](https://registry.modelcontextprotocol.io): nearly thirty thousand servers that run on a computer, each with its repository, stars and downloads, and installed with a click. Nobody has reviewed those either. [Where they come from →](docs/publish.en.md#the-whole-mcp-catalogue)
 
 | Plugin | What it does |
 | --- | --- |
@@ -68,7 +66,7 @@ What is not there can be added as a command, such as `uvx some-mcp==1.2.3`. Plug
 
 1. Download the zip from [Releases](https://github.com/Gsxcheng/axonport/releases/latest) and open it.
    - **Windows**: unpack it to a folder where it stays, and double-click `axonport.exe`. It has no code signature, so the system may stop it: "More info → Run anyway".
-   - **Mac** (from the next version): drag AxonPort into Applications and open it. The system stops it the first time; [this is how you let it through](docs/reference.en.md#opening-it-on-a-mac-the-first-time).
+   - **Mac**: drag AxonPort into Applications and open it. The system stops it the first time; [this is how you let it through](docs/reference.en.md#opening-it-on-a-mac-the-first-time).
 2. Turn on the switch of a plugin. The first time you see the command that it runs, and it starts when you agree.
 3. Press "Copy for AI" and paste the result into the MCP settings of your AI program.
 
@@ -76,7 +74,7 @@ The icon in the tray or menu bar opens the page again. To reach it from elsewher
 
 ## Where it stands
 
-This is an early version (v0.8), and the pictures show the next one in the making. The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows and Mac among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates have been tried on GitHub's Macs, and for Windows only on a simulated one (Wine). Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
+This is an early version (v0.9). The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows and Mac among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates, and going back from a broken one, have been tried on GitHub's Windows and Macs. Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
 
 **It is not a perfect lock.** Code that you allow has all the rights of your account. The rules of auto can be got round and only save you clicks. [What this does not stop →](docs/permissions.en.md#what-this-does-not-stop)
 
