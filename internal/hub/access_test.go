@@ -256,7 +256,7 @@ func TestRecord(t *testing.T) {
 	r := newRig(t)
 	tok := r.guarded("a")
 	r.post("/a/mcp", tok, call(1, "echo", "hello hunter2hunter2 and "+tok))
-	res := r.later("a", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"danger_delete","arguments":{"api_key":"abc","n":12345678901234567890}}}`)
+	res := r.later("a", tok, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"danger_delete","arguments":{"api_key":"swordfish","n":12345678901234567890}}}`)
 	r.h.Answer(r.asked().ID, Once)
 	<-res
 	res = r.later("a", tok, call(1, "crash", "last words"))
@@ -271,7 +271,7 @@ func TestRecord(t *testing.T) {
 		t.Error(args)
 	}
 	b, _ := os.ReadFile(filepath.Join(r.dir, "data", "logs", "calls.jsonl"))
-	if s := string(b); strings.Contains(s, "hunter2") || strings.Contains(s, tok) || strings.Contains(s, "abc") || !strings.Contains(s, "hello *** and ***") {
+	if s := string(b); strings.Contains(s, "hunter2") || strings.Contains(s, tok) || strings.Contains(s, "swordfish") || !strings.Contains(s, "hello *** and ***") {
 		t.Errorf("the record holds a secret or lacks the call:\n%s", s)
 	}
 	// Written before the call went out, and read again by the next start.

@@ -1,13 +1,14 @@
 {
   "tried": {
     "plugins/blender": {
-      "date": "2026-12-23",
+      "date": "2026-12-26",
       "systems": [
-        "windows"
+        "windows",
+        "macos"
       ],
       "note": {
-        "zh": "在 Windows 11 上连着真的 Blender 5.2 用过",
-        "en": "Used on Windows 11 with a real Blender 5.2"
+        "zh": "连着真的 Blender 5.2 用过：Windows 11，和苹果芯片的 Mac（Blender 5 没有 Intel 版）",
+        "en": "Used with a real Blender 5.2 on Windows 11 and on a Mac with Apple silicon (there is no Blender 5 for Intel Macs)"
       },
       "author": "ahujasid"
     },

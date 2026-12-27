@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"hub.local/internal/ordinary"
+	"hub.local/internal/pipes"
 )
 
 // What the tests with real programs need of Windows.
@@ -23,7 +24,10 @@ func TestMain(m *testing.M) {
 	if trial() {
 		return
 	}
-	if os.Getenv("BLENDER") != "" || os.Getenv("HELD") != "" {
+	if len(os.Args) == 3 && os.Args[1] == pipes.Flag {
+		os.Exit(pipes.Helper(os.Args[2]))
+	}
+	if os.Getenv("BLENDER") != "" || os.Getenv("HELD") != "" || os.Getenv("UPDATE") != "" {
 		desktopForAll()
 		if code, done := ordinary.Again(); done {
 			os.Exit(code)

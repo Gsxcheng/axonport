@@ -37,7 +37,10 @@ type fence struct {
 	room   string
 	enters []*exec.Cmd // plugins that were started in a cage
 	lacks  string
+	shut   map[string]bool
 }
+
+const theirs = `D:\Documents`
 
 func (f *fence) opened() []blender.Open {
 	f.mu.Lock()
@@ -100,6 +103,23 @@ func (f *fence) Add(_ cage.ID, _ string, n []string) error {
 	return nil
 }
 func (f *fence) Lend(cage.ID, string) error { return nil }
+func (f *fence) Rights(string) string       { return "D:(A;;FR;;;BU)" }
+func (f *fence) Shut(d string, _ bool, but []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.shut == nil {
+		f.shut = map[string]bool{}
+	}
+	f.shut[d] = true
+	return nil
+}
+func (f *fence) Unshut(d string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.shut, d)
+	return nil
+}
+func (f *fence) closed() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.shut[theirs] }
 func (f *fence) Port(cage.ID, int) (cage.Port, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -136,6 +156,9 @@ func (f *fence) Run(cage.ID, []string, string, map[string]string, time.Duration)
 	}
 	if f.lacks != "" {
 		return `{"lacks":["` + f.lacks + `"]}`, 0, nil
+	}
+	if f.closed() {
+		return `{}`, 0, nil
 	}
 	return `{"sees":["D:\\Documents"]}`, 0, nil
 }

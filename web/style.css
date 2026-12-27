@@ -75,7 +75,7 @@ button:disabled { opacity: .45; cursor: default; } select:disabled { opacity: .6
 .pill { font-size: 12px; font-weight: 750; padding: 1px 8px; border-radius: 4px; background: var(--gold); color: #13233b; margin-left: 8px; vertical-align: 1px; white-space: nowrap; }
 .switch { position: relative; width: 48px; height: 28px; padding: 0; flex: none; background: var(--idle); } .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 3px; background: #fff; border: 2px solid var(--line); transition: left .12s; }
 .switch:hover:not(:disabled) { background: var(--idle); filter: brightness(1.05); } .switch[aria-checked=true], .switch[aria-checked=true]:hover:not(:disabled) { background: var(--green); } .switch[aria-checked=true]::after { left: 23px; }
-.reason, .plugin > .notice { margin: 0 18px 14px 80px; } .plugin:not(article) { padding-top: 14px; } .plugin:not(article) > * { margin-left: 18px; }
+.reason, .plugin > .notice { margin: 0 18px 14px 80px; } .plugin:not(article) { padding-top: 14px; } .plugin:not(article) > * { margin-left: 18px; } .plugin:not(article) > :is(.reason, .notice) { margin-left: 18px; }
 .reason, .notice, .warn { padding: 8px 12px; font-size: 14px; border-left: 4px solid var(--gold); background: var(--warn); }
 .reason { background: var(--wrong); border-color: var(--red); } .reason b { display: block; } .reason small, .raw { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhere; }
 .notice .line { margin: 8px 0 0; } .look { padding: 0 4px; font-size: 13.5px; }
@@ -151,7 +151,7 @@ dl { margin: 0; } dt { font-size: 13.5px; color: var(--soft); } dd { margin: 3px
 
 .project { border-left-width: 8px; } .project.is-open { border-left-color: var(--green); } .project.is-other { border-left-color: var(--gold); }
 .project .lead { margin: 0 0 14px; } .project .line + .lead { margin-top: 12px; } .project select { width: auto; flex: 1 1 240px; } .project details { margin-top: 14px; } .project summary { cursor: pointer; font-weight: 600; }
-.project dl { margin: 10px 0 0; } .project dd { font: inherit; font-size: 14px; } .project .typed { display: flex; gap: 8px; margin-top: 10px; } .project .loose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .project .loose p { margin: 0; flex: 1 1 100%; } .project .loose small { flex: 1 1 100%; } .project .quietly { margin: 12px 0 4px; } .project .quietly small { display: block; margin: 4px 0 0 26px; } .project .note { border-left: 4px solid var(--green); padding: 6px 12px; } .project .olds { margin-top: 8px; max-height: 340px; overflow: auto; } .project .olds li > div { min-width: 0; overflow-wrap: anywhere; }
+.project dl { margin: 10px 0 0; } .project dd { font: inherit; font-size: 14px; } .project .typed { display: flex; gap: 8px; margin-top: 10px; } .project .warn, .project details + p.quiet { margin-top: 14px; } .project .loose { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .project .loose p { margin: 0; flex: 1 1 100%; } .project .loose small { flex: 1 1 100%; } .project .quietly { margin: 12px 0 4px; } .project .quietly small { display: block; margin: 4px 0 0 26px; } .project .note { border-left: 4px solid var(--green); padding: 6px 12px; } .project .olds { margin-top: 8px; max-height: 340px; overflow: auto; } .project .olds li > div { min-width: 0; overflow-wrap: anywhere; }
 
 /* ---- a narrow window: first the bar keeps only its pictures, then it lies on top ---- */
 @media (max-width: 1000px) {

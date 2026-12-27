@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,6 +148,24 @@ func (h *Hub) scene(p *Project, file string) error {
 	return nil
 }
 
+// shaders is the size of what graphics drivers have kept in the home that
+// Blender has in the cage. When that stays at nothing, every start is slow.
+func shaders(home string) (size int64) {
+	for _, d := range []string{"Local", "LocalLow", "Roaming"} {
+		for _, maker := range []string{"NVIDIA", "NVIDIA Corporation", "AMD", "Intel"} {
+			filepath.WalkDir(filepath.Join(home, "AppData", d, maker), func(_ string, e fs.DirEntry, err error) error {
+				if err == nil && e.Type().IsRegular() {
+					if i, err := e.Info(); err == nil {
+						size += i.Size()
+					}
+				}
+				return nil
+			})
+		}
+	}
+	return size
+}
+
 // startBlender does the work of OpenProject. It ends when the add-on in Blender
 // answers, so that nothing starts a second one meanwhile.
 func (h *Hub) startBlender(id, file string) error {
@@ -209,7 +228,11 @@ func (h *Hub) startBlender(id, file string) error {
 	if err != nil {
 		return err
 	}
-	h.Log.Print(fmt.Sprintf("%s: started in the project folder, process %d", id, pid))
+	kept := ""
+	if !onMac {
+		kept = fmt.Sprintf("; the graphics driver kept %d MB from the last times", shaders(h.home(id, p))>>20)
+	}
+	h.Log.Print(fmt.Sprintf("%s: started in the project folder, process %d%s", id, pid, kept))
 	seen := false
 	for end := time.Now().Add(90 * time.Second); ; time.Sleep(200 * time.Millisecond) {
 		if who, err := h.opt.Fence.Port(p.Cage, h.port(id)); err == nil && who == cage.Inside {

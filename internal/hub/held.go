@@ -13,6 +13,7 @@ import (
 
 	"hub.local/internal/cage"
 	"hub.local/internal/market"
+	"hub.local/internal/pipes"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
 )
@@ -184,7 +185,7 @@ func (h *Hub) setHeld(pl *plugin.Plugin, real string) error {
 		if real != "" {
 			next = &Project{Folder: real, Cage: c, Quiet: h.quietly(id)}
 			if old != nil {
-				next.Quiet = old.Quiet
+				next.Quiet, next.Shut = old.Quiet, old.Shut
 			}
 			if old != nil && within(old.Folder, real) && within(real, old.Folder) {
 				next.Cage = old.Cage
@@ -207,6 +208,14 @@ func (h *Hub) setHeld(pl *plugin.Plugin, real string) error {
 			if err := h.letGo(id, old); err != nil {
 				h.Log.Print(id + ": project folder: " + err.Error())
 			}
+		}
+		if old != nil && next == nil {
+			if err := h.afterwards(id, old); err != nil {
+				h.Log.Print(id + ": project folder: " + err.Error())
+			}
+		}
+		if next != nil {
+			h.shutToo(id, next)
 		}
 		if on {
 			if err := h.Start(id, ""); err != nil {
@@ -346,7 +355,47 @@ func (h *Hub) heldSpec(pl *plugin.Plugin, p *Project, v plugin.Vars, env map[str
 		env["PYTHONPATH"] = at("py")
 	}
 	maps.Copy(env, c.Env)
+	if !onMac && usesNode(exe) {
+		if err := nodeFix(root, base, env); err != nil {
+			return s, err
+		}
+	}
 	return proc.Spec{Command: exe, Args: c.Args, Dir: c.Cwd, Env: env, Enter: func(x *exec.Cmd) (func(), error) { return h.opt.Fence.Enter(now.Cage, x) }}, nil
+}
+
+func usesNode(exe string) bool {
+	n := strings.ToLower(strings.TrimSuffix(filepath.Base(exe), filepath.Ext(exe)))
+	return slices.Contains([]string{"node", "npx", "npm", "pnpm", "pnpx", "yarn"}, n)
+}
+
+// nodeFix lets Node.js talk with the programs that it starts, see the package
+// pipes. The helper is a copy of this program, which the cage cannot read
+// where it is.
+func nodeFix(root *os.Root, base string, env map[string]string) error {
+	me, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(me)
+	if err != nil {
+		return err
+	}
+	if err := root.MkdirAll("node", 0o755); err != nil {
+		return err
+	}
+	if err := root.WriteFile("node/pipes.js", pipes.Script, 0o644); err != nil {
+		return err
+	}
+	helper := "node/pipes.exe"
+	if err := root.WriteFile(helper, b, 0o755); err != nil {
+		// One from before may still end. What is there will do.
+		if i, e := root.Stat(helper); e != nil || i.Size() != int64(len(b)) {
+			return err
+		}
+	}
+	env["AXONPORT_PIPES"] = filepath.Join(base, filepath.FromSlash(helper))
+	env["NODE_OPTIONS"] = strings.TrimSpace(env["NODE_OPTIONS"] + ` --require="` + filepath.ToSlash(filepath.Join(base, "node", "pipes.js")) + `"`)
+	return nil
 }
 
 // trouble keeps what went wrong for the page, or forgets it.
@@ -445,7 +494,7 @@ func (h *Hub) heldNote(p *plugin.Plugin) string {
 		return ""
 	}
 	return "On this computer the program behind these tools is kept in one project folder: " + pr.Folder + ". Use full paths in that folder for every file. " +
-		holder() + " refuses to write anywhere else and to read the user's own folders. If something outside is refused, do not look for another way: " +
+		holder() + " refuses to write anywhere else" + about(pr) + ". If something outside is refused, do not look for another way: " +
 		"tell the user which file is needed, and they can copy it into the folder."
 }
 
@@ -467,6 +516,7 @@ func (h *Hub) heldView(r *runner, p *plugin.Plugin) *ProjectView {
 		v.Others = h.others(p.ID)
 		return v
 	}
+	v.Shut = pr.Shut
 	v.Folder, v.Sees, v.State, v.Left, v.Closed, v.Quiet = pr.Folder, pr.Sees, "closed", pr.Left, pr.Closed, pr.Quiet
 	if h.inFolder(r, p) {
 		v.State = "open"

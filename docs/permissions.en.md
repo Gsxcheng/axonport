@@ -57,11 +57,13 @@ This does not rest on reading code but on the rights that the system gives. On W
 
 | Held by | What |
 | --- | --- |
-| The system | It cannot make, change or delete any file outside the folder. Your desktop, documents, downloads and browser data are usually out of sight too; a trial before each start finds out, and the page lists what can be seen. It cannot start with Windows or put itself into other programs. The same goes for whatever it starts, and for hidden code |
+| The system | It cannot make, change or delete any file outside the folder. A trial before each start finds out whether it can see your desktop, documents, downloads, pictures, videos and what other programs store. The page lists what can be seen, and one button closes it. It cannot start with Windows or put itself into other programs. The same goes for whatever it starts, and for hidden code |
 | The rules, which ask you | Going online, installing, reading passwords, writing files that can be run, and tools that you set to ask. Rules only read the text of the code, so **hidden network use goes unseen** |
 | Nobody | It can read files on other drives that everyone on this computer may read, close other programs and read the clipboard. What was not saved in the open scene cannot be had back |
 
 **Files that were changed or deleted can be had back.** Before each call the program looks at the folder and copies what changed to a place that the AI cannot reach. "Restore" on the same page brings it back. Copies are kept for 30 days, up to 20 GB in all; files over 4 GB are not copied, and the page says how many. Of several changes between two calls, only the state before the call is kept.
+
+**Why it can see the desktop on some computers.** Usually only you can look into such folders. One that was shared, moved, or changed by another program may be open to every user of the computer, and a held program counts as one. "Close them to it" adds one entry to the permissions of these folders that is only about held programs, and changes nothing else. It takes a while when there is a lot in them. "Open them again" takes the entry away, and so does ending the project folder of the last plugin.
 
 - This Blender uses a copy of your settings and add-ons. Settings changed in it are gone when it closes.
 - It cannot save elsewhere: "Save as" to the desktop fails.
@@ -84,7 +86,7 @@ Choose a folder on the plugin's page, or the same one as Blender's. Here it is t
 - What it uses (Python, packages) is downloaded once more into a folder under `C:\ProgramData\axonport-…` (on a Mac, `~/Library/Application Support/axonport-rooms`) that only you and it can open. "Stop using it" removes that.
 - **Nobody holds the network.** A held plugin can go online, and direct other programs that are open on this computer.
 - On Windows, programs that it needs, such as Node.js, have to be installed for all users. The page says when one is out of reach. uv needs nothing: it gets a copy.
-- On Windows, a held plugin written for Node.js cannot start another program and read what it prints. Windows does not allow it, and the plugin reports "EPERM".
+- On Windows, a few plugins for Node.js split themselves into programs that talk with each other (`fork`). That step fails with "EPERM" in the folder, because Windows does not allow it.
 
 ### On a Mac
 

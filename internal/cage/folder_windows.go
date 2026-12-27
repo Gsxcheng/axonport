@@ -188,7 +188,7 @@ func one(p, real string, sid *windows.SID, dir, open bool) error {
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(at, real) && !strings.HasPrefix(strings.ToLower(at), strings.ToLower(strings.TrimRight(real, `\`))+`\`) {
+	if !under(at, real) {
 		return fs.ErrPermission
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || !dir && info.NumberOfLinks > 1 {
@@ -203,6 +203,13 @@ func one(p, real string, sid *windows.SID, dir, open bool) error {
 		return relabel(h, info, p, dir, open)
 	}
 	return nil
+}
+
+func fold(p string) string { return strings.ToLower(strings.TrimRight(p, `\`)) }
+
+// under says whether p is dir or in it, both as where gives them.
+func under(p, dir string) bool {
+	return fold(p) == fold(dir) || strings.HasPrefix(fold(p), fold(dir)+`\`)
 }
 
 // relabel changes the integrity level, for which Windows wants the right to
@@ -304,6 +311,11 @@ func allow(h windows.Handle, sid *windows.SID, dir, open bool) error {
 	}
 	var acl *windows.ACL
 	if open {
+		if denies(old) { // it was in a folder that Shut closed
+			if old, err = without(old, everyCage); err != nil {
+				return err
+			}
+		}
 		acl, err = windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{e}, old)
 	} else {
 		acl, err = without(old, sid)
@@ -359,7 +371,7 @@ func without(old *windows.ACL, sid *windows.SID) (*windows.ACL, error) {
 		if err := windows.GetAce(old, i, &ace); err != nil {
 			return nil, err
 		}
-		if ace.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE && aceSid(ace).Equals(sid) {
+		if (ace.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE || ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE) && aceSid(ace).Equals(sid) {
 			continue
 		}
 		if r, _, err := addAce.Call(uintptr(unsafe.Pointer(acl)), revision, uintptr(^uint32(0)), uintptr(unsafe.Pointer(ace)), uintptr(ace.Header.AceSize)); r == 0 {
@@ -389,7 +401,7 @@ func label(h windows.Handle, dir, low bool) error {
 
 // own lists the folders that Windows gives every user for themselves.
 func own() (out []string) {
-	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_Profile, windows.FOLDERID_Desktop, windows.FOLDERID_Documents, windows.FOLDERID_Downloads, windows.FOLDERID_Pictures, windows.FOLDERID_LocalAppData} {
+	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_Profile, windows.FOLDERID_Desktop, windows.FOLDERID_Documents, windows.FOLDERID_Downloads, windows.FOLDERID_Pictures, windows.FOLDERID_Videos, windows.FOLDERID_RoamingAppData, windows.FOLDERID_LocalAppData} {
 		if d, err := windows.KnownFolderPath(id, windows.KF_FLAG_DONT_VERIFY); err == nil {
 			out = append(out, d)
 		}

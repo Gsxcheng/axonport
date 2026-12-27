@@ -220,7 +220,7 @@ function project(p) {
   const problem = say(j.problem) && h("p.warn", null, say(j.problem));
   const own = j.kind === "plugin", title = h("h2", null, T.pTitle);
   if (j.why) return h("section.box.pad.project", null, title, h("p.quiet", null, T.hWhy[j.why]));
-  const holds = h("details.holds", null, h("summary", null, T.pWho), h("dl", null, row(T.pWindows, T.pWindowsText),
+  const holds = h("details.holds", null, h("summary", null, T.pWho), h("dl", null, row(T.pWindows, T.pWindowsText(!!j.folder, (j.sees || []).length > 0)),
     (!own || p.tools.some(t => t.level === "auto")) && row(T.pRules, T.pRulesText), row(T.pNobody, own ? T.hNobodyText : T.pNobodyText)));
   if (j.busy) return h("section.box.pad.project", null, title, h("p.busy", null, T.pBusy[j.busy]),
     j.busy === "move" && h("div.buttons", null, h("button", { onclick: act(async () => { await post("/stop"); await refresh(true); }) }, T.pStop)));
@@ -235,7 +235,8 @@ function project(p) {
     h("button.small", { disabled: !!restoring, onclick: act(async () => { restoring = e.id; try { await post("/restore", { id: e.id }); toast(T.pRestored(e.path, !own)); } finally { restoring = ""; } await refresh(true); }) }, T.pRestore));
   const old = k => k && h("details.kept", { open: keptOpen, ontoggle: e => { keptOpen = e.target.open; } }, h("summary", null, k.entries.length ? T.pKept(k.entries.length) : T.pKeptNone),
     h("p.quiet", null, T.pKeptText(k.files, size(k.used)), k.skipped > 0 && ` ${T.pSkipped(k.skipped)}`), k.entries.length > 0 && h("ul.access.olds", null, k.entries.map(back)));
-  const warnings = [j.closed > 0 && h("p.warn", null, T.pLeft(j.closed, (j.left || []).join("、"), own)), (j.sees || []).length > 0 && h("p.warn", null, T.pSees(j.sees.join("、")))];
+  const warnings = [j.closed > 0 && h("p.warn", null, T.pLeft(j.closed, (j.left || []).join("、"), own)), (j.sees || []).length > 0 && h("div.warn.loose", null, h("p", null, T.pSees(j.sees.join("、"))), h("button", { onclick: act(async () => { await post("/shut", { on: true }); await refresh(true); }) }, T.pShut), h("small", null, T.pShutText)),
+    (j.shut || []).length > 0 && h("p.quiet", null, T.pIsShut(j.shut.join("、")) + " ", h("button.small", { onclick: act(async () => { await post("/shut", { on: false }); await refresh(true); }) }, T.pUnshut))];
   const where1 = line(T.pFolder, j.folder, h("button.small", { onclick: act(() => post("/show")) }, T.pShow));
   if (own) return h(`section.box.pad.project.is-${j.state}`, null, title, where1,
     h(`p.lead${j.state === "open" ? ".good" : ""}`, null, j.state === "open" ? j.quiet ? T.hOpenQuiet : T.hOpen : T.hClosed), problem,

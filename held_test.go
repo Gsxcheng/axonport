@@ -136,6 +136,8 @@ func TestHeld(t *testing.T) {
 		refused(t, id, "write", a{"path": filepath.Join(home, "made.txt")})
 		refused(t, id, "read", a{"path": filepath.Join(root, "data", "config.json")})
 		refused(t, id, "write", a{"path": filepath.Join(plugins, id, "server.js")})
+		fine(t, id, "pipes", "heard me", a{"path": "me"})
+		fine(t, id, "talk", "heard you", a{"path": "you"})
 		fine(t, id, "shell", "code 0", a{"path": "echo hello> " + tempFile})
 		refused(t, id, "shell", a{"path": "echo x>" + outside})
 	}

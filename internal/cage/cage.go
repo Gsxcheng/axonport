@@ -12,7 +12,8 @@
 // and cannot reach into other programs.
 //
 // This does not hold the network, and not files that every user of the
-// computer may read, which is common on a second drive.
+// computer may read, which is common on a second drive. Where the user's own
+// folders are like that, too, Shut closes them.
 package cage
 
 import (
@@ -73,9 +74,14 @@ func (System) Holds(id ID, pid uint32) bool                { return inside(pid, 
 func (System) Lend(id ID, path string) error               { return id.Lend(path) }
 func (System) Add(id ID, dir string, names []string) error { return id.Add(dir, names) }
 func (System) Close(id ID, dir string) error               { return id.Close(dir) }
-func (System) Port(id ID, port int) (Port, error)          { return id.Port(port) }
-func (System) Room(id ID) (string, error)                  { return id.Room() }
-func (System) Enter(id ID, c *exec.Cmd) (func(), error)    { return id.Enter(c) }
+func (System) Unshut(dir string) error                     { return Unshut(dir) }
+func (System) Rights(dir string) string                    { return Rights(dir) }
+func (System) Shut(dir string, deep bool, but []string) error {
+	return Shut(dir, deep, but)
+}
+func (System) Port(id ID, port int) (Port, error)       { return id.Port(port) }
+func (System) Room(id ID) (string, error)               { return id.Room() }
+func (System) Enter(id ID, c *exec.Cmd) (func(), error) { return id.Enter(c) }
 func (System) Start(id ID, args []string, dir string, env map[string]string) (int, error) {
 	return id.Start(args, dir, env)
 }
