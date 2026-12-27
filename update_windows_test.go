@@ -11,16 +11,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
 
 	"hub.local/internal/update"
 )
@@ -80,8 +76,12 @@ func TestUpdate(t *testing.T) {
 	}
 	old, base := os.Getenv("OLD"), "0.0.1"
 	if old != "" {
+		copied := filepath.Join(root, "old")
+		if err := os.CopyFS(copied, os.DirFS(old)); err != nil {
+			t.Fatal(err)
+		}
+		old = copied
 		base = asReleased(t, old)
-		taskbar(t)
 	}
 	first := build(old, base, "")
 	dir, data := filepath.Join(root, "我的 软件"), filepath.Join(root, "data")
@@ -226,86 +226,41 @@ func TestUpdate(t *testing.T) {
 }
 
 // asReleased makes the source of a released version take its updates from the
-// server of this test, and changes nothing else in it.
+// server of this test. 0.8.0 also needs an icon beside the clock to end, and
+// the Windows of GitHub's machines takes none, so it is let go without. The
+// rest stays as it is.
 func asReleased(t *testing.T, src string) string {
 	t.Helper()
+	change := func(name string, pairs ...string) {
+		t.Helper()
+		f := filepath.Join(src, filepath.FromSlash(name))
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(b)
+		for i := 0; i < len(pairs); i += 2 {
+			if strings.Count(s, pairs[i]) != 1 {
+				t.Fatalf("%s does not say %q once", name, pairs[i])
+			}
+			s = strings.Replace(s, pairs[i], pairs[i+1], 1)
+		}
+		if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change("internal/update/updater.go",
+		"\nconst (\n\tfirst", "\nvar from, breaks string\n\nconst (\n\tfirst",
+		"first = 20 * time.Second", "first = 3 * time.Second",
+		"opt.From = Page", "opt.From = from",
+		"opt.Prove = prove", "opt.Prove = func([]byte, string, string) error { return nil }")
+	change("internal/desktop/desktop_windows.go",
+		"\tsystray.Run(func() {", "\tgo func() { t.Ready(); <-quit; systray.Quit() }()\n\tsystray.Run(func() {")
 	b, err := os.ReadFile(filepath.Join(src, "main.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, rest, _ := strings.Cut(string(b), "\nvar version = \"")
 	v, _, _ := strings.Cut(rest, "\"")
-	add := "package update\n\nvar from, breaks string\n\nfunc unproved([]byte, string, string) error { return nil }\n"
-	if err := os.WriteFile(filepath.Join(src, "internal", "update", "from.go"), []byte(add), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f := filepath.Join(src, "internal", "update", "updater.go")
-	b, err = os.ReadFile(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(b)
-	for _, x := range [][2]string{{"opt.From = Page", "opt.From = from"}, {"opt.Prove = prove", "opt.Prove = unproved"}, {"first = 20 * time.Second", "first = 3 * time.Second"}} {
-		if strings.Count(s, x[0]) != 1 {
-			t.Fatal("not found in ", v, ": ", x[0])
-		}
-		s = strings.Replace(s, x[0], x[1], 1)
-	}
-	if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	return v
-}
-
-// taskbar stands in for the one of Windows, which GitHub's machines do not
-// have, and takes every icon: 0.8.0 and before cannot end without one.
-func taskbar(t *testing.T) {
-	t.Helper()
-	user := windows.NewLazySystemDLL("user32.dll")
-	name, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
-	if w, _, _ := user.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(name)), 0); w != 0 {
-		return
-	}
-	made := make(chan error, 1)
-	go func() {
-		runtime.LockOSThread()
-		const copyData = 0x4a // what Shell_NotifyIcon sends
-		def := user.NewProc("DefWindowProcW")
-		class := struct {
-			size, style          uint32
-			proc                 uintptr
-			classExtra, winExtra int32
-			instance, icon       uintptr
-			cursor, background   uintptr
-			menu, name           *uint16
-			small                uintptr
-		}{name: name, proc: windows.NewCallback(func(w, m, a, b uintptr) uintptr {
-			if m == copyData {
-				return 1
-			}
-			r, _, _ := def.Call(w, m, a, b)
-			return r
-		})}
-		class.size = uint32(unsafe.Sizeof(class))
-		if r, _, err := user.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class))); r == 0 {
-			made <- err
-			return
-		}
-		w, _, err := user.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(name)), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-		if w == 0 {
-			made <- err
-			return
-		}
-		made <- nil
-		var msg [64]byte
-		for {
-			if r, _, _ := user.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0); int32(r) <= 0 {
-				return
-			}
-			user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
-		}
-	}()
-	if err := <-made; err != nil {
-		t.Fatal(err)
-	}
 }

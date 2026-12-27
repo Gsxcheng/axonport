@@ -1,0 +1,15 @@
+name: onlyup
+on: { push: { branches: [mac] } }
+permissions: { contents: read }
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: actions/checkout@v7
+        with: { ref: v0.8.0, path: old }
+      - run: go test -v -count=1 -run TestUpdate -timeout 17m .
+        env: { UPDATE: "1", OLD: old }
