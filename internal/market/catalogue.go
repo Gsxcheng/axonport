@@ -58,7 +58,8 @@ type Entry struct {
 	Name    string          `json:"name"` // in the registry
 	Kind    string          `json:"kind"` // npm or pypi
 	Package string          `json:"package"`
-	Updated string          `json:"updated"` // day
+	Updated string          `json:"updated"`         // day
+	Stars   *int            `json:"stars,omitempty"` // of Home; nil when unknown
 	Plugin  plugin.Manifest `json:"plugin"`
 }
 
@@ -79,7 +80,7 @@ func (e *Entry) tidy() bool {
 
 // Collect reads the whole registry and keeps what can be started here. taken
 // out are the servers whose repository our own book has withdrawn.
-func Collect(ctx context.Context, withdrawn []Withdrawn, log func(string)) (*Catalogue, error) {
+func Collect(ctx context.Context, token string, withdrawn []Withdrawn, log func(string)) (*Catalogue, error) {
 	c := &Catalogue{Schema: schema}
 	all, cursor := 0, ""
 	for {
@@ -130,6 +131,7 @@ func Collect(ctx context.Context, withdrawn []Withdrawn, log func(string)) (*Cat
 	}
 	slices.SortFunc(c.Servers, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	log(fmt.Sprintf("%d servers, %d of them can be started here", all, len(c.Servers)))
+	c.star(ctx, token, log)
 	return c, nil
 }
 
@@ -328,7 +330,7 @@ func (c *Catalogue) Search(asked string) ([]Entry, int) {
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int {
-		return cmp.Or(b.points-a.points, strings.Compare(b.Updated, a.Updated))
+		return cmp.Or(b.points-a.points, b.stars()-a.stars(), strings.Compare(b.Updated, a.Updated))
 	})
 	var first, later []Entry
 	from := map[string]int{}
@@ -342,6 +344,13 @@ func (c *Catalogue) Search(asked string) ([]Entry, int) {
 	}
 	out := append(first, later...)
 	return out[:min(len(out), shownMost)], len(hits)
+}
+
+func (e *Entry) stars() int {
+	if e.Stars == nil {
+		return 0
+	}
+	return *e.Stars
 }
 
 // points says how well an entry fits, 0 when a word is missing.

@@ -37,7 +37,10 @@ func (h *Hub) SearchCatalogue(ctx context.Context, asked string) (*CatalogueView
 	for _, e := range hits {
 		p := plugin.Plugin{Manifest: e.Plugin}
 		x := MarketView{Listing: market.Listing{Repo: e.Name, Plugin: e.Plugin}, Key: e.Name, By: e.Plugin.Author, URL: e.Page(),
-			Supported: e.Plugin.Supported(h.opt.Headless), Command: approval(&p).Command, Loose: p.Loose()}
+			Supported: e.Plugin.Supported(h.opt.Headless), Command: approval(&p).Command, Loose: p.Loose(), Stars: e.Stars}
+		if repo, sure := e.Home(); repo != "" {
+			x.Home, x.HomeURL, x.Claimed = repo, github+repo, !sure
+		}
 		_, x.Installed = h.registeredAs(e.Name)
 		v.Plugins = append(v.Plugins, x)
 	}

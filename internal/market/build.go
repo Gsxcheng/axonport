@@ -174,6 +174,7 @@ func Build(ctx context.Context, root string, commit, token string, before *List,
 		}
 		l.Plugins[i].Commit, l.Plugins[i].Digest = commit, p.Digest
 	}
+	l.star(ctx, token, before, log)
 	repos, err := search(ctx, token, 10)
 	if err != nil {
 		return nil, err
@@ -294,7 +295,7 @@ func Direct(ctx context.Context) ([]Listing, error) {
 }
 
 // Same says whether two lists hold the same, apart from when they were made
-// and from stars, which change all the time.
+// and from how many stars there are, which changes all the time.
 func Same(a, b *List) bool {
 	plain := func(l *List) string {
 		if l == nil {
@@ -303,7 +304,7 @@ func Same(a, b *List) bool {
 		c := *l
 		c.Made, c.Plugins = 0, slices.Clone(l.Plugins)
 		for i := range c.Plugins {
-			c.Plugins[i].Stars = 0
+			c.Plugins[i].Stars = min(c.Plugins[i].Stars, 1)
 		}
 		slices.SortFunc(c.Plugins, func(a, b Listing) int { return strings.Compare(a.Key(), b.Key()) })
 		out, _ := json.Marshal(c)

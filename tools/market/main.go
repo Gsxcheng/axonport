@@ -5,6 +5,7 @@
 //	go run ./tools/market -seal dist         the list and its proof in one file
 //	go run ./tools/market -verify dist       check that file the way programs do
 //	go run ./tools/market -try               start every plugin of market/ once
+//	go run ./tools/market -stars             ask GitHub for the stars of ours
 //
 // The same for the catalogue, which holds what others put into the MCP Registry:
 //
@@ -20,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -39,6 +41,7 @@ func main() {
 	seal := flag.String("seal", "", "folder with a list and a proof")
 	verify := flag.String("verify", "", "folder with the sealed list")
 	try := flag.Bool("try", false, "start the plugins")
+	stars := flag.Bool("stars", false, "ask for the stars")
 	catalogue := flag.String("catalogue", "", "folder for the new catalogue")
 	sealCatalogue := flag.String("seal-catalogue", "", "folder with a catalogue and a proof")
 	verifyCatalogue := flag.String("verify-catalogue", "", "folder with the sealed catalogue")
@@ -71,8 +74,10 @@ func main() {
 		}
 	case *try:
 		err = tryAll()
+	case *stars:
+		err = showStars()
 	default:
-		err = errors.New("say -out, -seal, -verify, -try, -catalogue, -seal-catalogue or -verify-catalogue")
+		err = errors.New("say -out, -seal, -verify, -try, -stars, -catalogue, -seal-catalogue or -verify-catalogue")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -138,7 +143,7 @@ func collect(dir string) error {
 	if err != nil {
 		return err
 	}
-	c, err := market.Collect(ctx, own.Withdrawn, func(s string) { fmt.Println(s) })
+	c, err := market.Collect(ctx, os.Getenv("GITHUB_TOKEN"), own.Withdrawn, func(s string) { fmt.Println(s) })
 	if err != nil {
 		return err
 	}
@@ -152,6 +157,20 @@ func collect(dir string) error {
 	}
 	fmt.Println(len(b)>>10, "KB")
 	return os.WriteFile(filepath.Join(dir, packedFile), b, 0o644)
+}
+
+func showStars() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	own, err := market.Own(os.DirFS("."))
+	if err != nil {
+		return err
+	}
+	got, err := market.OwnStars(ctx, os.Getenv("GITHUB_TOKEN"), own)
+	for _, k := range slices.Sorted(maps.Keys(got)) {
+		fmt.Printf("%-24s %d\n", k, got[k])
+	}
+	return err
 }
 
 func join(dir, from, to string, seal func(list, proof []byte) ([]byte, error)) error {

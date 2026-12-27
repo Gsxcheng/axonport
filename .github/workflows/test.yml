@@ -74,6 +74,11 @@ jobs:
           node-version: 24
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: go run ./tools/market -try
+      # The question for the stars, put to the real GitHub.
+      - if: runner.os == 'Linux'
+        run: go run ./tools/market -stars
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # The same plugins kept in a project folder, as an ordinary user: on a second
   # drive, and in the user's own folders.

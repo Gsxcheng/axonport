@@ -70,7 +70,7 @@ func TestCollect(t *testing.T) { // not parallel: it replaces addresses
 		`{"name":"com.example/far","description":"Blender","remotes":[{"type":"sse","url":"https://a.example"}]}`,
 		`{"name":7}`,
 	}, map[int]string{3: "deleted"})
-	c, err := Collect(t.Context(), []Withdrawn{{Repo: "Bad/blender"}}, func(string) {})
+	c, err := Collect(t.Context(), "", []Withdrawn{{Repo: "Bad/blender"}}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}

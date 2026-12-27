@@ -52,8 +52,8 @@ type Listing struct {
 	Path    string `json:"path,omitempty"`   // folder inside
 	Commit  string `json:"commit,omitempty"` // that the rest is from
 	Digest  string `json:"digest,omitempty"` // of the plugin's files at that commit
-	Stars   int    `json:"stars,omitempty"`
-	Tried   *Tried `json:"tried,omitempty"` // only for those in our repository
+	Stars   int    `json:"stars,omitempty"`  // of Home; for ours 0 means unknown
+	Tried   *Tried `json:"tried,omitempty"`  // only for those in our repository
 	Builtin bool   `json:"builtin,omitempty"`
 
 	Plugin plugin.Manifest `json:"plugin"`
@@ -206,7 +206,8 @@ func line(s string, n int) string {
 	return s
 }
 
-// sort puts ours first and then what many people starred.
+// sort puts ours first and then what many people starred. Ours stay as they are:
+// several come from one repository, whose stars are not for each of them.
 func (l *List) sort() {
 	slices.SortStableFunc(l.Plugins, func(a, b Listing) int {
 		if (a.Tried != nil) != (b.Tried != nil) {
@@ -215,7 +216,7 @@ func (l *List) sort() {
 			}
 			return 1
 		}
-		if a.Stars != b.Stars {
+		if a.Tried == nil && a.Stars != b.Stars {
 			return b.Stars - a.Stars
 		}
 		return strings.Compare(strings.ToLower(a.Key()), strings.ToLower(b.Key()))
