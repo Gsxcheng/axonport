@@ -30,3 +30,24 @@ jobs:
         env:
           BLENDER: D:\blender\blender-5.2.6-windows-x64\blender.exe
           PROJECT: D:\projects\我的 项目
+
+  # Blender 5 comes for Apple silicon only.
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Blender
+        run: |
+          curl -sSfLo /tmp/b.dmg https://download.blender.org/release/Blender5.2/blender-5.2.6-macos-arm64.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/b /tmp/b.dmg | tail -1
+          cp -R /tmp/b/Blender.app /Applications/
+          hdiutil detach /tmp/b
+          mkdir ~/projects
+      - run: go test -v -count=1 -run TestBlender -timeout 15m .
+        env:
+          BLENDER: /Applications/Blender.app/Contents/MacOS/Blender
+          PROJECT: /Users/runner/projects/我的 项目

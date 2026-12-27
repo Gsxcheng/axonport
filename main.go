@@ -194,7 +194,7 @@ func handOver(addr, keyFile, project string) (done bool, err error) {
 	var hello struct{ App string }
 	json.NewDecoder(resp.Body).Decode(&hello)
 	if slices.Contains(brand.Earlier, hello.App) {
-		return false, errors.New("旧版还开着。先在任务栏右下角右键它的图标退出，再打开 " + brand.Name)
+		return false, errors.New("旧版还开着。先从它的图标那里退出，再打开 " + brand.Name)
 	}
 	key, err := os.ReadFile(keyFile)
 	if hello.App != brand.ID || err != nil {
@@ -424,6 +424,9 @@ func run() error {
 		return err
 	}
 	home := filepath.Dir(exe)
+	if runtime.GOOS == "darwin" { // what lies in an app belongs to its signature, and goes with it
+		home = defaultData()
+	}
 	var (
 		headless  = flag.Bool("headless", env("HEADLESS", "") != "", "no window and no tray icon")
 		hidden    = flag.Bool("hidden", false, "never open the page by itself, not even the first time")
@@ -458,6 +461,9 @@ func run() error {
 
 	if *takesOver {
 		before = update.TakeOver()
+	}
+	if s := desktop.Misplaced(exe); s != "" && !*headless {
+		return errors.New(s)
 	}
 	adminL, err := listen(*adminAddr, before != nil)
 	if err != nil {
@@ -513,7 +519,8 @@ func run() error {
 	if err := os.WriteFile(keyFile, []byte(d.srv.Key()), 0o600); err != nil {
 		return err
 	}
-	updater := update.New(update.Options{Version: version, DataDir: *dataDir, Exe: exe, Can: runtime.GOOS == "windows" && !*headless,
+	whole, can := update.Whole(exe)
+	updater := update.New(update.Options{Version: version, DataDir: *dataDir, Exe: whole, Can: can && desktop.Has && !*headless,
 		Client: dial.Client, Prefix: func() string { return dial.Get().Prefix }, Log: h.Log.Print,
 		Idle:    func() bool { return h.Idle(5*time.Minute) && !d.srv.Watched() },
 		Restart: d.restart, Also: func(ctx context.Context) { h.RefreshMarket(ctx, false); h.CheckPlugins(ctx) }})
@@ -545,13 +552,13 @@ func run() error {
 
 	h.Rescan()
 	h.Autostart()
-	end := func() {
+	end := sync.OnceFunc(func() {
 		cancel()
 		page.Close()
 		h.Close()
 		mcp.Wait()
 		os.Remove(keyFile)
-	}
+	})
 	if *headless {
 		defer end()
 		d.OpenPage()
@@ -569,6 +576,7 @@ func run() error {
 	desktop.Tray(desktop.TrayOptions{Open: d.OpenPage, SetLoginStart: d.SetLoginStart,
 		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) },
 		News:   func(chinese bool) string { return news(updater.View(), chinese) },
+		Last:   end,
 		Ready: func() {
 			if before != nil {
 				before.Ready()

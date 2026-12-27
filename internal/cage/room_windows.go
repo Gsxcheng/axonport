@@ -72,3 +72,6 @@ func (id ID) Room() (string, error) {
 	_, err = id.Open(dir)
 	return dir, err
 }
+
+// Lend does nothing here: what the user keeps for themselves stays closed.
+func (ID) Lend(string) error { return ErrUnsupported }

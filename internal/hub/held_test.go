@@ -86,7 +86,7 @@ func TestHeld(t *testing.T) {
 	c := f.enters[len(f.enters)-1]
 	pr := r.h.store.Plugin("files").Project
 	base := filepath.Join(pr.Room, "files")
-	if c.Args[1] != dir || c.Dir != filepath.Join(base, "plugin") || !slices.Contains(c.Env, "TEMP="+filepath.Join(base, "tmp")) || !slices.Contains(c.Env, "MINE="+filepath.Join(r.h.opt.DataDir, "data", "files")) {
+	if c.Args[1] != dir || c.Dir != filepath.Join(base, "plugin") || !slices.Contains(c.Env, by("TEMP="+filepath.Join(base, "tmp"), "TMPDIR="+filepath.Join(base, "tmp")+"/")) || !slices.Contains(c.Env, "MINE="+filepath.Join(r.h.opt.DataDir, "data", "files")) {
 		t.Error(c.Args, c.Dir)
 	}
 	if b, _ := os.ReadFile(filepath.Join(base, "plugin", "helper.js")); string(b) != "x" {

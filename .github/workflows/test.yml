@@ -10,7 +10,7 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -28,13 +28,41 @@ jobs:
           name: axonport-windows
           path: axonport.exe
 
+  # The app for the Mac, put together as for a release and opened, on both kinds
+  # of Mac.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: matrix.os == 'macos-15-intel'
+        run: go test ./...
+      - run: go run ./tools/release -mac -out dist
+      - run: |
+          ditto -x -k dist/axonport-macos.zip /Applications
+          open /Applications/AxonPort.app
+          curl -sS --fail --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9191/api/hello
+          osascript -e 'quit app "AxonPort"'
+          for i in $(seq 20); do pgrep -x axonport || exit 0; sleep 1; done; exit 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: axonport-${{ matrix.os }}
+          path: dist
+
   # The plugins that we say we have tried, each started once by the program
   # itself, with the versions they name.
   market:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -50,12 +78,16 @@ jobs:
   # The same plugins kept in a project folder, as an ordinary user: on a second
   # drive, and in the user's own folders.
   held:
-    runs-on: windows-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        folder: ['D:\projects\我的 项目', '$USERPROFILE\Downloads\my project']
+        include:
+          - { os: windows-latest, folder: 'D:\projects\我的 项目' }
+          - { os: windows-latest, folder: '$USERPROFILE\Downloads\my project' }
+          - { os: macos-latest, folder: '$HOME/projects/我的 项目' }
+          - { os: macos-15-intel, folder: '$HOME/Downloads/my project' }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -65,7 +97,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: icacls D:\ /grant '*S-1-5-11:(OI)(CI)(M)' /q
+      - if: runner.os == 'Windows'
+        run: icacls D:\ /grant '*S-1-5-11:(OI)(CI)(M)' /q
       - run: go test -v -count=1 -run TestHeld -timeout 15m .
         env:
           HELD: ${{ matrix.folder }}

@@ -12,7 +12,8 @@ import (
 
 var (
 	runnable = set(`exe com bat cmd ps1 psm1 psd1 vb vbs vbe js jse ws wsf wsh hta msi msp mst scr pif cpl lnk url reg dll ocx
-		sys drv inf jar py pyw pyc pyd pyz so dylib sh command app desktop scf library-ms appref-ms gadget chm xll`)
+		sys drv inf jar py pyw pyc pyd pyz so dylib sh command app desktop scf library-ms appref-ms gadget chm xll
+		bash zsh tool terminal scpt scptd applescript workflow action pkg mpkg prefpane saver mobileconfig fileloc inetloc webloc`)
 	device    = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com\d|lpt\d|conin\$|conout\$)(\..*)?$`)
 	shortName = regexp.MustCompile(`~\d`)
 )
@@ -75,9 +76,11 @@ func (d Disk) made(key string) bool { return d.Made != nil && d.Made(key) }
 
 // plain says whether things may be allowed for good in a folder.
 func (d Disk) plain(c string) bool {
-	if !strings.Contains(strings.Trim(c, "/"), "/") { // a drive, or right below /
+	if !strings.Contains(strings.Trim(c, "/"), "/") || strings.Contains(c, "/.") { // a drive, right below /, or hidden
 		return false
 	}
+	home, _ := os.UserHomeDir()
+	c = strings.ToLower(c) // a Mac takes upper and lower case for the same as well
 	list := append([]string{}, d.Avoid...)
 	for _, v := range []string{"SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData", "APPDATA", "LOCALAPPDATA"} {
 		list = append(list, os.Getenv(v))
@@ -85,16 +88,15 @@ func (d Disk) plain(c string) bool {
 	if d.win() {
 		list = append(list, "C:/Windows", "C:/Program Files", "C:/Program Files (x86)", "C:/ProgramData")
 	} else {
-		list = append(list, "/etc", "/usr", "/bin", "/sbin", "/lib", "/boot", "/dev", "/proc", "/sys", "/Library", "/System", "/Applications")
+		list = append(list, "/etc", "/usr", "/bin", "/sbin", "/lib", "/boot", "/dev", "/proc", "/sys", "/opt", "/private/etc", "/Library", "/System", "/Applications", home+"/Library", home+"/Applications")
 	}
 	for _, a := range list {
-		if a = clean(a, d.win()); a != "" && a != "/" && (under(c, a) || under(a, c)) {
+		if a = strings.ToLower(clean(a, d.win())); a != "" && a != "/" && (under(c, a) || under(a, c)) {
 			return false
 		}
 	}
-	home, _ := os.UserHomeDir()
 	for _, a := range []string{home, d.Program} {
-		if a = clean(a, d.win()); a != "" && under(a, c) {
+		if a = strings.ToLower(clean(a, d.win())); a != "" && under(a, c) {
 			return false
 		}
 	}

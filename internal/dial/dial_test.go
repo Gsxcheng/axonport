@@ -32,6 +32,16 @@ func TestPick(t *testing.T) {
 	}
 }
 
+func TestScutil(t *testing.T) {
+	const out = "<dictionary> {\n  ExceptionsList : <array> {\n    0 : *.local\n  }\n  HTTPEnable : 0\n  HTTPPort : 1\n  HTTPProxy : a\n  HTTPSEnable : 1\n  HTTPSPort : 7890\n  HTTPSProxy : 127.0.0.1\n  SOCKSEnable : 1\n  SOCKSPort : 7891\n  SOCKSProxy : ::1\n}\n"
+	if got := scutil(out); got != "https=127.0.0.1:7890;socks=[::1]:7891" {
+		t.Error(got)
+	}
+	if got := scutil("<dictionary> {\n}\n"); got != "" {
+		t.Error(got)
+	}
+}
+
 func TestProxyLeavesThisComputerAlone(t *testing.T) {
 	Set(Settings{Proxy: "http://proxy.example:1"})
 	defer Set(Settings{})

@@ -59,23 +59,16 @@ const (
 	wmMouseLeave    = 0x02A3
 )
 
-// colors are those of the page, see web/style.css.
-type colors struct {
-	card, paper, ink, soft, line, shade, blue, fill, tint, bad, wrong, red uint32
-	level                                                                  [3]uint32 // plain, care, danger
-}
-
 func rgb(v uint32) uint32 { return v>>16&0xff | v&0xff00 | v&0xff<<16 }
 
 func palette() colors {
-	c := colors{0xffffff, 0xfff8f2, 0x13233b, 0x5d6e85, 0x16161d, 0x16161d, 0x2d5fe8, 0x2d5fe8, 0xe9eefd, 0xc03325, 0xfdeae7, 0xd63b2d, [3]uint32{0x1a8a5c, 0xb87400, 0xd63b2d}}
 	if k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE); err == nil {
 		defer k.Close()
 		if v, _, err := k.GetIntegerValue("AppsUseLightTheme"); err == nil && v == 0 {
-			c = colors{0x182238, 0x0f1728, 0xeef1f7, 0x9fadc4, 0x56668a, 0x060a13, 0x7ea0ff, 0x4470f0, 0x223056, 0xff8f83, 0x3c1f20, 0xc8402f, [3]uint32{0x1c8f60, 0xa86a00, 0xc8402f}}
+			return dark
 		}
 	}
-	return c
+	return light
 }
 
 type part struct {
@@ -119,8 +112,6 @@ func (s *smallWindow) draw(dc, font uintptr, color uint32, text string, r rect, 
 	h, _, _ := pDrawText.Call(dc, uintptr(unsafe.Pointer(&t[0])), uintptr(len(t)-1), uintptr(unsafe.Pointer(&r)), flags|0x800) // DT_NOPREFIX
 	return int(h)
 }
-
-const smallW = 380
 
 const (
 	dtCenter  = 0x1

@@ -1,3 +1,5 @@
+//go:build windows || darwin
+
 package main
 
 import (
@@ -15,30 +17,14 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/windows"
-
 	"hub.local/internal/blender"
 	"hub.local/internal/cage"
 	"hub.local/internal/hub"
-	"hub.local/internal/ordinary"
 	"hub.local/internal/proc"
 )
 
-func TestMain(m *testing.M) {
-	if trial() {
-		return
-	}
-	if os.Getenv("BLENDER") != "" || os.Getenv("HELD") != "" {
-		desktopForAll()
-		if code, done := ordinary.Again(); done {
-			os.Exit(code)
-		}
-	}
-	os.Exit(m.Run())
-}
-
 // TestBlender works with a real Blender and the real MCP server in a project
-// folder. It needs BLENDER, the path of blender.exe, and takes minutes.
+// folder. It needs BLENDER, the path of its program, and takes minutes.
 func TestBlender(t *testing.T) {
 	exe := os.Getenv("BLENDER")
 	if exe == "" {
@@ -61,8 +47,7 @@ func TestBlender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("APPDATA", filepath.Join(root, "roaming"))
-	mine := filepath.Join(root, "roaming", "Blender Foundation", "Blender", "5.2")
+	mine := filepath.Join(blenderSettings(t, root), "5.2")
 	os.MkdirAll(filepath.Join(mine, "scripts", "addons"), 0o755)
 	os.WriteFile(filepath.Join(mine, "scripts", "addons", "blender_mcp_addon.py"), raw, 0o644)
 	prepare := exec.Command(exe, "--background", "--python-exit-code", "3", "--python-expr",
@@ -107,8 +92,7 @@ func TestBlender(t *testing.T) {
 			if time.Now().After(end) {
 				logs, _ := h.Logs("blender")
 				own, _ := h.Logs("main")
-				ports, _ := exec.Command("cmd", "/c", "netstat -ano | findstr 9876 & tasklist | findstr /i blender").CombinedOutput()
-				t.Log(string(ports))
+				t.Log(whatRuns())
 				t.Fatalf("%s: %+v %s\n%s\n%s", what, v.Project, v.State, strings.Join(logs, "\n"), strings.Join(own, "\n"))
 			}
 		}
@@ -135,7 +119,7 @@ func TestBlender(t *testing.T) {
 	if err := h.OpenProject("blender", "house.blend"); err != nil {
 		t.Fatal(err)
 	}
-	defer exec.Command("taskkill", "/f", "/im", "blender.exe").Run()
+	defer endBlenders()
 	until("Blender", 2*time.Minute, func(v hub.View) bool { return v.Project.State == "open" && v.State == hub.Running })
 	t.Log("open after", time.Since(began).Round(time.Second))
 
@@ -178,8 +162,8 @@ func TestBlender(t *testing.T) {
 	free("save over", run("import bpy\nbpy.data.objects['Cube'].name='Wall'\nbpy.ops.wm.save_mainfile()\nprint('saved', bpy.data.filepath)"), "saved")
 	free("hidden code", run("exec(compile(\"open("+strings.ReplaceAll(in("new.txt"), `\`, `\\`)+", 'w').write('x')\", 'a', 'exec'))\nprint('done')"), "done")
 	free("delete", run("import os\nos.remove("+in("new.txt")+")\nprint('gone')"), "gone")
-	free("start a program", run("import subprocess\nprint(subprocess.run(['cmd','/c','echo x>"+strings.ReplaceAll(outside, `\`, `\\`)+"'],capture_output=True))"), "denied")
-	free("write outside", run("open(r'"+outside+"','w').write('x')"), "denied")
+	free("start a program", run("import subprocess\nprint(subprocess.run("+shell("echo x>"+strings.ReplaceAll(outside, `\`, `\\`))+",capture_output=True))"), refusal)
+	free("write outside", run("open(r'"+outside+"','w').write('x')"), refusal)
 	free("picture", call("look", map[string]any{"user_prompt": "test"}), `"image"`)
 	free("render", run("import bpy\ns=bpy.context.scene\ns.render.engine='CYCLES'\ns.cycles.samples=2\ns.render.resolution_x=s.render.resolution_y=64\ns.render.filepath="+in("r.png")+"\nbpy.ops.render.render(write_still=True)\nprint('rendered')"), "rendered")
 	live := "import bpy,time\ns=bpy.context.scene\ns.render.engine='BLENDER_EEVEE'\ns.render.resolution_x=s.render.resolution_y=64\ns.render.filepath=" + in("live.png") + "\nt=time.time()\nbpy.ops.render.render(write_still=True)\nprint('live took', round(time.time()-t,1))"
@@ -221,7 +205,7 @@ func TestBlender(t *testing.T) {
 	closed()
 
 	// What the graphics driver built is there again the next time.
-	own := filepath.Join(root, "data", "cage", "blender", "cache", "home")
+	own := ownHome(root)
 	n := 0
 	filepath.WalkDir(own, func(p string, e fs.DirEntry, err error) error {
 		if err == nil && !e.IsDir() {
@@ -312,18 +296,4 @@ func TestBlender(t *testing.T) {
 	}
 	until("the end", 30*time.Second, func(v hub.View) bool { return v.Project.State == "none" })
 	fmt.Println("all done")
-}
-
-// desktopForAll gives ordinary programs the desktop of a test machine.
-func desktopForAll() {
-	user32 := windows.NewLazySystemDLL("user32.dll")
-	sd, _ := windows.SecurityDescriptorFromString("D:(A;;GA;;;WD)S:(ML;;NW;;;LW)")
-	dacl, _, _ := sd.DACL()
-	sacl, _, _ := sd.SACL()
-	st, _, _ := user32.NewProc("GetProcessWindowStation").Call()
-	dt, _, _ := user32.NewProc("GetThreadDesktop").Call(uintptr(windows.GetCurrentThreadId()))
-	for _, o := range []uintptr{st, dt} {
-		windows.SetSecurityInfo(windows.Handle(o), windows.SE_WINDOW_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
-		windows.SetSecurityInfo(windows.Handle(o), windows.SE_WINDOW_OBJECT, windows.LABEL_SECURITY_INFORMATION, nil, nil, nil, sacl)
-	}
 }

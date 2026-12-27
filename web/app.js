@@ -216,7 +216,7 @@ function project(p) {
   const post = (what, body) => api(`plugins/${p.id}/project${what}`, body || {});
   const use = async path => { await post("", { path }); await refresh(true); };
   const pick = act(async () => { const r = await post("/pick", { text: T.pPickTitle, path: j.folder || "" }); if (r.path) await use(r.path); });
-  const typed = h("input", { type: "text", spellcheck: false, autocomplete: "off", placeholder: "D:\\", "aria-label": T.pType });
+  const typed = h("input", { type: "text", spellcheck: false, autocomplete: "off", placeholder: T.pPlace, "aria-label": T.pType });
   const problem = say(j.problem) && h("p.warn", null, say(j.problem));
   const own = j.kind === "plugin", title = h("h2", null, T.pTitle);
   if (j.why) return h("section.box.pad.project", null, title, h("p.quiet", null, T.hWhy[j.why]));

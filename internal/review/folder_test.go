@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -31,14 +32,14 @@ func TestPlaces(t *testing.T) {
 		`D:\work\a.png`: `D:\work`, `D:/Work/tex/a.png`: `D:\Work\tex`, `D:\a.png`: "", `C:\Windows\a`: "", `C:\Windows\Temp\a`: "", `C:\Program Files\x\a`: "",
 		`E:\axon\data\a`: "", `E:\axon\data\logs\a`: "", `E:\axon\a`: "", `E:\axon2\a`: `E:\axon2`,
 		`F:\Downloads\a`: "", `F:\Downloads\axonport\a`: "", `F:\Downloads\work\a`: `F:\Downloads\work`, `F:\Downloads\axonport\work\a`: `F:\Downloads\axonport\work`,
-		`a.png`: "", `//x/y/a`: "", `D:/x/../a`: "",
+		`F:\Downloads\.ssh\a`: "", `a.png`: "", `//x/y/a`: "", `D:/x/../a`: "",
 	} {
 		if got := d.Dir(p); got != want {
 			t.Errorf("%s: %q, want %q", p, got, want)
 		}
 	}
 	if runtime.GOOS != "windows" {
-		for _, p := range []string{home + "/a", "/a", "/etc/cron.d/a", "/usr/a/b"} {
+		for _, p := range []string{home + "/a", "/a", "/etc/cron.d/a", "/usr/a/b", home + "/Library/LaunchAgents/a", strings.ToUpper(home) + "/library/a/b", home + "/.ssh/a", home + "/x/.git/hooks/a"} {
 			if got := (Disk{}).Dir(p); got != "" {
 				t.Errorf("%s: %q", p, got)
 			}
@@ -50,7 +51,7 @@ func TestLook(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test folder is in AppData, where nothing may be allowed")
 	}
-	base := t.TempDir()
+	base, _ := filepath.EvalSymlinks(t.TempDir()) // on a Mac it lies behind a link
 	root := filepath.Join(base, "work")
 	os.MkdirAll(filepath.Join(root, "sub"), 0o755)
 	os.MkdirAll(filepath.Join(base, "work2"), 0o755)

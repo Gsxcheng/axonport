@@ -43,6 +43,9 @@ func shell(target string) error {
 
 func OpenFolder(dir string) error { return shell(dir) }
 
+// Misplaced is for the Mac, where a downloaded app has to be moved first.
+func Misplaced(string) string { return "" }
+
 func LoginStart() (on, can bool) {
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {

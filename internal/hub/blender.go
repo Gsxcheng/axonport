@@ -72,19 +72,16 @@ func (h *Hub) useBlender(id string, p *Project, exe string) {
 	})
 }
 
-// SetProgram takes the Blender that the user points to: blender.exe or the
-// folder that it is in.
+// SetProgram takes the Blender that the user points to, or the folder that it
+// is in.
 func (h *Hub) SetProgram(id, path string) error {
 	p := h.store.Plugin(id).Project
 	if p == nil || !h.projectable(id) {
 		return problem("还没选项目文件夹。", "No project folder is chosen yet.")
 	}
-	exe := strings.Trim(strings.TrimSpace(path), `"`)
-	if !strings.EqualFold(filepath.Base(exe), "blender.exe") {
-		exe = filepath.Join(exe, "blender.exe")
-	}
+	exe := blender.At(strings.Trim(strings.TrimSpace(path), `"`))
 	if !filepath.IsAbs(exe) || !blender.Is(exe) {
-		return problem("这个文件夹里没有 Blender。要选 blender.exe 所在的那个文件夹。", "There is no Blender in this folder. Choose the one that blender.exe is in.")
+		return problem(by("这个文件夹里没有 Blender。要选 blender.exe 所在的那个文件夹。", "这不是 Blender。在「应用程序」里选 Blender。"), by("There is no Blender in this folder. Choose the one that blender.exe is in.", "This is not Blender. Choose Blender in Applications."))
 	}
 	if !h.mine(p, exe) {
 		return problem("项目文件夹里的 Blender 不能用，AI 改得了它。换一个放在别处的。", "A Blender in the project folder cannot be used, because the AI could change it. Choose one somewhere else.")
@@ -116,7 +113,7 @@ func (h *Hub) OpenProject(id, file string) error {
 		return problem("还没选项目文件夹。", "No project folder is chosen yet.")
 	}
 	if h.program(id, p, true) == "" {
-		return problem("没找到 Blender。点「选位置…」，选 blender.exe 所在的文件夹，以后就记住了。", "Blender was not found. Press Choose… and point to the folder that blender.exe is in. It is remembered from then on.")
+		return noBlender()
 	}
 	if err := h.scene(p, file); err != nil {
 		return err
@@ -130,6 +127,11 @@ func (h *Hub) OpenProject(id, file string) error {
 		return problem("你自己打开的 Blender 还开着。点「搬进项目文件夹」，或者存好、关掉它再点这里。", "The Blender that you opened yourself is still open. Press Move it into the project folder, or save and close it first.")
 	}
 	return h.work(id, "start", func() error { return h.startBlender(id, file) })
+}
+
+func noBlender() error {
+	return problem("没找到 Blender。点「选位置…」，"+by("选 blender.exe 所在的文件夹", "在「应用程序」里选 Blender")+"，以后就记住了。",
+		"Blender was not found. Press Choose… and point to "+by("the folder that blender.exe is in", "Blender in Applications")+". It is remembered from then on.")
 }
 
 func (h *Hub) scene(p *Project, file string) error {
@@ -154,14 +156,18 @@ func (h *Hub) startBlender(id, file string) error {
 	}
 	exe := h.program(id, p, true)
 	if exe == "" {
-		return problem("没找到 Blender。点「选位置…」，选 blender.exe 所在的文件夹。", "Blender was not found. Press Choose… and point to the folder that blender.exe is in.")
+		return noBlender()
 	}
 	args := []string{exe}
 	if file != "" {
 		args = append(args, filepath.Join(p.Folder, filepath.FromSlash(file)))
 	}
 	now := *p
-	if err := h.ready(id, &now); err != nil {
+	var need []string
+	if onMac { // one in the user's own folders cannot be read in there
+		need = []string{exe}
+	}
+	if err := h.ready(id, &now, need...); err != nil {
 		return err
 	}
 	now.Program, now.Scene = exe, file
@@ -177,7 +183,7 @@ func (h *Hub) startBlender(id, file string) error {
 	if err != nil {
 		return err
 	}
-	if from := blender.Settings(exe, os.Getenv("APPDATA")); from != "" {
+	if from := blender.Settings(exe, appData()); from != "" {
 		if err := blender.Copy(from, home); err != nil {
 			return err
 		}
@@ -192,10 +198,14 @@ func (h *Hub) startBlender(id, file string) error {
 	if _, err := h.opt.Fence.Open(p.Cage, home); err != nil {
 		return err
 	}
-	tmp, cache, mine := h.exchange(id, p), h.cache(id, p), h.home(id, p)
-	pid, err := h.opt.Fence.Start(p.Cage, args, p.Folder, map[string]string{"TEMP": tmp, "TMP": tmp, "BLENDER_USER_RESOURCES": home,
-		"USERPROFILE": mine, "LOCALAPPDATA": filepath.Join(mine, "AppData", "Local"), "APPDATA": filepath.Join(mine, "AppData", "Roaming"),
-		"OPTIX_CACHE_PATH": filepath.Join(cache, "optix"), "CUDA_CACHE_PATH": filepath.Join(cache, "cuda")})
+	cache := h.cache(id, p)
+	env := moved(h.home(id, p), h.exchange(id, p))
+	env["BLENDER_USER_RESOURCES"] = home
+	if !onMac {
+		delete(env, "HOME")
+		env["OPTIX_CACHE_PATH"], env["CUDA_CACHE_PATH"] = filepath.Join(cache, "optix"), filepath.Join(cache, "cuda")
+	}
+	pid, err := h.opt.Fence.Start(p.Cage, args, p.Folder, env)
 	if err != nil {
 		return err
 	}
@@ -457,7 +467,10 @@ func (h *Hub) wake(ctx context.Context, id string, from Connection) string {
 		who, err := h.opt.Fence.Port(p.Cage, h.port(id))
 		return err == nil && who == cage.Free
 	}
-	if !idle() {
+	h.projects.mu.Lock()
+	starting := h.projects.busy[id] == "start" // the plugin starts anew with it, and could not answer yet
+	h.projects.mu.Unlock()
+	if !idle() && !starting {
 		return ""
 	}
 	const soon = "Blender is being opened on the user's computer, which can take a minute. This call was not made. Try it again in half a minute."
@@ -483,7 +496,7 @@ func (h *Hub) wake(ctx context.Context, id string, from Connection) string {
 			continue
 		}
 		args, _ := json.Marshal(map[string]string{"file": file, "folder": p.Folder})
-		e := Entry{ID: newID(), Time: began.UnixMilli(), Plugin: id, Tool: "blender.exe", From: from.Name, Args: string(args), Decision: "wake"}
+		e := Entry{ID: newID(), Time: began.UnixMilli(), Plugin: id, Tool: by("blender.exe", "Blender"), From: from.Name, Args: string(args), Decision: "wake"}
 		h.calls.put(e)
 		done := func(status, detail string) {
 			e.Took, e.Status, e.Detail, e.Args = time.Since(began).Seconds(), status, detail, ""

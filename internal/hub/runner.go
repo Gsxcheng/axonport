@@ -389,7 +389,7 @@ func (r *runner) spec(p *plugin.Plugin, v plugin.Vars) (proc.Spec, error) {
 		if err := os.MkdirAll(tmp, 0o700); err != nil {
 			return proc.Spec{}, err
 		}
-		env["TEMP"], env["TMP"] = tmp, tmp
+		env["TEMP"], env["TMP"], env["TMPDIR"] = tmp, tmp, tmp
 	}
 	maps.Copy(env, c.Env)
 	return proc.Spec{Command: c.Command, Args: c.Args, Dir: c.Cwd, Env: env, Stderr: r.log}, nil

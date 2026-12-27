@@ -99,6 +99,7 @@ func (f *fence) Add(_ cage.ID, _ string, n []string) error {
 	f.mu.Unlock()
 	return nil
 }
+func (f *fence) Lend(cage.ID, string) error { return nil }
 func (f *fence) Port(cage.ID, int) (cage.Port, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -263,16 +264,32 @@ func TestProjectThatDoesNotHold(t *testing.T) {
 	}
 }
 
+func TestLend(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/Users/a/.nvm/versions/node/v24.1.0/bin/node":                                         "/Users/a/.nvm/versions/node/v24.1.0",
+		"/Users/a/.nvm/versions/node/v24.1.0/lib/node_modules/npm/bin/npx-cli.js":              "/Users/a/.nvm/versions/node/v24.1.0",
+		"/Users/a/Library/Application Support/fnm/node-versions/v24.1.0/installation/bin/node": "/Users/a/Library/Application Support/fnm/node-versions/v24.1.0",
+		"/Users/a/Applications/Blender.app/Contents/MacOS/Blender":                             "/Users/a/Applications/Blender.app",
+		"/Users/a/.bun/bin/bun":    "/Users/a/.bun/bin/bun",
+		"/Users/a/work/2024/bin/x": "/Users/a/work/2024/bin/x",
+		"/Users/a/work/v1.2/x":     "/Users/a/work/v1.2/x",
+	} {
+		if got := lend(exe); got != want {
+			t.Errorf("%s: %s", exe, got)
+		}
+	}
+}
+
 func TestProjectFolders(t *testing.T) {
 	r, _, dir := projectRig(t)
 	home, _ := os.UserHomeDir()
 	stick := filepath.Join(dir, "stick")
-	for _, d := range []string{stick, filepath.Join(home, "Desktop", "house"), filepath.Join(home, "AppData", "x")} {
+	for _, d := range []string{stick, filepath.Join(home, "Desktop", "house"), filepath.Join(home, by("AppData", "Library"), "x")} {
 		os.MkdirAll(d, 0o755)
 	}
 	exe, _ := os.Executable()
 	for _, d := range []string{"house", filepath.Join(dir, "missing"), filepath.Join(dir, "house.blend"), filepath.VolumeName(dir) + string(filepath.Separator), home, filepath.Dir(home),
-		filepath.Join(home, "Desktop"), filepath.Join(home, "AppData", "x"), r.h.opt.DataDir, filepath.Join(r.h.opt.DataDir, "logs"), r.dir, r.h.opt.PluginsDir, filepath.Dir(exe), stick} {
+		filepath.Join(home, "Desktop"), filepath.Join(home, by("AppData", "Library"), "x"), r.h.opt.DataDir, filepath.Join(r.h.opt.DataDir, "logs"), r.dir, r.h.opt.PluginsDir, filepath.Dir(exe), stick} {
 		var p *plugin.Problem
 		if err := r.h.SetProject("blender", d); !errors.As(err, &p) {
 			t.Errorf("%s: %v", d, err)
@@ -285,10 +302,8 @@ func TestProjectFolders(t *testing.T) {
 
 func TestOpenProject(t *testing.T) {
 	r, f, dir := projectRig(t)
-	bl := filepath.Join(t.TempDir(), "blender.exe")
-	os.WriteFile(bl, nil, 0o755)
-	os.Mkdir(filepath.Join(filepath.Dir(bl), "5.2"), 0o755)
-	mine := filepath.Join(os.Getenv("APPDATA"), "Blender Foundation", "Blender", "5.2", "config")
+	bl := portable(t, t.TempDir())
+	mine := filepath.Join(appData(), by("Blender Foundation/Blender", "Blender"), "5.2", "config")
 	os.MkdirAll(mine, 0o755)
 	os.WriteFile(filepath.Join(mine, "userpref.blend"), []byte("mine"), 0o644)
 	if r.h.OpenProject("blender", "") == nil {
@@ -302,7 +317,7 @@ func TestOpenProject(t *testing.T) {
 	if err := r.h.SetProgram("blender", dir); err == nil {
 		t.Error("a folder without Blender was taken")
 	}
-	if err := r.h.SetProgram("blender", filepath.Dir(bl)); err != nil {
+	if err := r.h.SetProgram("blender", blender.Home(bl)); err != nil {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"../house.blend", "gone.blend", "/etc/passwd"} {
@@ -329,7 +344,7 @@ func TestOpenProject(t *testing.T) {
 		if b, _ := os.ReadFile(pref); string(b) != "mine" {
 			t.Errorf("settings %q", b)
 		}
-		if f.env["TEMP"] != r.h.exchange("blender", r.h.store.Plugin("blender").Project) {
+		if filepath.Clean(f.env[by("TEMP", "TMPDIR")]) != r.h.exchange("blender", r.h.store.Plugin("blender").Project) {
 			t.Error(f.env)
 		}
 		os.WriteFile(pref, []byte("changed in the cage"), 0o644) // and gone the next time
@@ -343,10 +358,11 @@ func TestOpenProject(t *testing.T) {
 	}
 }
 
-// portable makes a Blender as it comes out of the .zip.
+// portable makes a Blender as it comes out of the .zip, or on a Mac the app.
 func portable(t *testing.T, dir string) string {
-	exe := filepath.Join(dir, "blender-5.2.6-windows-x64", "blender.exe")
-	if err := os.MkdirAll(filepath.Join(filepath.Dir(exe), "5.2"), 0o755); err != nil {
+	exe := filepath.Join(dir, filepath.FromSlash(by("blender-5.2.6-windows-x64/blender.exe", "Blender.app/Contents/MacOS/Blender")))
+	with := filepath.Join(filepath.Dir(exe), filepath.FromSlash(by("5.2", "../Resources/5.2")))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(exe), 0o755), os.MkdirAll(with, 0o755)); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(exe, nil, 0o755)
@@ -456,7 +472,7 @@ func TestWake(t *testing.T) {
 	}
 	n := 0
 	for _, c := range r.h.Calls() {
-		if c.Decision == "wake" && c.Status == "ok" && c.Tool == "blender.exe" {
+		if c.Decision == "wake" && c.Status == "ok" && c.Tool == by("blender.exe", "Blender") {
 			n++
 		}
 	}

@@ -180,7 +180,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	dir := t.TempDir()
+	dir, _ := filepath.EvalSymlinks(t.TempDir()) // on a Mac it lies behind a link
 	h, err := New(Options{Version: "test", DataDir: filepath.Join(dir, "data"), PluginsDir: filepath.Join(dir, "plugins"), AskTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -418,8 +418,8 @@ func alive(pid string) bool {
 		out, _ := exec.Command("tasklist", "/FI", "PID eq "+pid, "/NH").Output()
 		return strings.Contains(string(out), pid)
 	}
-	b, err := os.ReadFile("/proc/" + pid + "/stat")
-	return err == nil && !strings.Contains(string(b), ") Z")
+	out, err := exec.Command("ps", "-o", "stat=", "-p", pid).Output()
+	return err == nil && !strings.HasPrefix(string(out), "Z")
 }
 
 func TestOneCrashLeavesTheOtherAlone(t *testing.T) {

@@ -81,7 +81,7 @@ func TestHandedOver(t *testing.T) {
 	r.h.opt.AskTimeout = 10 * time.Second
 	own := r.automatic("a")
 	c, tok, _ := r.h.Connect("a", "Claude Code")
-	dir := t.TempDir()
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	if runtime.GOOS == "windows" { // where that is, passwords are too, so everything there is asked about
 		here, _ := os.Getwd()
 		dir, _ = os.MkdirTemp(here, "handed")
