@@ -64,9 +64,21 @@ Push your change and raise `version`. The market names an exact commit and is ma
 - "From everyone" has been **looked at by nobody**. The page says so, says it again when you install, and shows the command first.
 - [`market.yml`](../.github/workflows/market.yml) makes the list, with proof signed through GitHub. Programs take a list from nowhere else, and never go back to an older one. It holds a fingerprint of each plugin, so files from a mirror that do not match are not installed.
 
+## The whole MCP catalogue
+
+From the next version on, a search in the market has one more part below: the whole MCP catalogue.
+
+- It comes from the [Official MCP Registry](https://registry.modelcontextprotocol.io), whose data is in the public domain (CC0). This project does not belong to it.
+- [`catalogue.yml`](../.github/workflows/catalogue.yml) collects it once a day and puts it on the branch `catalogue`, with a proof as well. Programs do not ask the registry themselves, because it wants marketplaces to do the collecting.
+- It holds what `npx` or `uvx` can start on a computer and what names a version. Servers that are only an address, Docker images and other kinds are left out, and so are those whose arguments have to be put together first.
+- **Nobody has reviewed any of it, and we have not tried it.** Before you install one you see who registered it, its license, looked up at that moment, and the command. Every tool asks first.
+- To have your server here, [put it into the registry](https://github.com/modelcontextprotocol/registry); nothing else is needed. To set the level of each tool yourself, use the three steps above.
+
 ## A plugin that does harm
 
 [Open an issue](https://github.com/Gsxcheng/axonport/issues) here with the address of the repository and what you saw. If it is urgent or about security, please report the repository to GitHub as well.
+
+The same goes for the whole catalogue: servers from that repository are taken out of it, but those already installed have to be removed by hand.
 
 Once it is confirmed, we add it to `withdrawn` in [`market/book.json`](../market/book.json):
 

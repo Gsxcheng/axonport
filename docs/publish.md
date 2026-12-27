@@ -64,9 +64,21 @@
 - 「大家做的」**没有人看过**。页面上会这么写，安装时再写一遍，并且先给用户看要运行的命令。
 - 目录由 [`market.yml`](../.github/workflows/market.yml) 生成，带着 GitHub 签的证明。软件只认从这里出来的目录，也不会退回到更旧的。目录里记着每个插件的指纹，经镜像下载的文件对不上就不装。
 
+## 整个 MCP 目录
+
+市场里搜索时，下面还有一栏「整个 MCP 目录」，从下一版开始有。
+
+- 内容来自[官方 MCP 目录](https://registry.modelcontextprotocol.io)（Official MCP Registry）。那里登记的数据是公有领域（CC0），本项目和它没有隶属关系。
+- [`catalogue.yml`](../.github/workflows/catalogue.yml) 每天去取一次，放在 `catalogue` 分支上，也带证明。软件不直接问官方目录，因为它希望由市场来汇总。
+- 只收能用 `npx` 或 `uvx` 在电脑上启动、写明了版本的。只给网址的、Docker 的和别的种类没收；要先拼凑参数的也没收。
+- **没有人审核过，我们也没有试过。** 装之前给你看登记的人、许可证（现查的）和要运行的命令。每个工具默认都先问你。
+- 你的 MCP 想出现在这里，[登记到官方目录](https://github.com/modelcontextprotocol/registry)就行，不用改什么。想自己定每个工具的权限和中文说明，用上面的三步。
+
 ## 发现有问题的插件
 
 在本仓库[开一个 issue](https://github.com/Gsxcheng/axonport/issues)，写上仓库地址和你看到了什么。急的、涉及安全的，也请到 GitHub 上举报那个仓库。
+
+「整个 MCP 目录」里的也可以这样报，仓库对得上的会从里面拿掉；已经装上的要自己移除。
 
 确认有问题的，我们会写进 [`market/book.json`](../market/book.json) 的 `withdrawn`：
 

@@ -5,6 +5,12 @@
 //	go run ./tools/market -seal dist         the list and its proof in one file
 //	go run ./tools/market -verify dist       check that file the way programs do
 //	go run ./tools/market -try               start every plugin of market/ once
+//
+// The same for the catalogue, which holds what others put into the MCP Registry:
+//
+//	go run ./tools/market -catalogue dist
+//	go run ./tools/market -seal-catalogue dist
+//	go run ./tools/market -verify-catalogue dist
 package main
 
 import (
@@ -33,13 +39,28 @@ func main() {
 	seal := flag.String("seal", "", "folder with a list and a proof")
 	verify := flag.String("verify", "", "folder with the sealed list")
 	try := flag.Bool("try", false, "start the plugins")
+	catalogue := flag.String("catalogue", "", "folder for the new catalogue")
+	sealCatalogue := flag.String("seal-catalogue", "", "folder with a catalogue and a proof")
+	verifyCatalogue := flag.String("verify-catalogue", "", "folder with the sealed catalogue")
 	flag.Parse()
 	var err error
 	switch {
 	case *out != "":
 		err = build(*out)
 	case *seal != "":
-		err = join(*seal)
+		err = join(*seal, "list.json", market.File, market.Seal)
+	case *catalogue != "":
+		err = collect(*catalogue)
+	case *sealCatalogue != "":
+		err = join(*sealCatalogue, packedFile, market.CatalogueFile, market.SealCatalogue)
+	case *verifyCatalogue != "":
+		var b []byte
+		if b, err = os.ReadFile(filepath.Join(*verifyCatalogue, market.CatalogueFile)); err == nil {
+			var c *market.Catalogue
+			if c, err = market.OpenCatalogue(b); err == nil {
+				fmt.Println("the catalogue is fine:", len(c.Servers), "servers")
+			}
+		}
 	case *verify != "":
 		var b []byte
 		if b, err = os.ReadFile(filepath.Join(*verify, market.File)); err == nil {
@@ -51,7 +72,7 @@ func main() {
 	case *try:
 		err = tryAll()
 	default:
-		err = errors.New("say -out, -seal, -verify or -try")
+		err = errors.New("say -out, -seal, -verify, -try, -catalogue, -seal-catalogue or -verify-catalogue")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -108,8 +129,33 @@ func now(ctx context.Context) *market.List {
 	return l
 }
 
-func join(dir string) error {
-	list, err := os.ReadFile(filepath.Join(dir, "list.json"))
+const packedFile = "catalogue.json.gz"
+
+func collect(dir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
+	defer cancel()
+	own, err := market.Own(os.DirFS("."))
+	if err != nil {
+		return err
+	}
+	c, err := market.Collect(ctx, own.Withdrawn, func(s string) { fmt.Println(s) })
+	if err != nil {
+		return err
+	}
+	c.Made = time.Now().Unix()
+	b, err := c.Pack()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	fmt.Println(len(b)>>10, "KB")
+	return os.WriteFile(filepath.Join(dir, packedFile), b, 0o644)
+}
+
+func join(dir, from, to string, seal func(list, proof []byte) ([]byte, error)) error {
+	list, err := os.ReadFile(filepath.Join(dir, from))
 	if err != nil {
 		return err
 	}
@@ -117,11 +163,11 @@ func join(dir string) error {
 	if err != nil {
 		return err
 	}
-	b, err := market.Seal(list, proof)
+	b, err := seal(list, proof)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, market.File), b, 0o644)
+	return os.WriteFile(filepath.Join(dir, to), b, 0o644)
 }
 
 // tryAll starts each plugin the way the program does, asks for its tools, and

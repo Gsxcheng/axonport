@@ -38,6 +38,15 @@ func (u *updates) of(id, digest string) *Newer {
 	return nil
 }
 
+func (u *updates) keep(id string, s seenAt) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.found == nil {
+		u.found = map[string]seenAt{}
+	}
+	u.found[id] = s
+}
+
 func (u *updates) when() (int64, bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -47,7 +56,7 @@ func (u *updates) when() (int64, bool) {
 	return u.looked.UnixMilli(), u.looking
 }
 
-// CheckPlugins looks at the Git address of every plugin that has one. It says
+// CheckPlugins looks at the place of every plugin that came from one. It says
 // how many have something new, and which could not be asked. Nothing changes.
 func (h *Hub) CheckPlugins(ctx context.Context) (found int, failed []string) {
 	h.updates.work.Lock()
@@ -66,10 +75,16 @@ func (h *Hub) CheckPlugins(ctx context.Context) (found int, failed []string) {
 		p := r.plug
 		r.mu.Unlock()
 		from := h.store.Plugin(p.ID).Source
-		if from == nil || from.Kind != "git" {
+		var n *Newer
+		var err error
+		switch {
+		case from != nil && from.Kind == "git":
+			n, err = h.newer(ctx, p.ID, p.Digest, *from)
+		case from != nil && from.Kind == registered:
+			n, err = h.newerInCatalogue(ctx, p, from.URL)
+		default:
 			continue
 		}
-		n, err := h.newer(ctx, p.ID, p.Digest, *from)
 		if err != nil {
 			h.Log.Print("update of " + p.ID + ": " + err.Error())
 			failed = append(failed, p.Name)
@@ -95,15 +110,7 @@ func (h *Hub) newer(ctx context.Context, id, digest string, from Source) (*Newer
 	if err != nil {
 		return nil, err
 	}
-	keep := func(n *Newer) *Newer {
-		h.updates.mu.Lock()
-		defer h.updates.mu.Unlock()
-		if h.updates.found == nil {
-			h.updates.found = map[string]seenAt{}
-		}
-		h.updates.found[id] = seenAt{commit, digest, n}
-		return n
-	}
+	keep := func(n *Newer) *Newer { h.updates.keep(id, seenAt{commit, digest, n}); return n }
 	h.updates.mu.Lock()
 	was, ok := h.updates.found[id]
 	h.updates.mu.Unlock()
