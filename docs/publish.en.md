@@ -79,7 +79,7 @@ From the next version on, Discover holds the whole Official MCP Registry besides
 - **Stars** are those of the server's own repository, from GitHub. The registry checks who somebody is, but not whether the repository they write down is theirs. When it does not belong to their account, it is marked "not checked" and shows no stars, so that nobody can borrow the name of something famous.
 - **Downloads** are those of the last week, from npm and, for PyPI, from [pypistats.org](https://pypistats.org). Neither takes many questions at once, so those with many stars are asked first, and the others show none.
 - Both are collected once a day and come with the catalogue. Your computer asks neither GitHub nor npm nor PyPI for them.
-- The **pick of the day** is chosen by the date from the 100 most downloaded of last week, and **most downloaded** goes by that number alone. Nobody chose or reviewed them.
+- The **pick of the day** is chosen by the date from the 100 most downloaded of last week that have a hundred stars or more, and **most downloaded** goes by that number alone. Nobody chose or reviewed them.
 - **Categories** go by words in the name and description, so some will be wrong.
 
 ## A plugin that does harm

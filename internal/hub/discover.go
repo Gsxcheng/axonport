@@ -49,6 +49,7 @@ const (
 	perShelf = 3
 	topMost  = 5
 	pickFrom = 100
+	pickStar = 100
 	findMost = 300
 )
 
@@ -177,8 +178,12 @@ func (h *Hub) Discover(ctx context.Context, q Find) *Discovery {
 	order(hot, "hot", false)
 	d.Top = view(hot, topMost)
 	// One of the most used a day, the same for everybody. The date decides, and
-	// a repository that only its author claims does not get the attention.
+	// a repository that only its author claims does not get the attention, nor
+	// one with hardly any stars: downloads alone are easy to run up.
 	hot = slices.DeleteFunc(hot, func(f found) bool {
+		if f.stars < pickStar {
+			return true
+		}
 		if f.entry == nil {
 			return false
 		}
@@ -219,19 +224,22 @@ func order(l []found, by string, words bool) {
 }
 
 // spread takes the first n, but no more than three of one account before
-// others had their turn: some hold thousands.
+// others had their turn: some hold thousands. A package that is registered
+// more than once waits as well.
 func spread(l []found, n int) []found {
 	var first, later []found
-	per := map[string]int{}
+	per, seen := map[string]int{}, map[string]bool{}
 	for _, f := range l {
 		if len(first) == n {
 			break
 		}
-		who := f.from()
+		who, again := f.from(), false
 		if f.entry != nil {
 			who = f.entry.Plugin.Author
+			pack := f.entry.Kind + " " + f.entry.Package
+			again, seen[pack] = seen[pack], true
 		}
-		if per[who]++; per[who] > 3 && who != "ours" {
+		if per[who]++; again || per[who] > 3 && who != "ours" {
 			if len(later) < n {
 				later = append(later, f)
 			}

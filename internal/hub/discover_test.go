@@ -50,13 +50,16 @@ func TestDiscover(t *testing.T) {
 		}
 		c.Servers = append(c.Servers, e)
 	}
-	add("ann", "blender-a", "x", "https://github.com/ann/blender-a", 5, 10, "2026-12-01")
+	add("ann", "blender-a", "x", "https://github.com/ann/blender-a", 500, 10, "2026-12-01")
 	add("ann", "ours", "the same package that we start", "https://github.com/ann/ours", 5, 90000, "2026-12-01")
 	add("bob", "video-b", "x", "https://github.com/famous/video", -1, 5000, "2026-12-20")
 	add("cy", "blender-c", "x", "", -1, -1, "2026-12-24")
 	for i := range 10 {
 		add("many", fmt.Sprintf("blender-%d", i), "x", "https://github.com/many/all", 1, 100+i, "2026-11-01")
 	}
+	twice := c.Servers[2] // bob's package, registered by dan as well
+	twice.Name, twice.Plugin.Author, twice.Plugin.Homepage = "io.github.dan/video-b", "dan", ""
+	c.Servers = append(c.Servers, twice)
 	for i := range 5000 { // as many as there have to be
 		c.Servers = append(c.Servers, market.Entry{Name: "z/" + strings.Repeat("x", i%50+1)})
 	}
@@ -79,7 +82,7 @@ func TestDiscover(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(data, market.CatalogueFile), b, 0o600)
 	d := r.h.Discover(t.Context(), Find{Here: true})
-	if d.All != 15 || !d.Wide { // 13 of the catalogue: ours is not there twice
+	if d.All != 16 || !d.Wide { // 14 of the catalogue: ours is not there twice
 		t.Fatal(d.All, d.Wide)
 	}
 	s := shelfOf(d, "design")
@@ -89,14 +92,14 @@ func TestDiscover(t *testing.T) {
 	if o := s.Plugins[0]; o.Home != "up/stream" || o.HomeURL != "https://github.com/up/stream/tree/main/a" || o.Stars != nil {
 		t.Errorf("%+v", o)
 	}
-	if v := shelfOf(d, "media"); v.Count != 1 || !v.Plugins[0].Claimed || v.Plugins[0].Home != "famous/video" || v.Plugins[0].Stars != nil {
+	if v := shelfOf(d, "media"); v.Count != 2 || !v.Plugins[0].Claimed || v.Plugins[0].Home != "famous/video" || v.Plugins[0].Stars != nil {
 		t.Errorf("%+v", v)
 	}
 	// One account fills no more than three places before others.
 	if got := keysOf(d.Top); got != "io.github.bob/video-b io.github.many/blender-9 io.github.many/blender-8 io.github.many/blender-7 io.github.ann/blender-a" {
 		t.Error(got)
 	}
-	if d.Pick == nil || d.Pick.Claimed || d.Pick.Weekly == nil {
+	if d.Pick == nil || d.Pick.Key != "io.github.ann/blender-a" { // the others have too few stars or somebody else's repository
 		t.Errorf("%+v", d.Pick)
 	}
 
