@@ -79,6 +79,7 @@ Choose a folder on the plugin's page, or the same one as Blender's. Here it is t
 | Other people's plugins | Any that this program starts. They still ask about what they want to ask, until you tick "It need not ask me in there" |
 | OpenChatCut, App Sandbox | No. You open those programs yourself |
 | Telegram | No. It runs in a folder of its own, where its sign-in is too |
+| Premiere Pro, After Effects | No. They talk to the Adobe programs through the temporary folder of the system, which would be cut off |
 
 - A plugin with a "folder" setting, such as Git, uses the project folder while it is held.
 - What it uses (Python, packages) is downloaded once more into a folder under `C:\ProgramData\axonport-…` (on a Mac, `~/Library/Application Support/axonport-rooms`) that only you and it can open. "Stop using it" removes that.

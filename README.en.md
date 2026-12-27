@@ -55,6 +55,7 @@ Press "Install", look at the command that it runs, and agree. Anyone can keep a 
 | [Blender](https://github.com/ahujasid/blender-mcp) | Lets the AI model, look at the scene and render in Blender |
 | [Excel](https://github.com/haris-musa/excel-mcp-server) | Reads and writes workbooks and charts, without Excel |
 | [Git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) | Shows changes and history; commits need your yes |
+| [Premiere Pro](https://github.com/leancoderkavy/premiere-pro-mcp), [After Effects](https://github.com/kumoproductions/mcp-aftereffects) | Look at and change the project you have open; changes ask first. [How to install](docs/adobe.en.md) |
 | [Filesystem](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem), [Fetch](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch), [Memory](https://github.com/modelcontextprotocol/servers/tree/main/src/memory), [Time](https://github.com/modelcontextprotocol/servers/tree/main/src/time) | Small tools from the MCP project |
 | [Telegram](https://github.com/chigwell/telegram-mcp) | Starts the telegram-mcp that you installed and signed in |
 | [OpenChatCut](https://github.com/0xsline/OpenChatCut), [App Sandbox](https://github.com/jamesstringer90/appsandbox) | Connects to these programs while you have them open |

@@ -87,6 +87,7 @@
 | 别人做的插件 | 软件启动的都能选。它想先问你的事还是会问，信得过再勾「在里面做事不用问我」 |
 | OpenChatCut、App Sandbox | 不能。它们是你自己打开的软件，不是 AxonPort 启动的 |
 | Telegram | 不能。它要在自己的文件夹里运行，登录信息也在那里 |
+| Premiere Pro、After Effects | 不能。它们和 Adobe 软件靠系统的临时文件夹传话，关起来就断了 |
 
 - 要填「文件夹」的插件（比如 Git），关进去以后用的就是项目文件夹，不用再填。
 - 头一次会把它用的东西（Python、依赖包）重新下载一份，单独放在 `C:\ProgramData\axonport-…`（Mac 上是 `~/Library/Application Support/axonport-rooms`），只有你和它能打开，点「不用了」就删掉。

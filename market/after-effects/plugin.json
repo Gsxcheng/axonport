@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "id": "after-effects",
+  "name": "After Effects",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看和改这台电脑上打开的 After Effects 项目，不用装面板",
+    "en": "Lets the AI read and change the After Effects project open on this computer, without a panel"
+  },
+  "author": "kumo.productions",
+  "homepage": "https://github.com/kumoproductions/mcp-aftereffects",
+  "license": "MIT",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@kumoproductions/mcp-aftereffects@0.3.3"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "AE_MCP_ENABLE_EVAL": "0",
+      "AE_MCP_EXE": "${set:exe}"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "exe",
+      "label": {
+        "zh": "After Effects 的位置",
+        "en": "Where After Effects is"
+      },
+      "hint": {
+        "zh": "装在默认位置就不用填。不在的话，填 AfterFX.exe 的完整路径（Mac 上是 .app）",
+        "en": "Leave it empty for the usual place. Otherwise the full path of AfterFX.exe, or of the .app on a Mac"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "ae_project_info",
+        "ae_comp_info",
+        "ae_layer_info",
+        "ae_version_info",
+        "ae_context",
+        "ae_catalog"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "ae_project_export_json"
+      ],
+      "level": "allow",
+      "only": [
+        "pretty"
+      ]
+    },
+    {
+      "tools": [
+        "ae_render_frame"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "会把画面存成图片，可能覆盖同名文件。",
+        "en": "Saves frames as pictures and may replace a file of the same name."
+      }
+    },
+    {
+      "tools": [
+        "ae_save_project"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "会覆盖硬盘上的项目文件，撤销不了。",
+        "en": "Replaces the project file on the disk, which cannot be undone."
+      }
+    },
+    {
+      "tools": [
+        "ae_project_import_json"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "会重建整个项目，可能先清空现在的。",
+        "en": "Rebuilds the whole project and may empty the present one first."
+      }
+    },
+    {
+      "tools": [
+        "ae_do"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "能改、能删项目里的东西，也能渲染、存盘、执行菜单命令。看 operation 那一项是什么。",
+        "en": "Can change or delete anything in the project, and also render, save and run menu commands. See which operation it names."
+      }
+    }
+  ]
+}

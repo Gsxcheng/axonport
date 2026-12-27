@@ -55,6 +55,7 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 | [Blender](https://github.com/ahujasid/blender-mcp) | 让 AI 在 Blender 里建模、看场景、渲染 |
 | [Excel](https://github.com/haris-musa/excel-mcp-server) | 读写表格、做图表，不用装 Excel |
 | [Git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) | 看改动和历史，提交要你同意 |
+| [Premiere Pro](https://github.com/leancoderkavy/premiere-pro-mcp)、[After Effects](https://github.com/kumoproductions/mcp-aftereffects) | 看和改你打开的项目，改动先问你。[怎么装](docs/adobe.md) |
 | [文件夹](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem)、[读网页](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch)、[记事本](https://github.com/modelcontextprotocol/servers/tree/main/src/memory)、[时间](https://github.com/modelcontextprotocol/servers/tree/main/src/time) | MCP 项目自己做的几个小工具 |
 | [Telegram](https://github.com/chigwell/telegram-mcp) | 启动你已经装好并登录的 telegram-mcp |
 | [OpenChatCut](https://github.com/0xsline/OpenChatCut)、[App Sandbox](https://github.com/jamesstringer90/appsandbox) | 连接你开着的这两个软件 |

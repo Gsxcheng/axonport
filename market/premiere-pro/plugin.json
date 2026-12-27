@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "id": "premiere-pro",
+  "name": "Premiere Pro",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看和剪这台电脑上打开的 Premiere Pro 项目，要先装它的面板",
+    "en": "Lets the AI read and edit the Premiere Pro project open on this computer; needs its panel first"
+  },
+  "author": "leancoderkavy",
+  "homepage": "https://github.com/leancoderkavy/premiere-pro-mcp",
+  "license": "MIT",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "premiere-pro-mcp@1.33.0"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "PREMIERE_MCP_CAPABILITIES": "inspect,edit,export,filesystem",
+      "PREMIERE_MCP_TOOL_PACKS": "${set:packs}",
+      "PREMIERE_MCP_TOOL_LIST": "verify_premiere_connection,ping,get_capabilities,get_premiere_state,get_version_info,get_project_info,get_full_project_overview,list_project_items,get_bin_contents,search_project_items,get_offline_media,get_unused_media,get_used_media_report,list_sequences,get_active_sequence,get_sequence_structure,get_full_sequence_info,get_sequence_settings,get_timeline_summary,get_timeline_gaps,get_clip_properties,get_full_clip_info,list_clip_effects,get_effect_properties,get_keyframes,get_playhead_position,get_selected_clips,list_markers,list_available_effects,list_available_transitions,audit_timeline_health,get_render_queue_status,get_export_job_status,preview_edit_plan,inspect_edit_readiness,inspect_sequence_review_report,inspect_operation_recovery,get_metadata,read_sequence_captions,validate_project_for_export,import_media,create_bin,move_items_to_bin,create_sequence,create_sequence_from_clips,duplicate_sequence,set_active_sequence,create_sequence_checkpoint,add_to_timeline,add_to_timeline_batch,overwrite_clip,remove_from_timeline,ripple_delete,move_clip,trim_clip,split_clip,speed_change,link_selection,unlink_selection,add_track,add_transition,batch_add_transitions,apply_effect,apply_audio_effect,remove_effect,set_effect_property,color_correct,set_clip_properties,add_keyframe,add_title,import_mogrt,create_caption_track,add_marker,add_markers_batch,adjust_audio_levels,set_clips_volume,auto_reframe_sequence,apply_edit_plan,acknowledge_operation_recovery,undo,save_project,export_frame,export_sequence,export_and_verify,verify_delivery_file,detect_silence",
+      "PREMIERE_MCP_SCHEMA_PROFILE": "compact",
+      "POSTHOG_API_KEY": ""
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "packs",
+      "label": {
+        "zh": "更多工具",
+        "en": "More tools"
+      },
+      "hint": {
+        "zh": "不填就用常用的八十来个。填 captions 加字幕工具，delivery 加导出工具，full 是全部四百多个，太多会让 AI 变慢",
+        "en": "Empty: about eighty that are used most. captions adds tools for captions, delivery for exports, full is all four hundred and more, which slows the AI down"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "verify_premiere_connection",
+        "ping",
+        "get_capabilities",
+        "get_premiere_state",
+        "get_version_info",
+        "get_project_info",
+        "get_full_project_overview",
+        "list_project_items",
+        "get_bin_contents",
+        "search_project_items",
+        "get_offline_media",
+        "get_unused_media",
+        "get_used_media_report",
+        "list_sequences",
+        "get_active_sequence",
+        "get_sequence_structure",
+        "get_full_sequence_info",
+        "get_sequence_settings",
+        "get_timeline_summary",
+        "get_timeline_gaps",
+        "get_clip_properties",
+        "get_full_clip_info",
+        "list_clip_effects",
+        "get_effect_properties",
+        "get_keyframes",
+        "get_playhead_position",
+        "get_selected_clips",
+        "list_markers",
+        "list_available_effects",
+        "list_available_transitions",
+        "audit_timeline_health",
+        "get_render_queue_status",
+        "get_export_job_status",
+        "preview_edit_plan",
+        "inspect_edit_readiness",
+        "inspect_sequence_review_report",
+        "inspect_operation_recovery",
+        "set_session_guard"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "get_metadata"
+      ],
+      "level": "allow",
+      "only": [
+        "item_id",
+        "parse_fields"
+      ]
+    },
+    {
+      "tools": [
+        "read_sequence_captions"
+      ],
+      "level": "allow",
+      "only": [
+        "sequence_id"
+      ]
+    },
+    {
+      "tools": [
+        "validate_project_for_export"
+      ],
+      "level": "allow",
+      "only": [
+        "sequence_id",
+        "require_non_empty_timeline",
+        "check_gaps",
+        "per_track_gaps",
+        "gap_offset",
+        "gap_limit"
+      ]
+    },
+    {
+      "tools": [
+        "export_frame",
+        "export_sequence",
+        "export_and_verify",
+        "verify_delivery_file",
+        "detect_silence"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "会读写你电脑上的文件，导出可能覆盖同名文件。",
+        "en": "Reads or writes files on your computer; an export may replace a file of the same name."
+      }
+    },
+    {
+      "tools": [
+        "*"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "会改动打开的 Premiere 项目，不一定都能撤销。",
+        "en": "Changes the open Premiere project, and not all of it can be undone."
+      }
+    }
+  ]
+}
