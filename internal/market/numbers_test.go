@@ -207,6 +207,9 @@ func TestKind(t *testing.T) {
 	if k := Kind(&plugin.Manifest{Name: "legitimate digital", Description: Text{"": "gitar"}}); k != "other" { // no word starts with git.
 		t.Error(k)
 	}
+	if k := Kind(&plugin.Manifest{ID: "x", Name: "After Effects"}); k != "media" {
+		t.Error(k)
+	}
 	for k := range kindWords {
 		if !strings.Contains(strings.Join(Kinds, " ")+" ", k+" ") {
 			t.Error("no shelf", k)

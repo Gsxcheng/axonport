@@ -11,10 +11,11 @@ import (
 // first shelf that has one. So it is a help for looking around and no more.
 var Kinds = []string{"design", "media", "web", "docs", "data", "chat", "dev", "ai", "system", "other"}
 
-// Words that begin a word of the text. A dot at the end asks for the whole word.
+// Words that begin a word of the text. A dot at the end asks for the whole word,
+// and _ stands for a space.
 var kindWords = map[string]string{
 	"design": "blender 3d cad. figma photoshop illustrator unity unreal godot freecad openscad solidworks svg design sketchup canva",
-	"media":  "video audio music premiere aftereffects davinci ffmpeg youtube podcast speech tts. voice transcri subtitle image openchatcut 视频",
+	"media":  "video audio music premiere aftereffects after_effects davinci ffmpeg youtube podcast speech tts. voice transcri subtitle image openchatcut 视频",
 	"web":    "browser chrome playwright puppeteer selenium scrap crawl web. website webpage search fetch 网页 网址",
 	"docs":   "pdf word. excel spreadsheet notion obsidian document docx markdown note. notes. powerpoint",
 	"data":   "database postgres mysql sqlite sql. mongodb redis supabase bigquery snowflake clickhouse duckdb",
@@ -27,7 +28,9 @@ var kindWords = map[string]string{
 var kindOf = func() map[string][]string { // by word
 	out := map[string][]string{}
 	for k, words := range kindWords {
-		out[k] = strings.Fields(words)
+		for _, w := range strings.Fields(words) {
+			out[k] = append(out[k], strings.ReplaceAll(w, "_", " "))
+		}
 	}
 	return out
 }()
