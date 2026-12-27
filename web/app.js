@@ -198,7 +198,7 @@ function connections(p) {
   const readable = p.tools.some(t => t.level === "auto");
   const item = c => h("li", null,
     h("div", null, h("b", null, c.id ? c.name : T.connOwn), h("small", null, c.used ? [T.connUsed, h("span", { "data-ago": c.used }, ago(c.used)), c.agent && ` · ${T.connSays(c.agent)}`] : T.connUnused)),
-    c.id && readable ? h("label.toggle", null, h("input", { type: "checkbox", checked: c.handed, onchange: act(async e => { const on = e.target.checked; e.target.checked = c.handed; await hand(p, c, on); }) }), T.hand) : h("span.quiet", null, readable ? T.connYou : ""),
+    c.id && readable && !state.off.includes("hand") ? h("label.toggle", null, h("input", { type: "checkbox", checked: c.handed, onchange: act(async e => { const on = e.target.checked; e.target.checked = c.handed; await hand(p, c, on); }) }), T.hand) : h("span.quiet", null, readable ? T.connYou : ""),
     h("button.small", { onclick: act(() => connect(p, c)) }, T.copyForAI),
     c.id && h("button.small.quiet", { onclick: () => ask(T.connRemove, T.connRemoveAsk(c.name), T.connRemove, async () => { await api(`plugins/${p.id}/connections/${c.id}/remove`, {}); toast(T.connRemoved); await refresh(true); }) }, T.connRemove));
   return h("section.box.pad", null, h("h2", null, T.conns), h("p.quiet.lead", null, T.connsText),
@@ -408,19 +408,29 @@ function onOff(p) {
 }
 const newer = p => p.update && h("button", { onclick: updatePlugin(p) }, T.updateTo(p.update.version));
 
+// The repository that a plugin's own address names, for the eye.
+const repoOf = url => { const m = /^https:\/\/github\.com\/([^/]+\/[^/#?]+)/.exec(url || ""); return m ? m[1].replace(/\.git$/, "") : ""; };
+
+// A plugin that is in place, with what can be done about it in the same row.
 function card(p) {
+  const on = p.state !== "stopped", open = "#/plugins/" + p.id, repo = repoOf(p.homepage);
+  const words = p.connectOnly || (p.external && on) ? [T.connect, T.disconnect] : [T.iOn, T.iOff];
   return h(`article.plugin.${p.state}`, null,
     h("div.row", null,
-      h("a.open", { href: "#/plugins/" + p.id }, face(p.state),
-        h("div.who", null, h("h2", null, p.name, p.update && h("span.pill", null, T.hasNew)), h("p.state", null, statusLine(p)),
-          h("p.last", null, p.last ? [T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`] : say(p.description)))),
-      newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI), onOff(p)),
+      h("a.open", { href: open }, face(p.state),
+        h("div.who", null, h("h2", null, p.name, p.version && h("code", null, p.version), p.update && h("span.pill", null, T.iCan(p.update.version)), h("b.kind1", null, T.kinds[p.shelf])),
+          h("p.state", null, h("i.dot"), statusLine(p), repo && h("span.quiet", null, repo)),
+          p.last && h("p.last", null, T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`))),
+      h("div.acts", null, p.update && h("button.main", { onclick: updatePlugin(p) }, T.iUpdate),
+        p.supported && h("button.flat", { onclick: act(() => connect(p)) }, T.copyForAI), h("a.flat", { href: open }, T.settings),
+        p.supported && h("button.flat", { "aria-label": `${words[on ? 1 : 0]} ${p.name}`, onclick: act(async () => { if (on) { await api(`plugins/${p.id}/stop`, {}); await refresh(); } else await start(p, "start"); }) }, words[on ? 1 : 0]),
+        h("button.flat.bad", { "aria-label": `${T.remove} ${p.name}`, onclick: () => ask(T.remove, T.removeAsk(p.name), T.remove, async () => { await api(`plugins/${p.id}/remove`, {}); toast(T.removed); await refresh(true); }) }, T.remove))),
     trouble(p));
 }
 
 function pluginPage(p) {
   const on = p.state !== "stopped";
-  return [h("a.back", { href: "#/plugins" }, pixel("back", 2), T.tab.plugins),
+  return [h("a.back", { href: "#/plugins" }, pixel("back", 2), T.tab.installed),
     h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, p.name), h("p.state", null, statusLine(p))), h("span.grow"),
       newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI),
       on && !p.connectOnly && h("button", { onclick: act(() => start(p, "restart")) }, T.restart), onOff(p)),
@@ -480,94 +490,129 @@ const updatePlugin = p => act(async () => { toast(T.fetchingNew); await preview(
 
 /* ---- the market ---- */
 
-let shop = null, asked = "";
-let wide = { asked: "" }, soon = 0; // what the catalogue holds for these words
-
-// The catalogue is searched when somebody has stopped typing.
-function lookWide() {
-  clearTimeout(soon);
-  const words = asked.trim();
-  if (words === wide.asked) return;
-  wide = { asked: words, busy: words.length > 1 };
-  if (!wide.busy) return;
-  const mine = wide;
-  soon = setTimeout(async () => {
-    try { Object.assign(mine, await api("catalogue?q=" + encodeURIComponent(words))); } catch (e) { mine.problem = e.message; }
-    mine.busy = false;
-    if (mine === wide && route()[0] === "market") drawMarket();
-  }, 400);
-}
-
-// The search box stays while the list below is drawn again.
-function marketPage(main) {
-  const load = async how => { shop = await api("market" + how); if (route()[0] === "market") drawMarket(); };
-  const again = act(async e => { const b = e.currentTarget; b.textContent = T.checking; try { await load("?now"); toast(shop.problem ? T.mOffline : T.mFresh, !!shop.problem); } finally { b.textContent = T.mAgain; } });
-  main.replaceChildren(head(T.tab.market, h("p", null, T.mText), h("button", { onclick: again }, T.mAgain)),
-    h("input.search", { type: "search", placeholder: T.mSearch, "aria-label": T.mSearch, value: asked, spellcheck: false, autocomplete: "off", oninput: e => { asked = e.target.value; lookWide(); drawMarket(); } }),
-    h("div", { id: "shop" }));
-  drawMarket();
-  load("").then(() => load("?look")).catch(() => {});
-}
-
+const KINDS = ["design", "media", "web", "docs", "data", "chat", "dev", "ai", "system", "other"];
 const system = { windows: "Windows", linux: "Linux", macos: "macOS" };
+const short = n => new Intl.NumberFormat(LANG === "zh" ? "zh-CN" : "en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const link = (url, text, cls) => h("a" + (cls || ""), { href: url, target: "_blank", rel: "noreferrer" }, text);
+const tile = (kind, big) => h(`span.tile.k-${kind}${big ? ".big" : ""}`, null, pixel(kind === "other" ? "plugins" : kind, big ? 2.5 : 2));
 
-function listing(l) {
-  const p = l.plugin, here = state.plugins.find(x => l.wide ? x.source && x.source.url === l.key : x.id === p.id);
-  const get = act(async e => {
-    const b = e.currentTarget, text = b.textContent;
-    b.textContent = T.mGetting;
-    try {
-      if (l.wide) await preview(await api("install/catalogue", { id: l.key }), false, T.wRegistry(l.by));
-      else await preview(await api("install/market", { id: l.key }), false, !l.tried && T.wStranger(l.by));
-    } finally { b.textContent = text; }
-    drawMarket();
-  });
-  return h("details.item", { "data-id": l.key, open: shown.has(l.key), ontoggle: e => { e.target.open ? shown.add(l.key) : shown.delete(l.key); } },
-    h("summary.row", null, face(l.installed && here ? here.state : "stopped"),
-      h("div.who", null, h("h2", null, p.name), h("p", null, say(p.description) || T.mNoWords),
-        h("p.last", null, [l.tried ? p.author || l.by : l.repo, p.license || (l.wide ? "" : T.mNoLicense), l.stars > 0 && `★ ${l.stars}`].filter(Boolean).join(" · "))),
-      l.installed ? h("a.pill.on", { href: "#/plugins/" + (here || p).id }, T.mHere)
-        : h("button", { onclick: e => { e.preventDefault(); get(e); }, disabled: !l.supported || !!l.taken }, l.supported ? T.mGet : T.mNotHere)),
-    h("div.more", null, h("dl", null,
-      row(T.aCommand, l.command && readable(l.command.join(" "), p.settings)),
-      row(T.mNeeds, (p.needs || []).map(n => n.command).join("  ")),
-      row(T.fill, (p.settings || []).map(s => say(s.label)).join("　")),
-      row(T.aAuthor, l.tried && p.author), row(T.aVersion, p.version),
-      l.tried && row(T.mTried, `${l.tried.date} · ${l.tried.systems.map(s => system[s] || s).join(", ")}${l.tried.note ? "\n" + say(l.tried.note) : ""}`)),
-      l.wide && h("p.quiet", null, T.wLicense),
-      l.taken && h("p.warn", null, T.mTaken(l.taken)), l.loose && h("p.warn", null, T.wLoose),
-      h("p.quiet", null, h("a", { href: l.url, target: "_blank", rel: "noreferrer" }, l.wide ? T.wPackage : T.mSource), p.homepage && [" · ", h("a", { href: p.homepage, target: "_blank", rel: "noreferrer" }, T.mHome)])));
+// What somebody looks for, and what was found. Each question gets a number, so
+// that a slow answer does not take the place of a later one.
+const find = { q: "", shelf: "", from: "", sort: "hot", most: 30 };
+let got = null, asking = 0, waits = false, soon = 0, drawn = "";
+const looks = () => find.q.trim() || find.shelf || find.from;
+
+async function look(first) {
+  const mine = ++asking, q = new URLSearchParams({ q: find.q.trim(), shelf: find.shelf, from: find.from, sort: find.sort, most: find.most });
+  const ask1 = async more => { const r = await api("discover?" + q + more); if (mine === asking) { got = r; drawMarket(); } };
+  waits = true;
+  try {
+    if (first) { await ask1("&here"); await api("market?look"); } // what is here at once, then the rest
+    if (mine === asking) await ask1("");
+  } finally { if (mine === asking) { waits = false; drawMarket(); } }
 }
-const shown = new Set();
+const change = (what, now) => { Object.assign(find, what, "most" in what ? {} : { most: 30 }); drawMarket(); clearTimeout(soon); soon = setTimeout(() => look().catch(() => {}), now ? 0 : 350); };
+
+// The boxes to type in stay while what is between them is drawn again.
+function marketPage(main) {
+  drawn = "";
+  const again = act(async e => { const b = e.currentTarget; b.textContent = T.checking; try { const r = await api("market?now"); await look(); toast(r.problem ? T.mOffline : T.mFresh, !!r.problem); } finally { b.textContent = T.mAgain; } });
+  const choose = (label, key, list) => h("label.pick", null, h("span", null, label), h("select", { onchange: e => change({ [key]: e.target.value }, true) }, list.map(([v, text]) => h("option", { value: v, selected: v === find[key] }, text))));
+  const mirror = h("label.toggle", { title: T.nChina }, T.dMirror, h("button.switch", { type: "button", role: "switch", "aria-checked": String(!!state.network.china), "aria-label": T.nChina, onclick: act(async e => {
+    const b = e.currentTarget; await api("network", { network: { ...state.network, china: !state.network.china } }); await refresh(); b.setAttribute("aria-checked", String(!!state.network.china)); toast(T.savedRestart); }) }));
+  const have = h("input", { type: "text", placeholder: T.dHavePlace, "aria-label": T.dHave, required: true, autocomplete: "off", spellcheck: false });
+  main.replaceChildren(head(T.tab.market, h("p", null, T.dText), mirror,
+    h("label.search", null, pixel("find", 1.4), h("input", { type: "search", placeholder: T.mSearch, "aria-label": T.mSearch, value: find.q, spellcheck: false, autocomplete: "off", oninput: e => change({ q: e.target.value, shelf: "" }) })),
+    h("button", { onclick: again }, T.mAgain)),
+  h("div", { id: "front" }),
+  h("div.tools", null, h("div", { id: "shelves", role: "group", "aria-label": T.dShelves }), choose(T.dFrom, "from", Object.entries(T.dFroms)), choose(T.dSort, "sort", Object.entries(T.dSorts))),
+  h("div", { id: "shop" }),
+  h("form.box.have", { onsubmit: act(async e => { e.preventDefault(); const b = e.submitter, text = b.textContent; b.disabled = true; b.textContent = T.mGetting; try { await preview(await api("install/quick", { text: have.value })); } finally { b.disabled = false; b.textContent = text; } }) },
+    h("b", null, T.dHave), have, h("a", { href: "#/add" }, T.dMore), h("button.main", { type: "submit" }, T.mGet)));
+  drawMarket();
+  look(true).catch(() => {});
+}
+
+// What the program knows about its plugins is newer than what was found.
+const mineOf = l => state.plugins.find(p => l.wide ? p.source && p.source.kind === "registry" && p.source.url === l.key : l.installed && p.id === l.plugin.id);
+const takenBy = l => { const p = !l.wide && !mineOf(l) && state.plugins.find(x => x.id === l.plugin.id); return p ? p.name : ""; };
+
+const getIt = l => act(async e => {
+  const b = e.currentTarget, text = b.textContent;
+  b.textContent = T.mGetting;
+  try {
+    if (l.wide) await preview(await api("install/catalogue", { id: l.key }), false, T.wRegistry(l.by));
+    else await preview(await api("install/market", { id: l.key }), false, !l.tried && T.wStranger(l.by));
+  } finally { b.textContent = text; }
+});
+function getButton(l, cls) {
+  const here = mineOf(l);
+  if (here) return h("a.pill.on", { href: "#/plugins/" + here.id }, T.mHere);
+  return h("button" + (cls || ""), { onclick: getIt(l), disabled: !l.supported || !!takenBy(l), title: takenBy(l) ? T.mTaken(takenBy(l)) : null }, l.supported ? T.mGet : T.mNotHere);
+}
+
+// Where it comes from: the repository of the server itself. One that only its
+// author names is marked, since anybody can write down a famous one.
+const source = l => l.home ? h("p.source", null, link(l.homeUrl, l.home), l.claimed && h("span.quiet", { title: T.dClaimedWhy }, ` ${T.dClaimed}`)) : h("p.source.quiet", null, l.key);
+const numbers = l => [
+  l.stars != null && h("span.num.star", { title: T.dStars(l.stars.toLocaleString()) }, pixel("star", 1.1), short(l.stars)),
+  l.weekly != null && h("span.num", { title: T.dWeeklyOf(l.weekly.toLocaleString()) }, pixel("installed", 1.1), T.dWeek(short(l.weekly)))];
+const seen = l => h("span.mark1" + (l.tried ? ".ours" : ""), { title: l.tried ? T.dOursWhy : T.dNobodyWhy }, l.tried ? T.dOurs : T.dNobody);
+
+function shopCard(l) {
+  const p = l.plugin, name = h("button.name", { onclick: () => about(l) }, p.name);
+  return h("article.box.card", { onclick: e => { if (!e.target.closest("a, button")) about(l); } },
+    h("div.top", null, tile(l.shelf), h("div.who", null, h("h3", null, name), source(l)), getButton(l)),
+    h("p.words", null, say(p.description) || T.mNoWords),
+    h("p.facts1", null, h("b", null, T.kinds[l.shelf]), numbers(l), h("code", null, p.version && "v" + p.version.replace(/^v/, "")), seen(l)));
+}
+
+// about shows everything there is to know before the download.
+function about(l) {
+  const p = l.plugin, here = mineOf(l), can = !here && l.supported && !takenBy(l);
+  const d = dialog(p.name, h("div", null, source(l), h("p", null, say(p.description) || T.mNoWords), h("p.facts1", null, h("b", null, T.kinds[l.shelf]), numbers(l), seen(l)),
+    h("dl", null, row(T.aFrom, l.tried ? T.dFromOurs(l.home || l.by) : l.wide ? T.dFromWide(l.key) : T.dFromAuthor(l.key)),
+      row(T.aCommand, l.command && readable(l.command.join(" "), p.settings)), row(T.mNeeds, (p.needs || []).map(n => n.command).join("  ")),
+      row(T.fill, (p.settings || []).map(s => say(s.label)).join("　")), row(T.aAuthor, l.tried && p.author), row(T.aVersion, p.version), row(T.aLicense, p.license),
+      l.tried && row(T.mTried, `${l.tried.date} · ${l.tried.systems.map(s => system[s] || s).join(", ")}${l.tried.note ? "\n" + say(l.tried.note) : ""}`)),
+    l.wide && h("p.quiet", null, T.wLicense), l.claimed && h("p.warn", null, T.dClaimedWhy), !l.supported && h("p.warn", null, T.unsupported),
+    takenBy(l) && h("p.warn", null, T.mTaken(takenBy(l))), l.loose && h("p.warn", null, T.wLoose),
+    h("p.quiet", null, link(l.url, l.wide ? T.wPackage : l.tried ? T.dOurFile : T.mSource), p.homepage && !l.wide && [" · ", link(p.homepage, T.mHome)])),
+  async () => { if (here) return go("plugins/" + here.id); await getIt(l)({ currentTarget: d.querySelector("[type=submit]") }); }, here ? T.dOpen : T.mGet);
+  d.classList.add("wide");
+  if (!here && !can) d.querySelector("[type=submit]").remove();
+}
 
 function drawMarket() {
-  const box = document.getElementById("shop");
+  const front = document.getElementById("front"), shelves = document.getElementById("shelves"), box = document.getElementById("shop");
   if (!box) return;
-  if (!shop) return box.replaceChildren(h("p.busy", null, T.reading));
-  // What the program knows about its plugins is newer than what the list said.
-  const at = shop.plugins.map(l => ({ ...l, installed: l.installed && state.plugins.some(p => p.id === l.plugin.id), taken: state.plugins.some(p => p.id === l.plugin.id) && l.taken }));
-  const words = asked.toLowerCase().split(/\s+/).filter(Boolean);
-  const text = l => [l.key, l.plugin.id, l.plugin.name, l.plugin.author, ...Object.values(typeof l.plugin.description === "string" ? { x: l.plugin.description } : l.plugin.description || {})].join(" ").toLowerCase();
-  const found = at.filter(l => words.every(w => text(l).includes(w)));
-  const part = (title, hint, list, none) => h("section.shop", null, h("h2", null, title), h("p.quiet", null, hint), list.length ? h("div.box", null, list.map(listing)) : none && h("p.box.pad.quiet", null, none));
-  const ours = found.filter(l => l.tried), others = found.filter(l => !l.tried);
+  const now = JSON.stringify([got, find.shelf, find.from, waits, state.plugins.map(p => [p.id, p.source])]);
+  if (now === drawn) return;
+  drawn = now;
+  if (!got) return box.replaceChildren(h("p.busy", null, T.reading));
+  const g = got, plain = !looks(), pick = g.pick;
+  front.replaceChildren(...(!plain || !pick ? [] : [h("div.front", null,
+    h("section.box.today", null, h("p.why", null, h("span.pill", null, T.dToday), T.dTodayWhy),
+      h("div.top", null, tile(pick.shelf, true), h("div.who", null, h("h2", null, pick.plugin.name), source(pick))),
+      h("p.words", null, say(pick.plugin.description) || T.mNoWords),
+      h("dl.big", null, [[pick.stars != null && short(pick.stars), T.dBigStars], [pick.weekly != null && short(pick.weekly), T.dBigWeek], [T.kinds[pick.shelf], T.dBigKind], [pick.plugin.version, T.aVersion]]
+        .filter(([v]) => v).map(([v, k]) => h("div", null, h("dd", null, v), h("dt", null, k)))),
+      h("div.buttons", null, getButton(pick, ".main"), h("button", { onclick: () => about(pick) }, T.dAbout))),
+    h("section.box.top5", null, h("h2", null, T.dTop, h("small", null, T.dTopOf)), h("ol", null, (g.top || []).map(l => h("li", null, tile(l.shelf), h("div.who", null, h("button.name", { onclick: () => about(l) }, l.plugin.name), h("small", null, `${T.kinds[l.shelf]} · ${T.dWeek(short(l.weekly))}`)), getButton(l, ".small"))))))]));
+  const n = g.shelves.reduce((a, s) => a + s.count, 0);
+  const tab = (id, text, count) => h("button.tab1", { "aria-pressed": String(find.shelf === id), onclick: () => change({ shelf: id }, true) }, text, h("small", null, count.toLocaleString()));
+  shelves.replaceChildren(tab("", T.dAll, n), ...g.shelves.filter(s => s.count || s.id === find.shelf).map(s => tab(s.id, T.kinds[s.id], s.count)));
+  const note = say(g.problem) || (g.off ? T.dOff : waits && !g.wide ? T.wBusy : "");
+  const cards = l => h("div.cards", null, l.map(shopCard));
   box.replaceChildren(...[
-    (ours.length || !words.length) && part(T.mOurs, T.mOursHint, ours),
-    (others.length || !words.length) && part(T.mOthers, T.mOthersHint, others, T.mNobody),
-    ...all(found.length),
-    h("p.quiet.look", null, shop.from === "builtin" ? T.mBuiltin : [shop.from === "github" ? T.mDirect : T.mMade, h("span", { "data-ago": shop.made }, ago(shop.made))],
-      " · ", h("a", { href: `https://github.com/Gsxcheng/axonport/blob/main/docs/${LANG === "zh" ? "publish.md" : "publish.en.md"}`, target: "_blank", rel: "noreferrer" }, T.mPublish)),
-  ].filter(Boolean));
-}
-
-// all is the catalogue below what the market itself has.
-function all(above) {
-  const w = wide, words = asked.trim().length > 1;
-  const list = (w.plugins || []).map(l => ({ ...l, wide: true, installed: state.plugins.some(p => p.source && p.source.kind === "registry" && p.source.url === l.key) }));
-  const note = !words ? T.wAsk : w.busy ? T.wBusy : w.problem ? w.problem : list.length ? "" : above ? T.wNone : T.mNothing;
-  return [h("section.shop", null, h("h2", null, T.wTitle), h("p.quiet", null, T.wHint),
-    note ? h("p.box.pad.quiet", { role: "status" }, note) : h("div.box", null, list.map(listing)),
-    !note && h("p.quiet.look", null, T.wFound(list.length, w.found, w.all), " · ", T.mMade, h("span", { "data-ago": w.made }, ago(w.made))))];
+    note && h("p.quiet.note1", { role: "status" }, note),
+    plain ? g.shelves.filter(s => (s.plugins || []).length).map(s => h("section.shelf", null, h("div.over", null, h("h2", null, T.kindsLong[s.id] || T.kinds[s.id]), h("small", null, s.count.toLocaleString()), h("span.grow"),
+      s.count > s.plugins.length && h("button.name", { onclick: () => { change({ shelf: s.id }, true); window.scrollTo(0, 0); } }, T.dAllOf, pixel("right", 1.2))), cards(s.plugins)))
+      : (g.plugins || []).length ? [cards(g.plugins), g.found > g.plugins.length && find.most < 300 && h("div.buttons.more1", null, h("button", { onclick: () => change({ most: find.most + 30 }, true) }, T.dShowMore(g.found - g.plugins.length)))]
+        : h("p.box.pad.quiet", { role: "status" }, waits ? T.reading : T.mNothing),
+    h("p.quiet.look", null, g.wide ? [T.mMade, h("span", { "data-ago": g.made }, ago(g.made))] : g.from === "builtin" ? T.mBuiltin : [g.from === "github" ? T.mDirect : T.mMade, h("span", { "data-ago": g.listed }, ago(g.listed))],
+      " · ", link(`https://github.com/Gsxcheng/axonport/blob/main/docs/${LANG === "zh" ? "publish.md" : "publish.en.md"}`, T.mPublish)),
+  ].flat().filter(Boolean));
 }
 
 /* ---- adding and updating ---- */
@@ -697,7 +742,7 @@ function settingsPage() {
 /* ---- page ---- */
 
 // The bar on the left holds the parts of the page.
-const TABS = ["plugins", "market", "add", "access", "calls", "settings"];
+const TABS = ["builtin", "market", "plugins", "add", "access", "calls", "settings"];
 const route = () => { const [v, id] = location.hash.replace(/^#\/?/, "").split("/"); return TABS.includes(v) ? [v, v === "plugins" && state.plugins.some(p => p.id === id) ? id : ""] : ["plugins", ""]; };
 function go(v) { location.hash = "/" + v; render(true); }
 addEventListener("hashchange", () => { if (state && !dead) { refresh(true).catch(() => {}); window.scrollTo(0, 0); } });
@@ -713,10 +758,13 @@ const head = (title, below, ...right) => h("div.head", null, h("div", null, h("h
 
 function side() {
   const [now] = route(), [, , bad] = health(), u = state.update;
-  const item = t => h("a", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: T.tab[t] }, pixel(t, 1.5), h("span", null, T.tab[t]), t === "plugins" && bad > 0 && h("em", null, bad));
+  const item = t => h("a", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: T.tab[t] }, pixel(t, 1.5), h("span", null, T.tab[t]));
+  const n = news().length, sub = (t, name, icon, ...more) => h("a.sub", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: name }, pixel(icon, 1.2), h("span", null, name), more);
   const logo = h("img", { src: "icon.svg", alt: "", width: 40, height: 40 });
   return h("aside.side", null, h("a.brand", { href: "#/plugins", "aria-label": state.name }, logo, pixel("word", 2)),
-    h("nav", null, item("plugins"), item("market"), item("add"), h("span.group", null, T.tab.control), item("access"), item("calls"), h("span.group", null, T.tab.program), item("settings")),
+    h("nav", null, h("span.parent", null, pixel("plugins", 1.5), h("span", null, T.tab.plugins)),
+      h("div.subs", null, sub("builtin", T.tab.builtin, "builtin"), sub("market", T.tab.market, "discover"), sub("plugins", T.tab.installed, "installed", bad > 0 ? h("em", null, bad) : n > 0 && h("em.new1", { title: T.iNewer(n) }, h("span", null, T.iNewer(n))))),
+      item("add"), h("span.group", null, T.tab.control), item("access"), !state.off.includes("record") && item("calls"), h("span.group", null, T.tab.program), item("settings")),
     h("div.foot", null, u.version && !u.done && h("a.new", { href: "#/plugins", title: T.isOut(u.version), onclick: () => { later = ""; localStorage.removeItem("later"); if (route()[0] === "plugins") render(true); } }, h("span", null, T.isOut(u.version))), h("b", null, state.version)));
 }
 
@@ -728,7 +776,8 @@ function render(force) {
   renderAsks();
   const main = document.getElementById("view"), changed = next !== view;
   view = next;
-  if (name === "plugins" || name === "access") return live(main, changed || force, () => id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : pluginsPage());
+  main.className = name === "builtin" || name === "market" || (name === "plugins" && !id) ? "wide1" : "";
+  if (["plugins", "access", "builtin"].includes(name)) return live(main, changed || force, () => id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : name === "builtin" ? builtinPage() : pluginsPage());
   if (name === "calls") {
     if (changed) main.replaceChildren(head(T.record), h("section.box.pad", null, h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));
     return calls(changed).catch(() => {});
@@ -751,17 +800,64 @@ function live(main, force, make) {
   window.scrollTo(0, y);
 }
 
+// Plugins that come with the program are among the installed ones when they are on.
+const bundled = p => p.source && p.source.kind === "builtin";
+const inPlace = () => state.plugins.filter(p => !bundled(p) || p.state !== "stopped");
+const news = () => state.plugins.filter(p => p.update);
+const sorted = { from: "", by: "name" };
+
+// updateAll takes in every new version that asks for nothing new. The others
+// stay, because their reader has to look at them.
+const updateAll = act(async e => {
+  const b = e.currentTarget, left = [];
+  b.textContent = T.fetchingNew;
+  for (const p of news()) {
+    let v;
+    try { v = await api(`plugins/${p.id}/update`, {}); } catch { left.push(p.name); continue; }
+    if (!v.same && v.replaces && v.replaces.same) await api(`stages/${v.stage}/install`, { digest: v.digest, values: {} });
+    else { await api(`stages/${v.stage}/discard`, {}).catch(() => {}); if (!v.same) left.push(p.name); }
+  }
+  toast(left.length ? T.iLeft(left) : T.updated, left.length > 0);
+  await refresh(true);
+});
+
 function pluginsPage() {
-  const reserved = /10013|forbidden/.test(state.mcpError), [mood, text] = health();
-  return [head(T.tab.plugins, h(`p.status.${mood || "none"}`, { role: "status" }, h("span", null, "STATUS"), h("i.dot"), text),
-      state.plugins.length > 0 && h("button", { onclick: checkAll, disabled: state.looking || state.update.doing === "checking" }, T.checkAll),
-      h("button.main", { onclick: () => go("add") }, T.addTitle)),
+  const reserved = /10013|forbidden/.test(state.mcpError), [mood, text] = health(), all = inPlace(), up = news();
+  const from = p => bundled(p) ? "builtin" : p.source && ["git", "registry"].includes(p.source.kind) ? "market" : "self";
+  const list = all.filter(p => !sorted.from || from(p) === sorted.from).sort((a, b) => sorted.by === "last" ? ((b.last || {}).time || 0) - ((a.last || {}).time || 0) : a.name.localeCompare(b.name));
+  const choose = (label, key, names) => h("label.pick", null, h("span", null, label), h("select", { onchange: e => { sorted[key] = e.target.value; e.target.blur(); render(true); } }, Object.entries(names).map(([v, t]) => h("option", { value: v, selected: v === sorted[key] }, t))));
+  return [head(T.tab.installed, h(`p.status.${mood || "none"}`, { role: "status" }, h("span", null, "STATUS"), h("i.dot"), text),
+      state.plugins.length > 0 && h("button", { onclick: checkAll, disabled: state.looking || state.update.doing === "checking" }, T.checkUpdate)),
     release(),
     state.mcpError && h("section.box.release", null, h("h2", null, reserved ? T.portReserved(state.mcpAddr) : T.portTaken(state.mcpAddr)), h("p", null, reserved ? T.portReservedHint : T.portHint), h("small.raw", null, state.mcpError)),
-    h("section.box", null, state.plugins.length ? state.plugins.map(p => { const c = card(p); c.dataset.id = p.id; return c; })
-      : h("div.empty", null, face("stopped"), h("h2", null, T.empty), h("p.quiet", null, T.emptyHint), h("button.main", { onclick: () => go("add") }, T.tab.add)),
+    up.length > 0 && h("section.box.newer", null, h("i.dot"), h("b", null, up.length > 1 ? T.iNews(up.map(p => p.name)) : T.iNew(up[0].name, up[0].update.version)), h("span.grow"), h("button.main", { onclick: updateAll }, T.iAll(up.length))),
+    all.length > 1 && h("div.tools.right", null, choose(T.dFrom, "from", T.iFroms), choose(T.dSort, "by", T.iSorts)),
+    h("section.box", null, list.length ? list.map(p => { const c = card(p); c.dataset.id = p.id; return c; })
+      : h("div.empty", null, face("stopped"), h("h2", null, all.length ? T.iNone : T.empty), !all.length && [h("p.quiet", null, T.emptyHint), h("button.main", { onclick: () => go("market") }, T.iFind)]),
       (state.broken || []).map(b => h("article.plugin.failed", null, h("div.row", null, face("failed"), h("div.who", null, h("h2", null, b.folder), h("p.state", null, `${T.broken}：${b.error}`)))))),
     state.plugins.length > 0 && checked()];
+}
+
+/* ---- what comes with the program ---- */
+
+const flip = (on, label, set) => h("button.switch", { role: "switch", "aria-checked": String(on), "aria-label": label, onclick: act(async () => { await set(!on); await refresh(true); }) });
+
+function builtinPage() {
+  const line1 = (kind, name, text, note, to, sw) => h("article.plugin", null, h("div.row", null, tile(kind), h("div.who", null, h("h2", null, name), h("p.about1", null, text), h("p.last", null, note, note && " ", to)), sw));
+  const plugins = [...state.plugins.filter(bundled).map(p => {
+    const bad = p.state === "failed" || p.state === "waiting" || p.state === "retrying";
+    return [p.name, line1(p.shelf, p.name, say(p.description), bad ? h("span.bad1", null, statusLine(p)) : repoOf(p.homepage) && T.bFrom(repoOf(p.homepage)), h("a", { href: "#/plugins/" + p.id }, bad ? T.bSee : T.bOpen), onOff(p))];
+  }), ...(state.builtin || []).map(c => [c.name, line1(c.shelf || "other", c.name, say(c.description), T.bGone, null, flip(false, `${T.start} ${c.name}`, async () => preview(await api("install/builtin", { id: c.path }))))])]
+    .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
+  const on = f => !state.off.includes(f), set = f => v => api("features", { which: f, on: v }), to = (tab, name) => h("a", { href: "#/" + tab }, T.bGo(name || T.tab[tab]));
+  const u = state.update, parts = [
+    ["web", T.bWide, T.bWideText, "", to("market"), flip(on("catalogue"), T.bWide, async v => { await set("catalogue")(v); got = null; })],
+    ["builtin", T.hand, T.bHandText, T.bHandNote, null, flip(on("hand"), T.hand, set("hand"))],
+    ["docs", T.record, T.bRecordText, T.bRecordNote, on("record") && to("calls"), flip(on("record"), T.record, set("record"))],
+    ["other", T.bNew, T.bNewText, "", to("settings"), flip(u.mode !== "off", T.bNew, v => api("update/mode", { which: v ? "tell" : "off" }))]];
+  return [head(T.tab.builtin, h("p", null, T.bText)),
+    h("div.over", null, h("h2", null, T.bPlugins)), h("p.quiet.under", null, T.bPluginsText), h("section.box", null, plugins),
+    h("div.over", null, h("h2", null, T.bParts)), h("p.quiet.under", null, T.bPartsText), h("section.box", null, parts.map(p => line1(...p)))];
 }
 
 let last = "";
@@ -774,7 +870,7 @@ async function refresh(force) {
   if (dead || (!force && now === last)) return;
   last = now; state = next;
   document.title = (state.asks.length ? `(${state.asks.length}) ` : "") + state.name;
-  render(force && (route()[0] === "plugins" || route()[0] === "access"));
+  render(force && ["plugins", "access", "builtin"].includes(route()[0]));
 }
 
 (async () => {

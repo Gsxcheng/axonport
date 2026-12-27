@@ -116,6 +116,11 @@ func search(ctx context.Context, token string, pages int) ([]repository, error) 
 
 var errMissing = errors.New("not found")
 
+// status is an answer that is none.
+type status int
+
+func (s status) Error() string { return fmt.Sprintf("%d %s", int(s), http.StatusText(int(s))) }
+
 func get(ctx context.Context, address, token string, most int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -133,7 +138,7 @@ func get(ctx context.Context, address, token string, most int64) ([]byte, error)
 		return nil, errMissing
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", req.URL.Host, resp.Status)
+		return nil, fmt.Errorf("%s: %w", req.URL.Host, status(resp.StatusCode))
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if err == nil && int64(len(b)) > most {
@@ -174,6 +179,7 @@ func Build(ctx context.Context, root string, commit, token string, before *List,
 		}
 		l.Plugins[i].Commit, l.Plugins[i].Digest = commit, p.Digest
 	}
+	l.star(ctx, token, before, log)
 	repos, err := search(ctx, token, 10)
 	if err != nil {
 		return nil, err
@@ -210,6 +216,7 @@ func Build(ctx context.Context, root string, commit, token string, before *List,
 		}
 	}
 	l.sort()
+	l.count(ctx, before, log)
 	return l, ctx.Err()
 }
 
@@ -294,7 +301,7 @@ func Direct(ctx context.Context) ([]Listing, error) {
 }
 
 // Same says whether two lists hold the same, apart from when they were made
-// and from stars, which change all the time.
+// and from the numbers, which change all the time.
 func Same(a, b *List) bool {
 	plain := func(l *List) string {
 		if l == nil {
@@ -303,7 +310,7 @@ func Same(a, b *List) bool {
 		c := *l
 		c.Made, c.Plugins = 0, slices.Clone(l.Plugins)
 		for i := range c.Plugins {
-			c.Plugins[i].Stars = 0
+			c.Plugins[i].Stars, c.Plugins[i].Weekly = min(c.Plugins[i].Stars, 1), nil
 		}
 		slices.SortFunc(c.Plugins, func(a, b Listing) int { return strings.Compare(a.Key(), b.Key()) })
 		out, _ := json.Marshal(c)

@@ -33,7 +33,7 @@ Your plugin stays in **your own GitHub repository**. Give the repository a topic
 
 2. **Install it yourself first.** In AxonPort, choose Add, then a Git address, and enter your repository. You see whether the command is right and whether it runs.
 
-3. **Give the repository the topic `axonport-plugin`**: the gear next to About on its front page, then Topics. After about an hour it shows in the market under "From everyone".
+3. **Give the repository the topic `axonport-plugin`**: the gear next to About on its front page, then Topics. After about an hour it shows in the market under Discover, as listed by its author.
 
 To take it out, remove the topic. It is gone the next time the list is made, and those who have it keep it.
 
@@ -60,19 +60,27 @@ Push your change and raise `version`. The market names an exact commit and is ma
 
 ## What the market says, and what it does not
 
-- "Tried by us" are the plugins in `plugins/` and `market/` of this repository. We ran them, and say on which day, on which systems and how. That is no promise that they are safe.
-- "From everyone" has been **looked at by nobody**. The page says so, says it again when you install, and shows the command first.
+- "Set up by us" are the plugins in `plugins/` and `market/` of this repository. We ran them, and say on which day, on which systems and how. That is no promise that they are safe.
+- "Listed by authors" has been **looked at by nobody**. The page says so, says it again when you install, and shows the command first.
 - [`market.yml`](../.github/workflows/market.yml) makes the list, with proof signed through GitHub. Programs take a list from nowhere else, and never go back to an older one. It holds a fingerprint of each plugin, so files from a mirror that do not match are not installed.
 
 ## The whole MCP catalogue
 
-From the next version on, a search in the market has one more part below: the whole MCP catalogue.
+From the next version on, Discover holds the whole Official MCP Registry besides what we set up and what authors list.
 
 - It comes from the [Official MCP Registry](https://registry.modelcontextprotocol.io), whose data is in the public domain (CC0). This project does not belong to it.
 - [`catalogue.yml`](../.github/workflows/catalogue.yml) collects it once a day and puts it on the branch `catalogue`, with a proof as well. Programs do not ask the registry themselves, because it wants marketplaces to do the collecting.
 - It holds what `npx` or `uvx` can start on a computer and what names a version. Servers that are only an address, Docker images and other kinds are left out, and so are those whose arguments have to be put together first.
 - **Nobody has reviewed any of it, and we have not tried it.** Before you install one you see who registered it, its license, looked up at that moment, and the command. Every tool asks first.
 - To have your server here, [put it into the registry](https://github.com/modelcontextprotocol/registry); nothing else is needed. To set the level of each tool yourself, use the three steps above.
+
+## Stars, downloads and categories
+
+- **Stars** are those of the server's own repository, from GitHub. The registry checks who somebody is, but not whether the repository they write down is theirs. When it does not belong to their account, it is marked "not checked" and shows no stars, so that nobody can borrow the name of something famous.
+- **Downloads** are those of the last week, from npm and, for PyPI, from [pypistats.org](https://pypistats.org). Neither takes many questions at once, so those with many stars are asked first, and the others show none.
+- Both are collected once a day and come with the catalogue. Your computer asks neither GitHub nor npm nor PyPI for them.
+- The **pick of the day** is chosen by the date from the 100 most downloaded of last week that have a hundred stars or more, and **most downloaded** goes by that number alone. Nobody chose or reviewed them.
+- **Categories** go by words in the name and description, so some will be wrong.
 
 ## A plugin that does harm
 

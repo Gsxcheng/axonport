@@ -14,12 +14,20 @@ import (
 	"hub.local/internal/plugin"
 )
 
+const github = "https://github.com/"
+
 // MarketView is a listing of the market next to what is in place here.
 type MarketView struct {
 	market.Listing
 	Key       string      `json:"key"`
 	By        string      `json:"by"` // the account that the repository belongs to
 	URL       string      `json:"url"`
+	Home      string      `json:"home,omitempty"`    // owner/name of the server on GitHub
+	HomeURL   string      `json:"homeUrl,omitempty"` // and its page
+	Claimed   bool        `json:"claimed,omitempty"` // only its author says so
+	Stars     *int        `json:"stars,omitempty"`   // of Home; none when unknown
+	Shelf     string      `json:"shelf"`             // one of market.Kinds
+	Wide      bool        `json:"wide,omitempty"`    // from the catalogue
 	Supported bool        `json:"supported"`
 	Command   []string    `json:"command"`
 	Installed bool        `json:"installed"`       // from this very place
@@ -56,7 +64,16 @@ func (h *Hub) Market() MarketState {
 		p := plugin.Plugin{Manifest: l.Plugin}
 		a := approval(&p)
 		x := MarketView{Listing: l, Key: l.Key(), By: owner(l.Repo), URL: page(l), Supported: l.Plugin.Supported(h.opt.Headless),
-			Command: a.Command, Loose: p.Loose()}
+			Command: a.Command, Loose: p.Loose(), Home: l.Home(), Shelf: market.Kind(&l.Plugin)}
+		if x.Home != "" {
+			x.HomeURL = github + x.Home
+			if l.Repo == market.Ours { // may lead to a folder in there
+				x.HomeURL = l.Plugin.Homepage
+			}
+			if l.Repo != market.Ours || l.Stars > 0 {
+				x.Stars = &l.Stars
+			}
+		}
 		if x.Command == nil && a.URL != "" {
 			x.Command = []string{a.URL}
 		}
@@ -83,7 +100,7 @@ func owner(repo string) string {
 
 // page is where people can read the plugin.
 func page(l market.Listing) string {
-	at := "https://github.com/" + l.Repo
+	at := github + l.Repo
 	if l.Path == "" {
 		return at
 	}

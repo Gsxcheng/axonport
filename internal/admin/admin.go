@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -284,13 +285,13 @@ func (s *Server) Handler() http.Handler {
 		return h.Market(), nil
 	})
 	on("POST /api/install/market", func(r *http.Request, q request) (any, error) { return some(h.PrepareMarket(r.Context(), q.ID)) })
-	on("GET /api/catalogue", func(r *http.Request, _ request) (any, error) {
-		v, err := h.SearchCatalogue(r.Context(), r.URL.Query().Get("q"))
-		if err != nil {
-			return nil, err
-		}
-		return v, nil
+	on("GET /api/discover", func(r *http.Request, _ request) (any, error) {
+		q := r.URL.Query()
+		most, _ := strconv.Atoi(q.Get("most"))
+		return h.Discover(r.Context(), hub.Find{Asked: q.Get("q"), Shelf: q.Get("shelf"), From: q.Get("from"), Sort: q.Get("sort"), Most: most, Here: q.Has("here")}), nil
 	})
+	on("POST /api/features", func(_ *http.Request, q request) (any, error) { return nil, h.SetFeature(q.Which, q.On) })
+	on("POST /api/install/quick", func(r *http.Request, q request) (any, error) { return some(h.PrepareQuick(r.Context(), q.Text)) })
 	on("POST /api/install/catalogue", func(r *http.Request, q request) (any, error) {
 		return some(h.PrepareCatalogue(r.Context(), q.ID))
 	})

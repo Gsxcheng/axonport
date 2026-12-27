@@ -5,6 +5,7 @@
 //	go run ./tools/market -seal dist         the list and its proof in one file
 //	go run ./tools/market -verify dist       check that file the way programs do
 //	go run ./tools/market -try               start every plugin of market/ once
+//	go run ./tools/market -numbers           ask for the stars and downloads of ours
 //
 // The same for the catalogue, which holds what others put into the MCP Registry:
 //
@@ -39,6 +40,7 @@ func main() {
 	seal := flag.String("seal", "", "folder with a list and a proof")
 	verify := flag.String("verify", "", "folder with the sealed list")
 	try := flag.Bool("try", false, "start the plugins")
+	numbers := flag.Bool("numbers", false, "ask for stars and downloads")
 	catalogue := flag.String("catalogue", "", "folder for the new catalogue")
 	sealCatalogue := flag.String("seal-catalogue", "", "folder with a catalogue and a proof")
 	verifyCatalogue := flag.String("verify-catalogue", "", "folder with the sealed catalogue")
@@ -71,8 +73,10 @@ func main() {
 		}
 	case *try:
 		err = tryAll()
+	case *numbers:
+		err = showNumbers()
 	default:
-		err = errors.New("say -out, -seal, -verify, -try, -catalogue, -seal-catalogue or -verify-catalogue")
+		err = errors.New("say -out, -seal, -verify, -try, -numbers, -catalogue, -seal-catalogue or -verify-catalogue")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -109,15 +113,32 @@ func build(dir string) error {
 	return os.WriteFile(filepath.Join(dir, "list.json"), b, 0o644)
 }
 
-// now is the list that programs get at present.
-func now(ctx context.Context) *market.List {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://raw.githubusercontent.com/"+market.Ours+"/"+market.Branch+"/"+market.File, nil)
+func onBranch(ctx context.Context, branch, file string) ([]byte, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://raw.githubusercontent.com/"+market.Ours+"/"+branch+"/"+file, nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
+	return io.ReadAll(resp.Body)
+}
+
+// published is when the catalogue that programs get was made, 0 without one.
+func published(ctx context.Context) int64 {
+	b, err := onBranch(ctx, market.CatalogueBranch, market.CatalogueFile)
+	if err != nil {
+		return 0
+	}
+	c, err := market.OpenCatalogue(b)
+	if err != nil {
+		return 0
+	}
+	return c.Made
+}
+
+// now is the list that programs get at present.
+func now(ctx context.Context) *market.List {
+	b, err := onBranch(ctx, market.Branch, market.File)
 	if err != nil {
 		return nil
 	}
@@ -138,9 +159,15 @@ func collect(dir string) error {
 	if err != nil {
 		return err
 	}
-	c, err := market.Collect(ctx, own.Withdrawn, func(s string) { fmt.Println(s) })
+	c, err := market.Collect(ctx, os.Getenv("GITHUB_TOKEN"), own.Withdrawn, func(s string) { fmt.Println(s) })
 	if err != nil {
 		return err
+	}
+	if stars, weekly := c.Known(); os.Getenv("GITHUB_TOKEN") != "" && (stars < 3000 || weekly < 3000) {
+		// Better the numbers of yesterday than none, but not for ever.
+		if made := published(ctx); time.Since(time.Unix(made, 0)) < 72*time.Hour {
+			return fmt.Errorf("only %d stars and %d downloads are known, so the catalogue from before stays", stars, weekly)
+		}
 	}
 	c.Made = time.Now().Unix()
 	b, err := c.Pack()
@@ -152,6 +179,37 @@ func collect(dir string) error {
 	}
 	fmt.Println(len(b)>>10, "KB")
 	return os.WriteFile(filepath.Join(dir, packedFile), b, 0o644)
+}
+
+// showNumbers asks for the stars and downloads of our own plugins, to see that
+// GitHub, npm and PyPI still answer the way this program asks.
+func showNumbers() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	own, err := market.Own(os.DirFS("."))
+	if err != nil {
+		return err
+	}
+	stars, err := market.OwnStars(ctx, os.Getenv("GITHUB_TOKEN"), own)
+	if err != nil {
+		return err
+	}
+	var all []market.Package
+	for i := range own.Plugins {
+		if p, ok := market.PackageOf(&own.Plugins[i].Plugin); ok {
+			all = append(all, p)
+		}
+	}
+	got := market.Weekly(ctx, all, func(s string) { fmt.Println(s) })
+	for i := range own.Plugins {
+		l := &own.Plugins[i]
+		p, _ := market.PackageOf(&l.Plugin)
+		fmt.Printf("%-24s %8d stars  %-44s %d\n", l.Key(), stars[l.Key()], p.Kind+" "+p.Name, got[p])
+	}
+	if len(got) == 0 {
+		return errors.New("no downloads are known")
+	}
+	return nil
 }
 
 func join(dir, from, to string, seal func(list, proof []byte) ([]byte, error)) error {
