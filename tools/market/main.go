@@ -203,6 +203,10 @@ func tryAll() error {
 		if p.Loose() {
 			bad = append(bad, fmt.Errorf("%s: the command names no version", p.ID))
 		}
+		if !p.Supported(false) {
+			fmt.Printf("%-14s is not for this system\n", p.ID)
+			continue
+		}
 		if slices.ContainsFunc(p.Settings, func(s plugin.Setting) bool { return s.Key == "folder" }) {
 			if err := h.SetSettings(p.ID, map[string]string{"folder": work}); err != nil {
 				return err
@@ -236,7 +240,7 @@ func tryAll() error {
 				}
 			}
 		}
-		fmt.Printf("%-12s runs, %d tools\n", p.ID, len(v.Tools))
+		fmt.Printf("%-14s runs, %d tools\n", p.ID, len(v.Tools))
 		h.Stop(p.ID)
 	}
 	return errors.Join(bad...)
