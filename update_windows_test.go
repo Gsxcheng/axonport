@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +94,25 @@ func TestUpdate(t *testing.T) {
 	// It updates by itself when nothing is going on, by the same steps as after
 	// a click.
 	os.WriteFile(filepath.Join(data, "update.json"), []byte(`{"mode":"auto"}`), 0o600)
+	// What people have set, which has to be there afterwards.
+	settings := map[string]string{
+		"config.json":  `{"publicBase":"https://mine.example","plugins":{"blender":{"connections":[{"id":"4a6f2a26243e7e9c","name":"My AI"}]}}}`,
+		"secrets.json": `{"tokens":{"blender":"the token","blender/4a6f2a26243e7e9c":"another"}}`,
+	}
+	for name, b := range settings {
+		os.WriteFile(filepath.Join(data, name), []byte(b), 0o600)
+	}
+	same := func() bool {
+		for name, was := range settings {
+			b, _ := os.ReadFile(filepath.Join(data, name))
+			var x, y any
+			if json.Unmarshal(b, &x) != nil || json.Unmarshal([]byte(was), &y) != nil || !reflect.DeepEqual(x, y) {
+				t.Logf("%s: %s", name, b)
+				return false
+			}
+		}
+		return true
+	}
 	up := func() bool {
 		c := http.Client{Timeout: time.Second}
 		r, err := c.Get("http://" + page + "/api/hello")
@@ -182,11 +203,7 @@ func TestUpdate(t *testing.T) {
 		return away
 	}
 
-	saved := func() string {
-		b, _ := os.ReadFile(filepath.Join(data, "secrets.json"))
-		return string(b)
-	}
-	was, keys := base, ""
+	was := base
 	for i, how := range []string{"crash", "hang", "", "crash", "hang"} {
 		next := fmt.Sprintf("0.99.%d", i)
 		away := round(build("", next, how), func(k kept) bool {
@@ -201,11 +218,8 @@ func TestUpdate(t *testing.T) {
 		if v := version(); v != was {
 			t.Errorf("%q: it is %s, not %s", how, v, was)
 		}
-		if keys == "" {
-			keys = saved()
-		}
-		if keys == "" || saved() != keys {
-			t.Errorf("%q: the tokens are not what they were", how)
+		if !same() {
+			t.Errorf("%q: the settings are not what they were", how)
 		}
 		end()
 	}
@@ -243,24 +257,55 @@ func asReleased(t *testing.T, src string) string {
 	return v
 }
 
-// taskbar opens one where there is none, as on a server without anyone at it:
-// 0.8.0 and before need it to end.
+// taskbar stands in for the one of Windows, which GitHub's machines do not
+// have, and takes every icon: 0.8.0 and before cannot end without one.
 func taskbar(t *testing.T) {
 	t.Helper()
-	find := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowW")
+	user := windows.NewLazySystemDLL("user32.dll")
 	name, _ := windows.UTF16PtrFromString("Shell_TrayWnd")
-	there := func() bool { w, _, _ := find.Call(uintptr(unsafe.Pointer(name)), 0); return w != 0 }
-	if there() {
+	if w, _, _ := user.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(name)), 0); w != 0 {
 		return
 	}
-	if err := exec.Command("explorer.exe").Start(); err != nil {
-		t.Fatal(err)
-	}
-	for range 60 {
-		if time.Sleep(time.Second); there() {
-			time.Sleep(5 * time.Second)
+	made := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		const copyData = 0x4a // what Shell_NotifyIcon sends
+		def := user.NewProc("DefWindowProcW")
+		class := struct {
+			size, style          uint32
+			proc                 uintptr
+			classExtra, winExtra int32
+			instance, icon       uintptr
+			cursor, background   uintptr
+			menu, name           *uint16
+			small                uintptr
+		}{name: name, proc: windows.NewCallback(func(w, m, a, b uintptr) uintptr {
+			if m == copyData {
+				return 1
+			}
+			r, _, _ := def.Call(w, m, a, b)
+			return r
+		})}
+		class.size = uint32(unsafe.Sizeof(class))
+		if r, _, err := user.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class))); r == 0 {
+			made <- err
 			return
 		}
+		w, _, err := user.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(name)), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+		if w == 0 {
+			made <- err
+			return
+		}
+		made <- nil
+		var msg [64]byte
+		for {
+			if r, _, _ := user.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0); int32(r) <= 0 {
+				return
+			}
+			user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
+		}
+	}()
+	if err := <-made; err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("there is no taskbar")
 }
