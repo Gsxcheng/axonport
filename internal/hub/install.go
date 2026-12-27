@@ -23,7 +23,7 @@ import (
 
 // Source says where a plugin came from, so that it can be brought up to date.
 type Source struct {
-	Kind   string `json:"kind"` // text, zip, folder, git, builtin
+	Kind   string `json:"kind"` // text, zip, folder, git, builtin, registry
 	URL    string `json:"url,omitempty"`
 	Commit string `json:"commit,omitempty"`
 }
@@ -246,6 +246,9 @@ func (h *Hub) PrepareUpdate(ctx context.Context, id string) (*Preview, error) {
 		return nil, errors.New("no such plugin")
 	}
 	from := h.store.Plugin(id).Source
+	if from != nil && from.Kind == registered {
+		return h.PrepareCatalogue(ctx, from.URL)
+	}
 	if from == nil || from.Kind != "git" {
 		return nil, plugin.NewProblem("这个插件不是从 Git 地址装的，用新文件或新命令更新它。", "This plugin did not come from a Git address. Update it with new files or a new command.")
 	}

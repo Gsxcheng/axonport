@@ -6,6 +6,8 @@ The page shows the part of a version in the language of its reader, so write bot
 ## Next / 下一版
 
 ### 中文
+- 市场里能搜整个官方 MCP 目录了：近三万个能在电脑上跑的现成 MCP，看过登记的人、许可证和命令，确认了才装。没有人审核过它们，每个工具默认先问你。有新版会提示。
+- 改了一处：插件的环境变量没填的，不再传一个空值，当作没有。
 - 有 Mac 版了，苹果芯片和 Intel 的都行，macOS 13 以上。菜单栏图标、管理页面、说人话的弹窗、开机启动、点一下就更新，和 Windows 上一样。没有花钱买苹果的签名，第一次打开要多点一下，步骤写在说明里。
 - Mac 上也能把插件关进项目文件夹，包括 Blender：由 macOS 自带的沙箱管住，不用管理员权限。
 - 项目文件夹选一次就不用再管：AI 要用 Blender 而它没开着时，软件自己在文件夹里打开它，并带上你上次打开的文件。「调用记录」里能看到。
@@ -26,6 +28,8 @@ The page shows the part of a version in the language of its reader, so write bot
 - 修正：插件那一页的提示被挤到右边。
 
 ### English
+- The market searches the whole Official MCP Registry: nearly thirty thousand servers that run on a computer. You see who registered one, its license and the command before it is installed. Nobody has reviewed them, and every tool asks first. New versions are pointed out.
+- Changed: an environment variable of a plugin that you leave empty is no longer passed on as an empty value, but not at all.
 - There is a version for the Mac, for Apple silicon and Intel, from macOS 13. The icon in the menu bar, the page, the window that asks in plain words, starting at login and updating with one click are the same as on Windows. It has no paid signature from Apple, so the first opening takes one more step; the guide shows it.
 - Plugins can be kept in a project folder on a Mac as well, Blender among them: the sandbox of macOS holds them, without an administrator.
 - Choose the project folder once, and that is all: when an AI needs Blender and none is open, it opens in the folder by itself, with the file that you had open last. The record of calls shows it.

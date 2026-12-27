@@ -50,6 +50,8 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 点「安装」，看过它要运行的命令，确认就装好。谁都能把插件放在自己的 GitHub 仓库里，加上标签 `axonport-plugin`，自动出现在这里：[把你的插件放进来](docs/publish.md)。大家做的插件没有人审核过，只装信得过的。
 
+搜的时候还会从[官方 MCP 目录](https://registry.modelcontextprotocol.io)里找，近三万个能在电脑上跑的现成 MCP，点一下就能装，不用自己找命令。它们同样没有人审核过，[怎么来的 →](docs/publish.md#整个-mcp-目录)（下一版起）
+
 | 插件 | 做什么 |
 | --- | --- |
 | [Blender](https://github.com/ahujasid/blender-mcp) | 让 AI 在 Blender 里建模、看场景、渲染 |

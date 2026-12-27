@@ -88,7 +88,7 @@ GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 go run ./tools/release -mac -out dist   # 在 Mac 上：做出 AxonPort.app 和它的压缩包
 ```
 
-插件市场的目录由 `.github/workflows/market.yml` 每小时更新一次，放在 `market` 分支上。GitHub 会在仓库 60 天没有动静后停掉定时任务，到 Actions 页面点一下就能恢复；停着的时候，软件会直接去问 GitHub。
+插件市场的目录由 `.github/workflows/market.yml` 每小时更新一次，放在 `market` 分支上。GitHub 会在仓库 60 天没有动静后停掉定时任务，到 Actions 页面点一下就能恢复；停着的时候，软件会直接去问 GitHub。「整个 MCP 目录」由 `.github/workflows/catalogue.yml` 每天更新一次，放在 `catalogue` 分支上；停着的时候，软件用手上那一份。
 
 发布用的压缩包由 `.github/workflows/release.yml` 编译、签证明并核对，推一个 `v` 开头的标签，或者在 Releases 页面上用这样的标签新建一个发布，才会发布。加了或换了依赖，跑一遍 `go run ./tools/licenses`，更新打包进程序的许可证。
 

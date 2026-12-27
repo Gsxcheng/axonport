@@ -284,6 +284,16 @@ func (s *Server) Handler() http.Handler {
 		return h.Market(), nil
 	})
 	on("POST /api/install/market", func(r *http.Request, q request) (any, error) { return some(h.PrepareMarket(r.Context(), q.ID)) })
+	on("GET /api/catalogue", func(r *http.Request, _ request) (any, error) {
+		v, err := h.SearchCatalogue(r.Context(), r.URL.Query().Get("q"))
+		if err != nil {
+			return nil, err
+		}
+		return v, nil
+	})
+	on("POST /api/install/catalogue", func(r *http.Request, q request) (any, error) {
+		return some(h.PrepareCatalogue(r.Context(), q.ID))
+	})
 	on("GET /api/plugins/{id}/command", func(r *http.Request, _ request) (any, error) {
 		t, err := h.Command(r.PathValue("id"))
 		return map[string]string{"text": t}, err

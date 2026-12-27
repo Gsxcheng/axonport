@@ -507,7 +507,8 @@ func run() error {
 	}
 	var h *hub.Hub
 	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence,
-		Market: market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }})})
+		Market:    market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }}),
+		Catalogue: market.NewShelf(market.Options{DataDir: *dataDir, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
 		return err
 	}

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"hub.local/internal/dial"
 	"hub.local/internal/update"
 )
 
@@ -145,18 +144,8 @@ func (c *Client) Refresh(ctx context.Context, now bool) {
 // read takes the newest list that it can get. Where it comes from does not
 // matter, since only our workflow can have made it.
 func (c *Client) read(ctx context.Context, made int64) (*List, []byte, error) {
-	at := Raw + "/" + Ours + "/" + Branch + "/" + File
-	cdn := CDN + "/gh/" + Ours + "@" + Branch + "/" + File
-	s := dial.Get()
-	from := []string{at, cdn}
-	if s.China {
-		from = []string{cdn, at}
-	}
-	if s.Prefix != "" {
-		from = append([]string{s.Prefix + at}, from...)
-	}
 	var errs []error
-	for _, u := range from {
+	for _, u := range places(Branch, File) {
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		b, err := get(ctx, u, "", most)
 		cancel()

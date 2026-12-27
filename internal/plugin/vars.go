@@ -146,6 +146,16 @@ func (v Vars) ExpandCommand(c Command) (Command, error) {
 	if c.Cwd = ExpandPath(c.Cwd); !filepath.IsAbs(c.Cwd) {
 		c.Cwd = filepath.Join(v.Dir, c.Cwd)
 	}
-	c.Env, err = v.ExpandMap(c.Env)
-	return c, err
+	asWritten := c.Env
+	if c.Env, err = v.ExpandMap(asWritten); err != nil {
+		return c, err
+	}
+	// What the user left empty is not there at all: to many programs an empty
+	// variable is a value, and not the same as none.
+	for k, s := range asWritten {
+		if c.Env[k] == "" && strings.HasPrefix(s, "${set:") {
+			delete(c.Env, k)
+		}
+	}
+	return c, nil
 }

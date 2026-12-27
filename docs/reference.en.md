@@ -87,4 +87,4 @@ GOOS=windows go build -trimpath -ldflags "-s -w -H windowsgui" -o axonport.exe .
 go run ./tools/release -mac -out dist   # on a Mac: AxonPort.app in its zip
 ```
 
-It also builds for Linux, without a tray there. Releases are built, proved and checked by `.github/workflows/release.yml`, and the list of the market is made every hour by `.github/workflows/market.yml`. After changing dependencies run `go run ./tools/licenses`. Icons are in `winres/`; after a change run `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64`.
+It also builds for Linux, without a tray there. Releases are built, proved and checked by `.github/workflows/release.yml`, and the list of the market is made every hour by `.github/workflows/market.yml`. The whole MCP catalogue is collected once a day by `.github/workflows/catalogue.yml`. After changing dependencies run `go run ./tools/licenses`. Icons are in `winres/`; after a change run `go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --out rsrc --arch amd64`.

@@ -271,7 +271,7 @@ function details(p) {
   // While the plugin is held, the project folder is the one it works in.
   const heldNow = p.project && p.project.kind === "plugin" && p.project.folder;
   const fields = settingFields((p.settings || []).filter(s => !(heldNow && s.key === "folder")), values);
-  const from = p.source || {}, own = from.kind !== "builtin";
+  const from = p.source || {}, own = from.kind !== "builtin", fetched = from.kind === "git" || from.kind === "registry";
   return [
     project(p),
     fields.length > 0 && h("section.box.pad", null, h("h2", null, T.config), h("form", {
@@ -296,9 +296,9 @@ function details(p) {
     h("section.box.pad", null, h("h2", null, T.source),
       h("p.from", null, T.from[from.kind || "hand"], from.url && [" ", h("code", null, from.url)], from.commit && [" ", h("code", null, from.commit.slice(0, 7))], from.kind !== "text" && p.version && ` · ${T.aVersion} ${p.version}`),
       h("div.buttons", null,
-        from.kind === "git" && h("button", { onclick: updatePlugin(p) }, p.update ? T.updateTo(p.update.version) : T.checkUpdate),
-        own && from.kind !== "git" && p.transport === "stdio" && h("button", { onclick: () => editCommand(p) }, T.editCommand),
-        own && from.kind !== "git" && from.kind !== "text" && h("button", { onclick: () => { way = "files"; go("add"); } }, T.newFiles),
+        fetched && h("button", { onclick: updatePlugin(p) }, p.update ? T.updateTo(p.update.version) : T.checkUpdate),
+        own && !fetched && p.transport === "stdio" && h("button", { onclick: () => editCommand(p) }, T.editCommand),
+        own && !fetched && from.kind !== "text" && h("button", { onclick: () => { way = "files"; go("add"); } }, T.newFiles),
         h("button.quiet", { onclick: () => ask(T.remove, T.removeAsk(p.name), T.remove, async () => { await api(`plugins/${p.id}/remove`, {}); go("plugins"); toast(T.removed); await refresh(true); }) }, T.remove))),
   ].filter(Boolean);
 }
@@ -473,7 +473,7 @@ const checkAll = act(async e => {
   } finally { b.textContent = text; }
 });
 const checked = () => {
-  const git = state.plugins.some(p => p.source && p.source.kind === "git"), t = state.update.checked;
+  const git = state.plugins.some(p => p.source && ["git", "registry"].includes(p.source.kind)), t = state.update.checked;
   return h("p.quiet.look", null, t ? [T.checkedAt, h("span", { "data-ago": t }, ago(t))] : T.notChecked, !git && ` · ${T.noGit}`);
 };
 const updatePlugin = p => act(async () => { toast(T.fetchingNew); await preview(await api(`plugins/${p.id}/update`, {}), true); });
@@ -481,13 +481,29 @@ const updatePlugin = p => act(async () => { toast(T.fetchingNew); await preview(
 /* ---- the market ---- */
 
 let shop = null, asked = "";
+let wide = { asked: "" }, soon = 0; // what the catalogue holds for these words
+
+// The catalogue is searched when somebody has stopped typing.
+function lookWide() {
+  clearTimeout(soon);
+  const words = asked.trim();
+  if (words === wide.asked) return;
+  wide = { asked: words, busy: words.length > 1 };
+  if (!wide.busy) return;
+  const mine = wide;
+  soon = setTimeout(async () => {
+    try { Object.assign(mine, await api("catalogue?q=" + encodeURIComponent(words))); } catch (e) { mine.problem = e.message; }
+    mine.busy = false;
+    if (mine === wide && route()[0] === "market") drawMarket();
+  }, 400);
+}
 
 // The search box stays while the list below is drawn again.
 function marketPage(main) {
   const load = async how => { shop = await api("market" + how); if (route()[0] === "market") drawMarket(); };
   const again = act(async e => { const b = e.currentTarget; b.textContent = T.checking; try { await load("?now"); toast(shop.problem ? T.mOffline : T.mFresh, !!shop.problem); } finally { b.textContent = T.mAgain; } });
   main.replaceChildren(head(T.tab.market, h("p", null, T.mText), h("button", { onclick: again }, T.mAgain)),
-    h("input.search", { type: "search", placeholder: T.mSearch, "aria-label": T.mSearch, value: asked, spellcheck: false, autocomplete: "off", oninput: e => { asked = e.target.value; drawMarket(); } }),
+    h("input.search", { type: "search", placeholder: T.mSearch, "aria-label": T.mSearch, value: asked, spellcheck: false, autocomplete: "off", oninput: e => { asked = e.target.value; lookWide(); drawMarket(); } }),
     h("div", { id: "shop" }));
   drawMarket();
   load("").then(() => load("?look")).catch(() => {});
@@ -496,18 +512,21 @@ function marketPage(main) {
 const system = { windows: "Windows", linux: "Linux", macos: "macOS" };
 
 function listing(l) {
-  const p = l.plugin, here = state.plugins.find(x => x.id === p.id);
+  const p = l.plugin, here = state.plugins.find(x => l.wide ? x.source && x.source.url === l.key : x.id === p.id);
   const get = act(async e => {
     const b = e.currentTarget, text = b.textContent;
     b.textContent = T.mGetting;
-    try { await preview(await api("install/market", { id: l.key }), false, !l.tried && l.by); } finally { b.textContent = text; }
+    try {
+      if (l.wide) await preview(await api("install/catalogue", { id: l.key }), false, T.wRegistry(l.by));
+      else await preview(await api("install/market", { id: l.key }), false, !l.tried && T.wStranger(l.by));
+    } finally { b.textContent = text; }
     drawMarket();
   });
   return h("details.item", { "data-id": l.key, open: shown.has(l.key), ontoggle: e => { e.target.open ? shown.add(l.key) : shown.delete(l.key); } },
     h("summary.row", null, face(l.installed && here ? here.state : "stopped"),
       h("div.who", null, h("h2", null, p.name), h("p", null, say(p.description) || T.mNoWords),
-        h("p.last", null, [l.tried ? p.author || l.by : l.repo, p.license || T.mNoLicense, l.stars > 0 && `★ ${l.stars}`].filter(Boolean).join(" · "))),
-      l.installed ? h("a.pill.on", { href: "#/plugins/" + p.id }, T.mHere)
+        h("p.last", null, [l.tried ? p.author || l.by : l.repo, p.license || (l.wide ? "" : T.mNoLicense), l.stars > 0 && `★ ${l.stars}`].filter(Boolean).join(" · "))),
+      l.installed ? h("a.pill.on", { href: "#/plugins/" + (here || p).id }, T.mHere)
         : h("button", { onclick: e => { e.preventDefault(); get(e); }, disabled: !l.supported || !!l.taken }, l.supported ? T.mGet : T.mNotHere)),
     h("div.more", null, h("dl", null,
       row(T.aCommand, l.command && readable(l.command.join(" "), p.settings)),
@@ -515,8 +534,9 @@ function listing(l) {
       row(T.fill, (p.settings || []).map(s => say(s.label)).join("　")),
       row(T.aAuthor, l.tried && p.author), row(T.aVersion, p.version),
       l.tried && row(T.mTried, `${l.tried.date} · ${l.tried.systems.map(s => system[s] || s).join(", ")}${l.tried.note ? "\n" + say(l.tried.note) : ""}`)),
+      l.wide && h("p.quiet", null, T.wLicense),
       l.taken && h("p.warn", null, T.mTaken(l.taken)), l.loose && h("p.warn", null, T.wLoose),
-      h("p.quiet", null, h("a", { href: l.url, target: "_blank", rel: "noreferrer" }, T.mSource), p.homepage && [" · ", h("a", { href: p.homepage, target: "_blank", rel: "noreferrer" }, T.mHome)])));
+      h("p.quiet", null, h("a", { href: l.url, target: "_blank", rel: "noreferrer" }, l.wide ? T.wPackage : T.mSource), p.homepage && [" · ", h("a", { href: p.homepage, target: "_blank", rel: "noreferrer" }, T.mHome)])));
 }
 const shown = new Set();
 
@@ -534,10 +554,20 @@ function drawMarket() {
   box.replaceChildren(...[
     (ours.length || !words.length) && part(T.mOurs, T.mOursHint, ours),
     (others.length || !words.length) && part(T.mOthers, T.mOthersHint, others, T.mNobody),
-    !found.length && h("p.box.pad.quiet", null, T.mNothing),
+    ...all(found.length),
     h("p.quiet.look", null, shop.from === "builtin" ? T.mBuiltin : [shop.from === "github" ? T.mDirect : T.mMade, h("span", { "data-ago": shop.made }, ago(shop.made))],
       " · ", h("a", { href: `https://github.com/Gsxcheng/axonport/blob/main/docs/${LANG === "zh" ? "publish.md" : "publish.en.md"}`, target: "_blank", rel: "noreferrer" }, T.mPublish)),
   ].filter(Boolean));
+}
+
+// all is the catalogue below what the market itself has.
+function all(above) {
+  const w = wide, words = asked.trim().length > 1;
+  const list = (w.plugins || []).map(l => ({ ...l, wide: true, installed: state.plugins.some(p => p.source && p.source.kind === "registry" && p.source.url === l.key) }));
+  const note = !words ? T.wAsk : w.busy ? T.wBusy : w.problem ? w.problem : list.length ? "" : above ? T.wNone : T.mNothing;
+  return [h("section.shop", null, h("h2", null, T.wTitle), h("p.quiet", null, T.wHint),
+    note ? h("p.box.pad.quiet", { role: "status" }, note) : h("div.box", null, list.map(listing)),
+    !note && h("p.quiet.look", null, T.wFound(list.length, w.found, w.all), " · ", T.mMade, h("span", { "data-ago": w.made }, ago(w.made))))];
 }
 
 /* ---- adding and updating ---- */
@@ -551,7 +581,7 @@ function editCommand(p) {
 }
 
 // preview shows a plugin that came in, before anything of it is in place.
-async function preview(v, update, stranger) {
+async function preview(v, update, caution) {
   const drop = () => api(`stages/${v.stage}/discard`, {}).catch(() => {});
   if (v.choices) {
     let chosen = false;
@@ -569,7 +599,7 @@ async function preview(v, update, stranger) {
     return refresh(true);
   }
   const values = {}, r = v.replaces, warn = [
-    stranger && T.wStranger(stranger), !v.supported && T.unsupported, r && r.moved && T.wMoved(r.name), v.loose && T.wLoose,
+    caution, !v.supported && T.unsupported, r && r.moved && T.wMoved(r.name), v.loose && T.wLoose,
   ].filter(Boolean);
   let done = false;
   const d = dialog(r ? T.updateTitle(r.name) : T.installTitle(v.name), h("div", null,

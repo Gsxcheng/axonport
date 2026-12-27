@@ -34,6 +34,7 @@ type Options struct {
 	Builtin    fs.FS          // the plugins that come with the program, one folder each
 	AskTimeout time.Duration  // changed only by tests
 	Market     *market.Client // may be nil
+	Catalogue  *market.Shelf  // may be nil
 	// Reads names tools of the plugins that come with this program that only
 	// read, where their servers do not say so.
 	Reads map[string][]string
