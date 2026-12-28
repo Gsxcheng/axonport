@@ -99,6 +99,21 @@ func TestRealAIs(t *testing.T) {
 		}
 	})
 	t.Run("codex", func(t *testing.T) {
+		// On Windows it asks the system where the person's folder is, so the
+		// pretended one does not reach it. GitHub throws the machine away.
+		if runtime.GOOS == "windows" {
+			if os.Getenv("CI") == "" {
+				t.Skip("it would change your own settings")
+			}
+			mine, err := os.UserHomeDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			os.MkdirAll(filepath.Join(mine, ".codex"), 0o755)
+			was := r.h.places.at
+			r.h.places.at = &clients.Place{System: runtime.GOOS, Home: mine, Env: func(string) string { return "" }}
+			defer func() { r.h.places.at = was }()
+		}
 		r.connect("codex")
 		got := speak(t, command(t, "codex", "app-server"), func(m map[string]json.RawMessage) string {
 			var x struct{ Thread struct{ ID string } }
