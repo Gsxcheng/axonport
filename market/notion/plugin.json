@@ -4,8 +4,8 @@
   "name": "Notion",
   "version": "1.0.0",
   "description": {
-    "zh": "让 AI 看和改你在 Notion 里分给它的页面和数据库",
-    "en": "Lets the AI read and change the Notion pages and databases that you share with it"
+    "zh": "让 AI 看和改你在 Notion 里分给它的页面和数据库，要先有 Notion 的密钥",
+    "en": "Lets the AI read and change the Notion pages and databases that you share with it; needs a secret from Notion"
   },
   "author": "Notion",
   "homepage": "https://github.com/makenotion/notion-mcp-server",

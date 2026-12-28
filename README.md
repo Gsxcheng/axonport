@@ -55,6 +55,10 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 | [Blender](https://github.com/ahujasid/blender-mcp) | 让 AI 在 Blender 里建模、看场景、渲染 |
 | [Excel](https://github.com/haris-musa/excel-mcp-server) | 读写表格、做图表，不用装 Excel |
 | [Git](https://github.com/modelcontextprotocol/servers/tree/main/src/git) | 看改动和历史，提交要你同意 |
+| [Google Workspace](https://github.com/taylorwilsdon/google_workspace_mcp) | Gmail、日历、网盘、文档、表格和幻灯片，发信、分享、删除先问你。[要先准备什么](docs/accounts.md#google-workspace) |
+| [Google Maps](https://developers.google.com/maps/ai/grounding-lite)、[GitHub](https://github.com/github/github-mcp-server)、[Notion](https://github.com/makenotion/notion-mcp-server)、[Figma](https://github.com/GLips/Figma-Context-MCP)、[Microsoft 365](https://github.com/softeria/ms-365-mcp-server)、[Slack](https://github.com/korotovsky/slack-mcp-server)、[飞书](https://github.com/larksuite/lark-openapi-mcp) | 用你自己的账号，[要先准备什么](docs/accounts.md) |
+| [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp)、[Playwright](https://github.com/microsoft/playwright-mcp) | 在 Chrome 里查网站的毛病，或者开一个浏览器替你点网页 |
+| [Photoshop](https://github.com/alisaitteke/photoshop-mcp) | 看和改你打开的图，存盘、跑脚本、花生成点数都先问你 |
 | [Premiere Pro](https://github.com/leancoderkavy/premiere-pro-mcp)、[After Effects](https://github.com/kumoproductions/mcp-aftereffects) | 看和改你打开的项目，改动先问你。[怎么装](docs/adobe.md) |
 | [文件夹](https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem)、[读网页](https://github.com/modelcontextprotocol/servers/tree/main/src/fetch)、[记事本](https://github.com/modelcontextprotocol/servers/tree/main/src/memory)、[时间](https://github.com/modelcontextprotocol/servers/tree/main/src/time) | MCP 项目自己做的几个小工具 |
 | [Telegram](https://github.com/chigwell/telegram-mcp) | 启动你已经装好并登录的 telegram-mcp |

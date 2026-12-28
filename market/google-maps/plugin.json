@@ -35,12 +35,17 @@
   "access": [
     {
       "tools": [
+        "resolve_names",
+        "resolve_maps_urls"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
         "search_places",
         "search_along_route",
         "compute_routes",
-        "lookup_weather",
-        "resolve_names",
-        "resolve_maps_urls"
+        "lookup_weather"
       ],
       "level": "ask",
       "note": {

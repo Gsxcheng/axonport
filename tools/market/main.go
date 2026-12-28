@@ -15,6 +15,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -230,7 +231,8 @@ func join(dir, from, to string, seal func(list, proof []byte) ([]byte, error)) e
 
 // wantsKey says whether a service on the network answered, but not to us.
 func wantsKey(p *plugin.Plugin, v hub.View) bool {
-	return p.Run == nil && v.State != hub.Running && strings.Contains(v.Arg, "HTTP 401")
+	return p.Run == nil && v.State != hub.Running &&
+		(strings.Contains(v.Arg, "HTTP 401") || strings.Contains(v.Arg, "HTTP 400") && strings.Contains(v.Arg, "Authorization"))
 }
 
 // tryAll starts each plugin the way the program does, asks for its tools, and
@@ -244,6 +246,16 @@ func tryAll() error {
 	defer os.RemoveAll(tmp)
 	folders := filepath.Join(tmp, "plugins")
 	if err := os.CopyFS(folders, os.DirFS("market")); err != nil {
+		return err
+	}
+	// The one for Slack reads who is in the workspace before it answers, and the
+	// key "demo" has none. For us it need not.
+	slack := filepath.Join(folders, "slack", "plugin.json")
+	b, err := os.ReadFile(slack)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(slack, bytes.Replace(b, []byte(`"--transport"`), []byte(`"--no-cache", "--transport"`), 1), 0o644); err != nil {
 		return err
 	}
 	work := filepath.Join(tmp, "my work") // for the setting "folder"; a space is easily got wrong

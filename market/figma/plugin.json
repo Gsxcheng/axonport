@@ -4,8 +4,8 @@
   "name": "Figma",
   "version": "1.0.0",
   "description": {
-    "zh": "让 AI 看懂 Figma 设计稿，照着写网页和界面，还能取出里面的图片",
-    "en": "Lets the AI read a Figma design to build pages and screens from it, and fetch its pictures"
+    "zh": "让 AI 看懂 Figma 设计稿，照着写网页和界面，还能取出里面的图片，要先有访问令牌",
+    "en": "Lets the AI read a Figma design to build pages and screens from it, and fetch its pictures; needs an access token"
   },
   "author": "GLips",
   "homepage": "https://github.com/GLips/Figma-Context-MCP",

@@ -4,8 +4,8 @@
   "name": "Slack",
   "version": "1.0.0",
   "description": {
-    "zh": "让 AI 看你 Slack 里的频道、私信和话题，发消息先问你",
-    "en": "Lets the AI read your channels, messages and threads in Slack, and asks before it writes"
+    "zh": "让 AI 看你 Slack 里的频道、私信和话题，发消息先问你，要先建一个 Slack 应用",
+    "en": "Lets the AI read your channels, messages and threads in Slack, and asks before it writes; needs a Slack app of your own"
   },
   "author": "Dmitrii Korotovskii",
   "homepage": "https://github.com/korotovsky/slack-mcp-server",

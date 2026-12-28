@@ -4,8 +4,8 @@
   "name": "Google Workspace",
   "version": "1.0.0",
   "description": {
-    "zh": "让 AI 用你的谷歌账号：Gmail、日历、网盘、文档、表格、幻灯片、表单、任务和通讯录，要先建一个自己的谷歌客户端",
-    "en": "Lets the AI use your Google account: Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks and Contacts; needs a Google client of your own first"
+    "zh": "让 AI 用你的谷歌账号：Gmail、日历、网盘、文档、表格、幻灯片、表单、任务和通讯录。先建一个自己的谷歌客户端，再登录一次",
+    "en": "Lets the AI use your Google account: Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks and Contacts. Needs a Google client of your own first, then a sign-in"
   },
   "author": "Taylor Wilsdon",
   "homepage": "https://github.com/taylorwilsdon/google_workspace_mcp",
@@ -183,16 +183,6 @@
       "note": {
         "zh": "有客人的日程，改动会发邮件通知他们",
         "en": "Guests of an event get mail about the change"
-      }
-    },
-    {
-      "tools": [
-        "start_google_auth"
-      ],
-      "level": "ask",
-      "note": {
-        "zh": "会打开浏览器，让你登录谷歌",
-        "en": "Opens the browser for you to sign in to Google"
       }
     }
   ]

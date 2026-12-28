@@ -4,8 +4,8 @@
   "name": "GitHub",
   "version": "1.0.0",
   "description": {
-    "zh": "让 AI 看你的 GitHub 仓库、议题和合并请求，写东西先问你",
-    "en": "Lets the AI read your repositories, issues and pull requests on GitHub, and asks before it writes"
+    "zh": "让 AI 看你的 GitHub 仓库、议题和合并请求，写东西先问你，要先有访问令牌",
+    "en": "Lets the AI read your repositories, issues and pull requests on GitHub, and asks before it writes; needs an access token"
   },
   "author": "GitHub",
   "homepage": "https://github.com/github/github-mcp-server",
