@@ -43,8 +43,6 @@ For tools that run Python code. There is nothing to set up, no model is called, 
 
 ## Project folder
 
-> In 0.8 this is for Blender on Windows only, and you open Blender from the page yourself. Opening by itself, other plugins and the Mac come with the next version.
-
 To end most of the questions, choose a project folder on the plugin's page, on Windows or a Mac. In there the AI may make, change and delete files without asking, and what it saves goes there. Blender first, [other plugins](#other-plugins) after that.
 
 Press "Choose a folder…" and pick one for this project. That is all there is to do. From then on:
