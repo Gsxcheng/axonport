@@ -215,6 +215,9 @@ func OwnStars(ctx context.Context, token string, l *List) (map[string]int, error
 	}
 	out := map[string]int{}
 	for _, p := range l.Plugins {
+		if p.Home() == "" {
+			continue // a service that is not on GitHub
+		}
 		n, ok := got[strings.ToLower(p.Home())]
 		if !ok {
 			return nil, plugin.NewProblem(p.Key()+"：找不到它的仓库", p.Key()+": its repository is not there")
