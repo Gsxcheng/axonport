@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "description": {
     "zh": "让 AI 用你的微软账号：Outlook 邮件和日历、OneDrive、Excel、OneNote、待办和通讯录。让 AI 登录微软，它会给你一组代码，你自己在浏览器里确认",
-    "en": "Lets the AI use your Microsoft account: Outlook mail and calendar, OneDrive, Excel, OneNote, To Do and contacts. Ask the AI to sign in: it gives you a code to confirm yourself in the browser"
+    "en": "Lets the AI use your Microsoft account: Outlook mail and calendar, OneDrive, Excel, OneNote, To Do and contacts. Ask the AI to sign in: it gives you a code, which you confirm yourself"
   },
   "author": "Softeria",
   "homepage": "https://github.com/softeria/ms-365-mcp-server",
