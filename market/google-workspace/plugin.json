@@ -16,6 +16,7 @@
     "args": [
       "--python",
       "3.13",
+      "--overrides=${dir}/overrides.txt",
       "workspace-mcp==2.11.2"
     ],
     "cwd": "${data}",
