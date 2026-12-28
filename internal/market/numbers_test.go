@@ -1,6 +1,7 @@
 package market
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +23,7 @@ type counters struct {
 	stars  map[string]int
 	weekly map[string]int
 	asked  []string
+	stuck  bool
 	fail   int // so many questions for stars go wrong first
 	slow   bool
 }
@@ -31,6 +33,11 @@ func newCounters(t *testing.T) *counters { // not parallel: it replaces addresse
 	one := regexp.MustCompile(`(r\d+):repository\(owner:"([^"]+)",name:"([^"]+)"\)`)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		c.mu.Lock()
+		if c.stuck && strings.HasPrefix(q.URL.Path, "/npm/") {
+			c.mu.Unlock()
+			<-q.Context().Done()
+			return
+		}
 		defer c.mu.Unlock()
 		at := q.URL.Path
 		c.asked = append(c.asked, at)
@@ -134,6 +141,13 @@ func TestWeekly(t *testing.T) {
 	if got := Weekly(t.Context(), all[:1], log); got[all[0]] != 5 { // npm answers one in another form
 		t.Error(got)
 	}
+	c.stuck = true // npm hangs, and what PyPI says still comes in
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	if got := Weekly(ctx, all, log); len(got) != 1 || got[Package{"pypi", "Py-One"}] != 9 {
+		t.Error("one waits for the other", got)
+	}
+	c.stuck = false
 	c.slow, c.asked = true, nil
 	if got := Weekly(t.Context(), all[3:6], log); len(got) != 1 || len(c.asked) != 3 {
 		t.Error("it does not stop when it is told to", got, c.asked)

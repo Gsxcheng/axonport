@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"hub.local/internal/plugin"
@@ -59,6 +60,9 @@ const (
 
 var npmPause, pypiPause = 250 * time.Millisecond, 2200 * time.Millisecond // changed by tests
 
+// countFor is how long the catalogue is asked for downloads.
+const countFor = 25 * time.Minute
+
 var errEnough = errors.New("asked too often")
 
 // Weekly asks how often packages were downloaded in the last week. Those that
@@ -66,6 +70,8 @@ var errEnough = errors.New("asked too often")
 // is missing in the result.
 func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]int {
 	out := map[Package]int{}
+	var mu sync.Mutex
+	note := func(p Package, n int) { mu.Lock(); out[p] = n; mu.Unlock() }
 	var plain, scoped, pypi []string
 	seen := map[Package]bool{}
 	for _, p := range all {
@@ -99,7 +105,7 @@ func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]in
 		}
 		for name, c := range got {
 			if c != nil && c.N != nil && c.Name == name {
-				out[Package{"npm", name}] = *c.N
+				note(Package{"npm", name}, *c.N)
 			}
 		}
 		return err
@@ -121,10 +127,15 @@ func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]in
 			}
 		}
 	}
-	groups := slices.Collect(slices.Chunk(plain, npmAtOnce))
-	ask("npm", len(groups), npmPause, func(i int) error { return npm(groups[i]) })
-	scoped = scoped[:min(len(scoped), npmSingle)]
-	ask("npm, one by one", len(scoped), npmPause, func(i int) error { return npm(scoped[i : i+1]) })
+	// The two are asked side by side, so that a slow one does not use up the
+	// time of the other.
+	var both sync.WaitGroup
+	both.Go(func() {
+		groups := slices.Collect(slices.Chunk(plain, npmAtOnce))
+		ask("npm", len(groups), npmPause, func(i int) error { return npm(groups[i]) })
+		scoped = scoped[:min(len(scoped), npmSingle)]
+		ask("npm, one by one", len(scoped), npmPause, func(i int) error { return npm(scoped[i : i+1]) })
+	})
 	pypi = pypi[:min(len(pypi), pypiMost)]
 	ask("PyPI", len(pypi), pypiPause, func(i int) error {
 		b, err := counted(ctx, PyPICounts+"/"+strings.ToLower(pypi[i])+"/recent")
@@ -140,10 +151,11 @@ func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]in
 			return err
 		}
 		if r.Data.Week != nil {
-			out[Package{"pypi", pypi[i]}] = *r.Data.Week
+			note(Package{"pypi", pypi[i]}, *r.Data.Week)
 		}
 		return nil
 	})
+	both.Wait()
 	return out
 }
 
@@ -177,7 +189,10 @@ func (c *Catalogue) count(ctx context.Context, log func(string)) {
 	for _, e := range order {
 		all = append(all, Package{e.Kind, e.Package})
 	}
-	got := Weekly(ctx, all, log)
+	// npm slows down whoever asks for one package at a time, so there is an end.
+	asking, stop := context.WithTimeout(ctx, countFor)
+	defer stop()
+	got := Weekly(asking, all, log)
 	known := 0
 	for _, e := range order {
 		if n, ok := got[Package{e.Kind, e.Package}]; ok {
