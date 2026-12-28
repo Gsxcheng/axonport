@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "chrome-devtools",
+  "name": "Chrome DevTools",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 打开 Chrome 看网页，查报错、网络请求和网速，做网站调试用",
+    "en": "Lets the AI open pages in Chrome and look at errors, requests and speed, for debugging websites"
+  },
+  "author": "Google",
+  "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+  "license": "BSD-3-Clause",
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "chrome-devtools-mcp@1.17.0",
+      "--no-usage-statistics",
+      "--no-performance-crux"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1",
+      "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "list_pages",
+        "list_console_messages",
+        "get_console_message",
+        "list_network_requests",
+        "wait_for",
+        "performance_analyze_insight"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "take_snapshot"
+      ],
+      "level": "allow",
+      "only": [
+        "verbose"
+      ]
+    },
+    {
+      "tools": [
+        "take_screenshot"
+      ],
+      "level": "allow",
+      "only": [
+        "format",
+        "quality",
+        "uid",
+        "fullPage"
+      ]
+    },
+    {
+      "tools": [
+        "get_network_request"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "请求里可能有你在这个网站的登录凭证",
+        "en": "A request can hold what keeps you signed in to the site"
+      }
+    },
+    {
+      "tools": [
+        "evaluate_script"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "在打开的网页里运行代码，能用你在里面的登录",
+        "en": "Runs code in the open page, with your sign-in there"
+      }
+    },
+    {
+      "tools": [
+        "upload_file"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "把你电脑上的文件传给网站",
+        "en": "Gives a file of yours to the website"
+      }
+    }
+  ]
+}

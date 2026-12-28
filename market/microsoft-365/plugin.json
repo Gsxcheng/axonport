@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "id": "microsoft-365",
+  "name": "Microsoft 365",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 用你的微软账号：Outlook 邮件和日历、OneDrive、Excel、OneNote、待办和通讯录",
+    "en": "Lets the AI use your Microsoft account: Outlook mail and calendar, OneDrive, Excel, OneNote, To Do and contacts"
+  },
+  "author": "Softeria",
+  "homepage": "https://github.com/softeria/ms-365-mcp-server",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@softeria/ms-365-mcp-server@0.207.0"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "ENABLED_TOOLS": "^(list-mail-messages|list-mail-folders|list-mail-folder-messages|get-mail-message|read-mail-text|list-mail-attachments|get-mail-attachment-content|list-calendars|list-calendar-events|get-calendar-view|get-calendar-event|list-drives|get-drive-root-item|get-drive-item|list-folder-files|search-onedrive-files|list-excel-worksheets|get-excel-range|get-excel-used-range|list-excel-tables|list-excel-table-rows|list-todo-task-lists|list-todo-tasks|get-todo-task|list-outlook-contacts|get-outlook-contact|list-onenote-notebooks|list-onenote-notebook-sections|list-onenote-section-pages|get-onenote-page-content|send-mail|reply-mail-message|reply-all-mail-message|forward-mail-message|create-draft-email|create-reply-draft|send-draft-message|update-mail-message|move-mail-message|delete-mail-message|create-calendar-event|update-calendar-event|delete-calendar-event|accept-calendar-event|decline-calendar-event|create-onedrive-folder|upload-file-content|move-rename-onedrive-item|delete-onedrive-file|create-drive-item-share-link|update-excel-range|add-excel-table-rows|create-excel-table|create-todo-task|update-todo-task|delete-todo-task|create-outlook-contact|update-outlook-contact|create-onenote-page)$",
+      "MS365_MCP_TOKEN_CACHE_PATH": "${data}/account.json",
+      "MS365_MCP_SELECTED_ACCOUNT_PATH": "${data}/selected.json",
+      "MS365_MCP_LOG_DIR": "${data}/logs"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "list-mail-messages",
+        "list-mail-folders",
+        "list-mail-folder-messages",
+        "get-mail-message",
+        "read-mail-text",
+        "list-mail-attachments",
+        "get-mail-attachment-content",
+        "list-calendars",
+        "list-calendar-events",
+        "get-calendar-view",
+        "get-calendar-event",
+        "list-drives",
+        "get-drive-root-item",
+        "get-drive-item",
+        "list-folder-files",
+        "search-onedrive-files",
+        "list-excel-worksheets",
+        "get-excel-range",
+        "get-excel-used-range",
+        "list-excel-tables",
+        "list-excel-table-rows",
+        "list-todo-task-lists",
+        "list-todo-tasks",
+        "get-todo-task",
+        "list-outlook-contacts",
+        "get-outlook-contact",
+        "list-onenote-notebooks",
+        "list-onenote-notebook-sections",
+        "list-onenote-section-pages",
+        "get-onenote-page-content",
+        "verify-login",
+        "list-accounts"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "login"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "给你一个网址和一组代码，你自己在浏览器里登录微软",
+        "en": "Gives you an address and a code, with which you sign in to Microsoft yourself"
+      }
+    },
+    {
+      "tools": [
+        "send-mail",
+        "reply-mail-message",
+        "reply-all-mail-message",
+        "forward-mail-message",
+        "send-draft-message"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "用你的邮箱发信，发出去收不回来",
+        "en": "Sends mail from your address, which cannot be taken back"
+      }
+    },
+    {
+      "tools": [
+        "delete-mail-message",
+        "delete-calendar-event",
+        "delete-onedrive-file",
+        "delete-todo-task"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "删掉你账号里的东西",
+        "en": "Deletes something in your account"
+      }
+    },
+    {
+      "tools": [
+        "create-drive-item-share-link"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "拿到链接的人可能都能打开这个文件",
+        "en": "Everybody with the link may be able to open the file"
+      }
+    }
+  ]
+}

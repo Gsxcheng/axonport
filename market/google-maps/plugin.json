@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "google-maps",
+  "name": "Google Maps",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 在谷歌地图上找地方、查路线和天气，要先有谷歌的密钥",
+    "en": "Lets the AI find places, routes and the weather on Google Maps; needs a key from Google"
+  },
+  "author": "Google",
+  "homepage": "https://developers.google.com/maps/ai/grounding-lite",
+  "license": "Google Maps Platform Terms of Service",
+  "transport": "http",
+  "http": {
+    "url": "https://mapstools.googleapis.com/mcp",
+    "headers": {
+      "X-Goog-Api-Key": "${set:key}"
+    }
+  },
+  "settings": [
+    {
+      "key": "key",
+      "label": {
+        "zh": "密钥",
+        "en": "API key"
+      },
+      "hint": {
+        "zh": "谷歌地图的 API key。怎么拿，写在 AxonPort 仓库的 docs/accounts.md",
+        "en": "A Google Maps API key. How to get one is in docs/accounts.en.md of AxonPort"
+      },
+      "required": true,
+      "secret": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "search_places",
+        "search_along_route",
+        "compute_routes",
+        "lookup_weather",
+        "resolve_names",
+        "resolve_maps_urls"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "用正式的密钥，超过每月免费的次数后谷歌会收费",
+        "en": "With a full key, Google charges once the free calls of the month are used up"
+      }
+    }
+  ]
+}

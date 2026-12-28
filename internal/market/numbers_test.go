@@ -212,7 +212,9 @@ func TestKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"blender": "design", "openchatcut": "media", "telegram": "chat", "app-sandbox": "system", "excel": "docs", "fetch": "web",
-		"filesystem": "system", "git": "dev", "memory": "ai", "time": "other", "premiere-pro": "media", "after-effects": "media"}
+		"filesystem": "system", "git": "dev", "memory": "ai", "time": "other", "premiere-pro": "media", "after-effects": "media", "google-workspace": "chat", "google-maps": "web",
+		"chrome-devtools": "web", "playwright": "web", "notion": "docs", "github": "dev", "figma": "design", "photoshop": "design", "microsoft-365": "docs",
+		"slack": "chat", "feishu": "chat"}
 	for _, p := range l.Plugins {
 		if got := Kind(&p.Plugin); got != want[p.Plugin.ID] {
 			t.Error(p.Plugin.ID, got)

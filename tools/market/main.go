@@ -228,6 +228,11 @@ func join(dir, from, to string, seal func(list, proof []byte) ([]byte, error)) e
 	return os.WriteFile(filepath.Join(dir, to), b, 0o644)
 }
 
+// wantsKey says whether a service on the network answered, but not to us.
+func wantsKey(p *plugin.Plugin, v hub.View) bool {
+	return p.Run == nil && v.State != hub.Running && strings.Contains(v.Arg, "HTTP 401")
+}
+
 // tryAll starts each plugin the way the program does, asks for its tools, and
 // compares them with those that plugin.json speaks of.
 func tryAll() error {
@@ -262,13 +267,21 @@ func tryAll() error {
 			bad = append(bad, fmt.Errorf("%s: the command names no version", p.ID))
 		}
 		if !p.Supported(false) {
-			fmt.Printf("%-14s is not for this system\n", p.ID)
+			fmt.Printf("%-16s is not for this system\n", p.ID)
 			continue
 		}
-		if slices.ContainsFunc(p.Settings, func(s plugin.Setting) bool { return s.Key == "folder" }) {
-			if err := h.SetSettings(p.ID, map[string]string{"folder": work}); err != nil {
-				return err
+		// Nobody signs in here. With "demo" for a key, a plugin has to start and
+		// list its tools all the same.
+		values := map[string]string{}
+		for _, s := range p.Settings {
+			if s.Key == "folder" {
+				values[s.Key] = work
+			} else if s.Required {
+				values[s.Key] = "demo"
 			}
+		}
+		if err := h.SetSettings(p.ID, values); err != nil {
+			return err
 		}
 		if err := h.Start(p.ID, p.Digest); err != nil {
 			bad = append(bad, fmt.Errorf("%s: %w", p.ID, err))
@@ -278,9 +291,14 @@ func tryAll() error {
 		for until := time.Now().Add(5 * time.Minute); time.Now().Before(until); time.Sleep(300 * time.Millisecond) {
 			all := h.View().Plugins
 			v = all[slices.IndexFunc(all, func(x hub.View) bool { return x.ID == p.ID })]
-			if v.State == hub.Running || v.State == hub.Failed {
+			if v.State == hub.Running || v.State == hub.Failed || wantsKey(p, v) {
 				break
 			}
+		}
+		if wantsKey(p, v) {
+			fmt.Printf("%-16s answers, and shows its tools only to a real key\n", p.ID)
+			h.Stop(p.ID)
+			continue
 		}
 		if v.State != hub.Running {
 			log, _ := h.Logs(p.ID)
@@ -298,7 +316,7 @@ func tryAll() error {
 				}
 			}
 		}
-		fmt.Printf("%-14s runs, %d tools\n", p.ID, len(v.Tools))
+		fmt.Printf("%-16s runs, %d tools\n", p.ID, len(v.Tools))
 		h.Stop(p.ID)
 	}
 	return errors.Join(bad...)

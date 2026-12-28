@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "figma",
+  "name": "Figma",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看懂 Figma 设计稿，照着写网页和界面，还能取出里面的图片",
+    "en": "Lets the AI read a Figma design to build pages and screens from it, and fetch its pictures"
+  },
+  "author": "GLips",
+  "homepage": "https://github.com/GLips/Figma-Context-MCP",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "figma-developer-mcp@0.13.3",
+      "--stdio"
+    ],
+    "env": {
+      "FIGMA_API_KEY": "${set:token}",
+      "IMAGE_DIR": "${set:folder}",
+      "FRAMELINK_TELEMETRY": "off",
+      "DO_NOT_TRACK": "1"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "token",
+      "label": {
+        "zh": "访问令牌",
+        "en": "Access token"
+      },
+      "hint": {
+        "zh": "在 Figma 的 Settings → Security 里建，只要看文件内容的权限",
+        "en": "Made under Settings → Security in Figma; reading file content is enough"
+      },
+      "required": true,
+      "secret": true
+    },
+    {
+      "key": "folder",
+      "label": {
+        "zh": "图片存到",
+        "en": "Pictures go to"
+      },
+      "hint": {
+        "zh": "取出来的图片放哪个文件夹，一般填你的项目文件夹",
+        "en": "The folder for the pictures that it fetches, usually your project"
+      },
+      "required": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "get_figma_data"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "download_figma_images"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "把图片存进你选的文件夹，同名的会被盖掉",
+        "en": "Saves pictures to your folder, over those of the same name"
+      }
+    }
+  ]
+}
