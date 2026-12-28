@@ -67,6 +67,9 @@ type Hub struct {
 	installMu sync.Mutex
 
 	updates updates // of plugins, found at their Git addresses
+
+	other  bridge.Signal // fires when AIs may see other tools
+	places places
 }
 
 // Broken is a plugin folder that could not be read.
@@ -89,6 +92,7 @@ func New(opt Options) (*Hub, error) {
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
+	os.RemoveAll(filepath.Join(opt.DataDir, "connect")) // may hold a token, see handOut
 	return h, os.MkdirAll(opt.PluginsDir, 0o755)
 }
 
@@ -381,6 +385,7 @@ type ToolView struct {
 // token of one AI.
 type ConnView struct {
 	Connection
+	All   bool   `json:"all,omitempty"`   // an AI that is connected to every plugin
 	Used  int64  `json:"used,omitempty"`  // unix time in ms, since this program started
 	Agent string `json:"agent,omitempty"` // what it calls itself; anyone can write anything there
 }
@@ -443,10 +448,12 @@ type StateView struct {
 	Off     []string      `json:"off"`               // features that the user switched off
 	Looked  int64         `json:"looked,omitempty"`  // when the plugins were last checked for updates
 	Looking bool          `json:"looking,omitempty"` // right now
+	Welcome bool          `json:"welcome,omitempty"` // nobody has used it on this computer yet
 }
 
 func (h *Hub) View() StateView {
 	base, root := h.store.Global()
+	ais := h.store.AIs()
 	last := h.calls.last()
 	h.mu.Lock()
 	out := StateView{Name: brand.Name, Version: h.opt.Version, Plugins: []View{}, Broken: slices.Clone(h.broken), MCPAddr: h.mcpAddr, MCPError: h.mcpErr,
@@ -488,7 +495,11 @@ func (h *Hub) View() StateView {
 		v.Missing = missing(p)
 		for _, x := range append([]Connection{{}}, c.Connections...) {
 			at, agent := h.used.of(p.ID, x.ID)
-			v.Connections = append(v.Connections, ConnView{x, at, agent})
+			v.Connections = append(v.Connections, ConnView{x, false, at, agent})
+		}
+		for _, x := range ais {
+			at, agent := h.used.of(p.ID, x.ID)
+			v.Connections = append(v.Connections, ConnView{x.on(c), true, at, agent})
 		}
 		v.Source, v.Last, v.Update = c.Source, last[p.ID], h.updates.of(p.ID, p.Digest)
 		if v.Source == nil && h.builtin(p.ID) {
@@ -503,6 +514,7 @@ func (h *Hub) View() StateView {
 	}
 	out.Builtin, out.Network, out.Off = h.Builtin(), h.store.Network(), h.store.off()
 	out.Looked, out.Looking = h.updates.when()
+	out.Welcome = h.store.Welcome()
 	slices.SortFunc(out.Plugins, func(a, b View) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 	return out
 }
@@ -515,10 +527,16 @@ func (h *Hub) SetMCP(addr, problem string) {
 }
 
 // MCP is what the tunnel may reach: /<plugin>/mcp, and /mcp for one plugin the
-// user picked. Every request needs that plugin's token.
+// user picked. Every request needs that plugin's token. For the AIs that are
+// connected on this computer /mcp is every plugin; their tokens do not work
+// through a tunnel.
 func (h *Hub) MCP() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		if ai, ok := h.ai(r); ok {
+			h.serveAll(w, r, ai)
+			return
+		}
 		_, root := h.store.Global()
 		h.serve(w, r, root)
 	})
@@ -542,8 +560,13 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 		io.WriteString(w, "unauthorized\n")
 		return
 	}
-	h.used.now(id, from.ID, r.Header)
-	e := bridge.Endpoint{
+	h.endpoint(run, from, r).ServeHTTP(w, r)
+}
+
+// endpoint serves one plugin to one caller, for one request.
+func (h *Hub) endpoint(run *runner, from Connection, r *http.Request) *bridge.Endpoint {
+	h.used.now(run.id(), from.ID, r.Header)
+	return &bridge.Endpoint{
 		Note:    h.note(run, from),
 		Backend: func(quick bool) (bridge.Backend, error) { return run.get(r.Context(), quick) },
 		Visible: func(tool string) bool { return h.visible(run, tool) },
@@ -566,7 +589,6 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, id string) {
 		StreamAfter: 10 * time.Second,
 		KeepAlive:   15 * time.Second,
 	}
-	e.ServeHTTP(w, r)
 }
 
 // Test asks a running plugin for its tools, the way a client would.

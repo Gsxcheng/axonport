@@ -81,6 +81,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  # The AI programs that the page connects with one click, the real ones. They
+  # are not signed in: they only have to find their way to a plugin.
+  ais:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 @google/gemini-cli@0.74.1 @github/copilot@1.0.129
+      - run: go test -v -count=1 -run TestRealAIs ./internal/hub
+        env:
+          AIS: "1"
+
   # The program updates itself on a real Windows, and goes back when the new
   # version does not work.
   update:

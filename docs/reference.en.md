@@ -4,6 +4,7 @@
 
 - [Opening it on a Mac the first time](#opening-it-on-a-mac-the-first-time)
 - [Adding plugins](#adding-plugins)
+- [Connecting an AI](#connecting-an-ai)
 - [Reaching it from outside](#reaching-it-from-outside)
 - [Updates](#updates)
 - [Security](#security)
@@ -45,6 +46,28 @@ A plugin that turns out to do harm is taken out, and stopped with the reason whe
 | A Git address | Of a repository, or of a folder in one. Public GitHub repositories need no Git on your computer, others do. It can be checked for updates later |
 
 Each shows what would run and where it comes from, and nothing is put in place or started before you agree. Updates work the same way. Token, settings and permissions stay, and the old folder is kept in `plugins/.removed`.
+
+## Connecting an AI
+
+From the next version on. Press "Connect" under "Connect AI", and that AI program on this computer can use every plugin that is on, also those that you add later.
+
+| Program | The file that changes | Tried |
+| --- | --- | --- |
+| Claude Code: terminal, editor extensions, the Code tab of the Claude app | `~/.claude.json` | The real command line connected and used a plugin |
+| ChatGPT desktop, Codex command line and editor extension | `~/.codex/config.toml` | The real Codex connected and used a plugin; the desktop app was not tried |
+| Grok Build (Cursor until lately) | `~/.cursor/mcp.json` | Written from its documentation, not tried with the program |
+| Copilot in VS Code, Copilot command line | `~/.copilot/mcp-config.json` | The real command line connected and used a plugin; VS Code was not tried |
+| Gemini CLI | `~/.gemini/settings.json` | The real command line connected and used a plugin |
+| Chat in the Claude app | None; Claude asks to install an extension | The extension's format and the go-between in it; it was never installed in the real app |
+
+- You see the file and what goes in before anything is written. Only one entry, `axonport`, is added. Everything else in the file stays as it is, comments and layout too, and a copy is kept in `backups` in the data folder. A file that is written in an unknown way is left alone.
+- "Disconnect" ends the token at once and takes the entry out again.
+- Each AI has a token of its own. It stands in plain text in that program's settings, which is how these programs keep them. It works on this computer only and never through a tunnel.
+- All plugins share one address, `http://127.0.0.1:9192/mcp`, and each tool has its plugin's id in front, such as `blender__look`. Permissions, questions and the record of calls are the same as for a plugin that is connected on its own.
+- Only tools are passed on. For the prompts or resources of a plugin, use "Copy for AI" on that plugin.
+- For any other AI program choose "Is yours missing?" and paste the result into its MCP settings.
+
+AxonPort has to be open when an AI wants a plugin, so it is best to start it with the computer.
 
 ## Reaching it from outside
 

@@ -111,6 +111,9 @@ func (r *runner) set(s State, detail, arg string) {
 	if r.state != s {
 		r.since = time.Now()
 	}
+	if (r.state == Running) != (s == Running) {
+		defer r.h.other.Fire()
+	}
 	r.state, r.detail, r.arg = s, detail, arg
 	close(r.changed)
 	r.changed = make(chan struct{})

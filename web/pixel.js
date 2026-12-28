@@ -268,6 +268,13 @@ c..........c
 c..........c
 c..........c
 .cccccccccc.`,
+  check: `
+.......cc
+......cc.
+.....cc..
+cc..cc...
+.cccc....
+..cc.....`,
 };
 
 // pixel draws one of them at a size for each square.

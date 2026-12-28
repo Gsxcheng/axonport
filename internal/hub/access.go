@@ -167,6 +167,7 @@ func (h *Hub) SetAccess(id, tool string, level plugin.Level) error {
 			c.Always = without(c.Always, tool, "")
 		}
 	})
+	h.other.Fire()
 	if level == plugin.Off || level == plugin.Ask {
 		if tool == otherTools {
 			tool = ""

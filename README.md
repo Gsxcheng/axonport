@@ -70,6 +70,8 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 2. 在「内置」里打开一个插件的开关，或在「发现」里装一个。第一次会给你看它要运行的命令，确认后才运行。
 3. 点「复制给 AI 用」，粘贴到 AI 软件的 MCP 设置里。
 
+从下一版起，第一次打开时页面会带着你走：点一下「连上」，这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、Gemini CLI、Claude 桌面版就能用上所有开着的插件，以后加的也算，不用自己粘贴。[连的时候改了什么 →](docs/reference.md#连接-ai)
+
 之后点托盘（Mac 是菜单栏）里的图标，就能再打开页面。要从外面连，看[隧道怎么接](docs/reference.md#从外面连)。
 
 ## 现在到哪一步

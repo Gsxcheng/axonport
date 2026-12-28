@@ -164,7 +164,7 @@ async function connect(p, c) {
   const config = t => JSON.stringify({ mcpServers: { [p.id]: { type: "http", url: local, headers: { Authorization: "Bearer " + t } } } }, null, 2);
   await copy(config(token));
   const d = dialog(who ? T.cTitleFor(p.name, who) : T.cTitle(p.name), h("div", null,
-    h("p", null, T.cLocal), h("pre.args", null, config("••••••••")),
+    h("p", null, T.cLocal, " ", T.cAllAtOnce, " ", h("a", { href: "#/ai", onclick: () => d.close() }, T.tab.ai)), h("pre.args", null, config("••••••••")),
     h("div.buttons", null, h("button", { type: "button", onclick: act(() => copy(config(token))) }, T.cAgain),
       h("button", { type: "button", onclick: act(() => copy(`claude mcp add --transport http ${p.id} ${local} --header "Authorization: Bearer ${token}"`)) }, T.cClaude)),
     h("h3.gap", null, T.cRemote),
@@ -197,10 +197,10 @@ function hand(p, c, on) {
 function connections(p) {
   const readable = p.tools.some(t => t.level === "auto");
   const item = c => h("li", null,
-    h("div", null, h("b", null, c.id ? c.name : T.connOwn), h("small", null, c.used ? [T.connUsed, h("span", { "data-ago": c.used }, ago(c.used)), c.agent && ` · ${T.connSays(c.agent)}`] : T.connUnused)),
+    h("div", null, h("b", null, c.id ? c.name : T.connOwn), h("small", null, c.all && `${T.connAll} · `, c.used ? [T.connUsed, h("span", { "data-ago": c.used }, ago(c.used)), c.agent && ` · ${T.connSays(c.agent)}`] : T.connUnused)),
     c.id && readable && !state.off.includes("hand") ? h("label.toggle", null, h("input", { type: "checkbox", checked: c.handed, onchange: act(async e => { const on = e.target.checked; e.target.checked = c.handed; await hand(p, c, on); }) }), T.hand) : h("span.quiet", null, readable ? T.connYou : ""),
-    h("button.small", { onclick: act(() => connect(p, c)) }, T.copyForAI),
-    c.id && h("button.small.quiet", { onclick: () => ask(T.connRemove, T.connRemoveAsk(c.name), T.connRemove, async () => { await api(`plugins/${p.id}/connections/${c.id}/remove`, {}); toast(T.connRemoved); await refresh(true); }) }, T.connRemove));
+    !c.all && h("button.small", { onclick: act(() => connect(p, c)) }, T.copyForAI),
+    c.id && !c.all && h("button.small.quiet", { onclick: () => ask(T.connRemove, T.connRemoveAsk(c.name), T.connRemove, async () => { await api(`plugins/${p.id}/connections/${c.id}/remove`, {}); toast(T.connRemoved); await refresh(true); }) }, T.connRemove));
   return h("section.box.pad", null, h("h2", null, T.conns), h("p.quiet.lead", null, T.connsText),
     h("ul.access.conns", null, p.connections.map(item)), h("div.buttons", null, h("button", { onclick: () => newConnection(p) }, T.connNew)));
 }
@@ -663,7 +663,7 @@ async function preview(v, update, caution) {
       done = true;
       toast(r ? T.updated : T.created);
       await refresh(true);
-      if (route()[1] !== x.id) go("plugins/" + x.id);
+      if (route()[1] !== x.id && route()[0] !== "ai") go("plugins/" + x.id);
     }, r ? T.updateGo : v.supported ? T.approveGo : T.create, false, () => { if (!done) drop(); });
   d.classList.add("wide");
 }
@@ -742,7 +742,8 @@ function settingsPage() {
 /* ---- page ---- */
 
 // The bar on the left holds the parts of the page.
-const TABS = ["builtin", "market", "plugins", "add", "access", "calls", "settings"];
+const TABS = ["ai", "builtin", "market", "plugins", "add", "access", "calls", "settings"];
+const LIVE = ["ai", "plugins", "access", "builtin"]; // drawn again whenever something changes
 const route = () => { const [v, id] = location.hash.replace(/^#\/?/, "").split("/"); return TABS.includes(v) ? [v, v === "plugins" && state.plugins.some(p => p.id === id) ? id : ""] : ["plugins", ""]; };
 function go(v) { location.hash = "/" + v; render(true); }
 addEventListener("hashchange", () => { if (state && !dead) { refresh(true).catch(() => {}); window.scrollTo(0, 0); } });
@@ -762,7 +763,7 @@ function side() {
   const n = news().length, sub = (t, name, icon, ...more) => h("a.sub", { href: "#/" + t, "aria-current": t === now ? "page" : null, title: name }, pixel(icon, 1.2), h("span", null, name), more);
   const logo = h("img", { src: "icon.svg", alt: "", width: 40, height: 40 });
   return h("aside.side", null, h("a.brand", { href: "#/plugins", "aria-label": state.name }, logo, pixel("word", 2)),
-    h("nav", null, h("span.parent", null, pixel("plugins", 1.5), h("span", null, T.tab.plugins)),
+    h("nav", null, item("ai"), h("span.parent", null, pixel("plugins", 1.5), h("span", null, T.tab.plugins)),
       h("div.subs", null, sub("builtin", T.tab.builtin, "builtin"), sub("market", T.tab.market, "discover"), sub("plugins", T.tab.installed, "installed", bad > 0 ? h("em", null, bad) : n > 0 && h("em.new1", { title: T.iNewer(n) }, h("span", null, T.iNewer(n))))),
       item("add"), h("span.group", null, T.tab.control), item("access"), !state.off.includes("record") && item("calls"), h("span.group", null, T.tab.program), item("settings")),
     h("div.foot", null, u.version && !u.done && h("a.new", { href: "#/plugins", title: T.isOut(u.version), onclick: () => { later = ""; localStorage.removeItem("later"); if (route()[0] === "plugins") render(true); } }, h("span", null, T.isOut(u.version))), h("b", null, state.version)));
@@ -777,7 +778,7 @@ function render(force) {
   const main = document.getElementById("view"), changed = next !== view;
   view = next;
   main.className = name === "builtin" || name === "market" || (name === "plugins" && !id) ? "wide1" : "";
-  if (["plugins", "access", "builtin"].includes(name)) return live(main, changed || force, () => id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : name === "builtin" ? builtinPage() : pluginsPage());
+  if (LIVE.includes(name)) return live(main, changed || force, () => name === "ai" ? aiPage() : id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : name === "builtin" ? builtinPage() : pluginsPage());
   if (name === "calls") {
     if (changed) main.replaceChildren(head(T.record), h("section.box.pad", null, h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));
     return calls(changed).catch(() => {});
@@ -866,11 +867,12 @@ async function refresh(force) {
   if (!state) state = next;
   const id = route()[1];
   if (id) try { logs[id] = await api("logs/" + id); } catch { }
-  const now = JSON.stringify([next, logs[id]]);
+  if (route()[0] === "ai") try { ais = await api("ais"); } catch { }
+  const now = JSON.stringify([next, logs[id], ais]);
   if (dead || (!force && now === last)) return;
   last = now; state = next;
   document.title = (state.asks.length ? `(${state.asks.length}) ` : "") + state.name;
-  render(force && ["plugins", "access", "builtin"].includes(route()[0]));
+  render(force && LIVE.includes(route()[0]));
 }
 
 (async () => {
@@ -882,6 +884,7 @@ async function refresh(force) {
     if (r.ok) localStorage.setItem("session", session = (await r.json()).session);
   }
   if (session) await refresh(true).catch(() => {}); else expired();
+  if (state && state.welcome && !location.hash) go("ai");
   setInterval(() => {
     document.querySelectorAll("[data-until]").forEach(e => { e.textContent = T.askLeft(left(+e.dataset.until)); });
     document.querySelectorAll("[data-ago]").forEach(e => { e.textContent = ago(+e.dataset.ago); });

@@ -350,6 +350,31 @@ func (s *Server) Handler() http.Handler {
 	on("POST /api/plugins/{id}/connections/{conn}/remove", func(r *http.Request, _ request) (any, error) {
 		return nil, h.Disconnect(r.PathValue("id"), r.PathValue("conn"))
 	})
+	on("GET /api/ais", func(*http.Request, request) (any, error) { return h.AIs(), nil })
+	on("POST /api/ais", func(_ *http.Request, q request) (any, error) {
+		id, text, err := h.NewAI(q.Name)
+		return map[string]string{"id": id, "text": text}, err
+	})
+	on("GET /api/ais/{ai}/plan", func(r *http.Request, _ request) (any, error) {
+		p, err := h.PlanAI(r.PathValue("ai"))
+		if err != nil {
+			return nil, err
+		}
+		return p, nil
+	})
+	on("GET /api/ais/{ai}/text", func(r *http.Request, _ request) (any, error) {
+		t, err := h.PasteAI(r.PathValue("ai"))
+		return map[string]string{"text": t}, err
+	})
+	on("POST /api/ais/{ai}/connect", func(r *http.Request, _ request) (any, error) {
+		file, err := h.ConnectAI(r.PathValue("ai"))
+		if err == nil && file != "" {
+			err = s.desk.OpenFolder(file) // with the program that installs it
+		}
+		return nil, err
+	})
+	on("POST /api/ais/{ai}/disconnect", func(r *http.Request, _ request) (any, error) { return nil, h.DisconnectAI(r.PathValue("ai")) })
+	on("POST /api/welcomed", func(*http.Request, request) (any, error) { return nil, h.Store().Welcomed() })
 	on("POST /api/plugins/{id}/settings", func(r *http.Request, q request) (any, error) {
 		return nil, h.SetSettings(r.PathValue("id"), q.Values)
 	})
