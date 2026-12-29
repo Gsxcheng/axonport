@@ -81,6 +81,60 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  # The AI programs that the page connects with one click, the real ones. They
+  # are not signed in: they only have to find their way to a plugin.
+  ais:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Copilot 1.0.129 itself crashes at the start on an Intel Mac.
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 @google/gemini-cli@0.74.1 @github/copilot@1.0.129
+      - run: npm install --global @tencent-ai/codebuddy-code@2.192.0 @qoder-ai/qodercli@1.2.7 @moonshot-ai/kimi-code@2.11.1 @qwen-code/qwen-code@0.34.0 opencode-ai@1.19.6
+      - run: go test -v -count=1 -run TestRealAIs ./internal/hub
+        env:
+          AIS: "1"
+
+  # The same for Google's Antigravity. It comes from the systems' own stores,
+  # which give out the newest version only, so what Google changes there does
+  # not stop anything here.
+  antigravity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - if: runner.os == 'Windows'
+        run: |
+          winget install --exact --id Google.AntigravityCLI --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity
+          Add-Content $env:GITHUB_PATH "$env:LOCALAPPDATA\Microsoft\WinGet\Links"
+      - if: runner.os == 'macOS'
+        run: brew install --cask antigravity-cli
+      - if: runner.os == 'Linux'
+        run: |
+          /home/linuxbrew/.linuxbrew/bin/brew install --cask antigravity-cli
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - run: go test -v -count=1 -run TestRealAIs/antigravity ./internal/hub
+        env:
+          AIS: antigravity
+
   # The program updates itself on a real Windows, and goes back when the new
   # version does not work.
   update:

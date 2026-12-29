@@ -49,6 +49,7 @@ func (h *Hub) SetFeature(name string, on bool) error {
 				for i := range p.Connections {
 					p.Connections[i].Handed = false
 				}
+				p.Handed = nil
 			}
 		}
 	}

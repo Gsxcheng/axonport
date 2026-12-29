@@ -4,6 +4,7 @@
 
 - [Mac 第一次打开](#mac-第一次打开)
 - [加插件](#加插件)
+- [连接 AI](#连接-ai)
 - [从外面连](#从外面连)
 - [更新](#更新)
 - [安全](#安全)
@@ -45,6 +46,36 @@
 | 填 Git 地址 | 仓库地址，或者仓库里某个文件夹的地址。公开的 GitHub 仓库不用装 Git，别的要。以后能检查更新 |
 
 不管哪种，都先给你看它要运行什么、从哪里来，你确认了才会放进 `plugins` 并启动。更新也一样；更新后 token、设置和权限都留着，旧的文件夹移到 `plugins/.removed`。
+
+## 连接 AI
+
+下一版开始有。在「连接 AI」里点「连上」，这台电脑上的那个 AI 软件就能用所有开着的插件，以后加的也算。
+
+| 软件 | 改的是哪个文件 | 试过没有 |
+| --- | --- | --- |
+| Claude Code：终端、编辑器插件、Claude 桌面版的 Code 页 | `~/.claude.json` | 真的命令行连上，用过插件 |
+| ChatGPT 桌面版、Codex 命令行和编辑器插件 | `~/.codex/config.toml` | 真的 Codex 连上，用过插件；桌面版没试 |
+| Grok Build（原来的 Cursor） | `~/.cursor/mcp.json` | 照官方说明写的，没试过真的软件 |
+| VS Code 里的 Copilot、Copilot 命令行 | `~/.copilot/mcp-config.json` | 真的命令行连上，用过插件；VS Code 没试 |
+| 反重力 Antigravity：桌面版、编辑器、命令行 | `~/.gemini/config/mcp_config.json` | 真的命令行连上，拿到了插件的工具；要登录谷歌账号才能用，没试；桌面版和编辑器也没试 |
+| Gemini CLI | `~/.gemini/settings.json` | 真的命令行连上，用过插件 |
+| WorkBuddy | `~/.workbuddy/mcp.json` | 它底下跑的程序读这个文件连上了；WorkBuddy 软件本身没装过 |
+| CodeBuddy：编辑器、命令行 | `~/.codebuddy/mcp.json` | 真的命令行连上；编辑器没试 |
+| Qoder 命令行 | `~/.qoder/settings.json` | 真的命令行连上 |
+| Kimi Code | `~/.kimi-code/mcp.json` | 真的命令行连上，调用过工具 |
+| Qwen Code | `~/.qwen/settings.json` | 真的命令行连上 |
+| OpenCode | `~/.config/opencode/opencode.json` | 真的命令行连上，调用过工具；桌面版没试 |
+| Trae、Qoder 编辑器和 QoderWork、Cherry Studio | 不改文件，页面给你内容和步骤，自己粘贴 | 照官方说明写的，没试过真的软件 |
+| Claude 桌面版的聊天 | 不改文件，Claude 自己弹窗装一个扩展 | 扩展的格式和里面的转接程序试过，没在真的 Claude 里装过 |
+
+- 先给你看要改哪个文件、加什么，你点了才写。只加一段 `axonport`，文件里别的内容、注释和格式都不动；改之前在数据文件夹的 `backups` 里留一份。文件的写法不认识，就不动它。
+- 点「断开」，token 立刻失效，那一段也会拿掉。
+- 每个 AI 有自己的 token，明文写在它自己的设置文件里，那些软件都是这么存的。这种 token 只在这台电脑上管用，从隧道进来的不认。
+- 所有插件合在一个地址 `http://127.0.0.1:9192/mcp`，工具名前面带插件的代号，比如 `blender__look`。权限、弹窗和「调用记录」都和单独连一个插件时一样。
+- 只传工具。要用某个插件的提示词或资源，还是到那个插件里点「复制给 AI 用」。
+- 别的 AI 软件：在「其他 Agent」里点「别的软件」，把连接信息粘贴到它的 MCP 设置里。
+
+AI 要用插件时，AxonPort 得开着，所以最好勾上「开机自动启动」。
 
 ## 从外面连
 

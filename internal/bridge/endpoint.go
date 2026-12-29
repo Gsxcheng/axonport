@@ -298,3 +298,52 @@ func greeting(info, params json.RawMessage, note string) json.RawMessage {
 const askNote = "Some calls wait until the user approves them on their own computer, for up to two minutes. " +
 	"Say what a call will do before you make it. If the user refuses or does not answer, do not repeat the call " +
 	"or look for another way to the same result; ask them first."
+
+// Tools gives every tool that callers see, worded as they get it. It does not
+// wait long for a server that is still starting.
+func (e *Endpoint) Tools(ctx context.Context) ([]json.RawMessage, error) {
+	b, err := e.Backend(true)
+	if err != nil {
+		return nil, err
+	}
+	var out []json.RawMessage
+	params := json.RawMessage(`{}`)
+	for range 50 {
+		r, err := b.Call(ctx, "tools/list", params, nil)
+		if errors.Is(err, ErrStale) {
+			if b, err = e.Backend(true); err == nil {
+				r, err = b.Call(ctx, "tools/list", params, nil)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		if r.Error != nil {
+			return nil, errors.New("tools/list: " + string(r.Error))
+		}
+		var page struct {
+			Tools      []json.RawMessage `json:"tools"`
+			NextCursor string            `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(e.filter(r.Result), &page); err != nil {
+			return nil, err
+		}
+		out = append(out, page.Tools...)
+		if page.NextCursor == "" {
+			break
+		}
+		params, _ = json.Marshal(map[string]string{"cursor": page.NextCursor})
+	}
+	return out, nil
+}
+
+// Words is what the server says about itself, with the note behind it.
+func (e *Endpoint) Words() string {
+	b, err := e.Backend(true)
+	if err != nil {
+		return ""
+	}
+	var info struct{ Instructions string }
+	json.Unmarshal(b.Info(), &info)
+	return strings.TrimSpace(strings.TrimSpace(info.Instructions) + "\n\n" + e.Note)
+}

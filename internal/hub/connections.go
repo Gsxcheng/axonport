@@ -106,12 +106,18 @@ func (h *Hub) HandOver(id, conn string, on bool) error {
 	if on && h.store.IsOff(FeatureHand) {
 		return errHandOff
 	}
-	found := false
+	found, all := false, slices.ContainsFunc(h.store.AIs(), func(a AI) bool { return a.ID == conn })
 	err := h.store.Update(id, func(p *PluginConfig) {
 		p.Connections = slices.Clone(p.Connections)
 		for i := range p.Connections {
 			if p.Connections[i].ID == conn {
 				p.Connections[i].Handed, found = on, true
+			}
+		}
+		if all {
+			p.Handed, found = slices.DeleteFunc(slices.Clone(p.Handed), func(id string) bool { return id == conn }), true
+			if on {
+				p.Handed = append(p.Handed, conn)
 			}
 		}
 	})

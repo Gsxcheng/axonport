@@ -32,6 +32,9 @@ type PluginConfig struct {
 	Despite string `json:"despite,omitempty"`
 	// Connections are AIs with a token of their own.
 	Connections []Connection `json:"connections,omitempty"`
+	// Handed names the AIs connected to every plugin whose ordinary calls to
+	// this one are left to their own reviewer.
+	Handed []string `json:"handed,omitempty"`
 	// Project is the folder that its program is kept in.
 	Project *Project `json:"project,omitempty"`
 }
@@ -43,6 +46,8 @@ type configFile struct {
 	Shown      bool                     `json:"shown,omitempty"` // the page was opened once
 	Network    dial.Settings            `json:"network,omitzero"`
 	Off        []string                 `json:"off,omitempty"` // features that the user does not want
+	AIs        []AI                     `json:"ais,omitempty"`
+	Welcomed   bool                     `json:"welcomed,omitempty"` // the guide for the first time is done with
 	Plugins    map[string]*PluginConfig `json:"plugins,omitempty"`
 }
 
