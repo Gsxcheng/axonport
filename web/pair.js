@@ -92,7 +92,8 @@ async function pickFolder(title, now) {
 }
 
 function pairPage(main, changed) {
-  const draw = () => live(main, changed, () => pairView());
+  // What it waits for can come when another page is shown by now.
+  const draw = () => route()[0] === "other" && live(main, changed, () => pairView());
   if (changed || !pairState) {
     api("pair").then(v => { pairState = v; draw(); changed = false; }).catch(e => console.error(e));
     if (!pairState) return;
