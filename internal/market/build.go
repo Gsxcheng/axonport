@@ -301,7 +301,8 @@ func Direct(ctx context.Context) ([]Listing, error) {
 }
 
 // Same says whether two lists hold the same, apart from when they were made
-// and from the numbers, which change all the time.
+// and from the numbers, which change all the time. The first number of a plugin
+// counts as a change, so that people see it soon.
 func Same(a, b *List) bool {
 	plain := func(l *List) string {
 		if l == nil {
@@ -310,7 +311,10 @@ func Same(a, b *List) bool {
 		c := *l
 		c.Made, c.Plugins = 0, slices.Clone(l.Plugins)
 		for i := range c.Plugins {
-			c.Plugins[i].Stars, c.Plugins[i].Weekly = min(c.Plugins[i].Stars, 1), nil
+			c.Plugins[i].Stars = min(c.Plugins[i].Stars, 1)
+			if c.Plugins[i].Weekly != nil {
+				c.Plugins[i].Weekly = new(int)
+			}
 		}
 		slices.SortFunc(c.Plugins, func(a, b Listing) int { return strings.Compare(a.Key(), b.Key()) })
 		out, _ := json.Marshal(c)

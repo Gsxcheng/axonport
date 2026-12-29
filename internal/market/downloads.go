@@ -203,33 +203,32 @@ func (c *Catalogue) count(ctx context.Context, log func(string)) {
 	log(fmt.Sprintf("%d of them with their downloads", known))
 }
 
-// count does the same for the list, once in a while: it is made every half hour.
+// count does the same for the list. It is made every half hour, so numbers stay
+// for most of a day, and only a plugin that has none is asked for at once.
 func (l *List) count(ctx context.Context, before *List, log func(string)) {
+	was := map[string]*int{}
 	if before != nil && time.Since(time.Unix(before.Made, 0)) < 20*time.Hour {
-		was := map[string]*int{}
 		for _, x := range before.Plugins {
-			if x.Weekly != nil {
-				was[x.Key()] = x.Weekly
-			}
-		}
-		if len(was) > 0 {
-			for i := range l.Plugins {
-				l.Plugins[i].Weekly = was[l.Plugins[i].Key()]
-			}
-			return
+			was[x.Key()] = x.Weekly
 		}
 	}
-	var all []Package
+	var ask []Package
 	for i := range l.Plugins {
-		if p, ok := PackageOf(&l.Plugins[i].Plugin); ok {
-			all = append(all, p)
+		p := &l.Plugins[i]
+		p.Weekly = was[p.Key()]
+		if k, ok := PackageOf(&p.Plugin); ok && p.Weekly == nil {
+			ask = append(ask, k)
 		}
 	}
-	got := Weekly(ctx, all, log)
+	if len(ask) == 0 {
+		return
+	}
+	got := Weekly(ctx, ask, log)
 	for i := range l.Plugins {
-		if p, ok := PackageOf(&l.Plugins[i].Plugin); ok {
-			if n, ok := got[p]; ok {
-				l.Plugins[i].Weekly = &n
+		p := &l.Plugins[i]
+		if k, ok := PackageOf(&p.Plugin); ok && p.Weekly == nil {
+			if n, ok := got[k]; ok {
+				p.Weekly = &n
 			}
 		}
 	}

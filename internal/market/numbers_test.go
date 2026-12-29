@@ -274,4 +274,31 @@ func TestListNumbers(t *testing.T) {
 	if next.Plugins[0].Stars = 0; Same(first, next) {
 		t.Error("the first stars do not")
 	}
+	// A plugin that came since is asked for at once, and alone.
+	more := func() *List {
+		m := l()
+		m.Plugins = append(m.Plugins, Listing{Repo: Ours, Path: "market/y", Plugin: plugin.Manifest{Run: &plugin.Command{Command: "npx", Args: []string{"-y", "y@1"}}}})
+		return m
+	}
+	c.weekly["x"], c.asked = 6, nil
+	without := more()
+	without.count(t.Context(), first, log)
+	if p := without.Plugins; *p[0].Weekly != 5 || p[1].Weekly != nil || len(c.asked) == 0 {
+		t.Errorf("%v %v %v", *p[0].Weekly, p[1].Weekly, c.asked)
+	}
+	c.weekly["y"], c.asked = 7, nil
+	with := more()
+	with.count(t.Context(), without, log)
+	if p := with.Plugins; *p[0].Weekly != 5 || p[1].Weekly == nil || *p[1].Weekly != 7 || strings.Contains(strings.Join(c.asked, " "), "x") {
+		t.Errorf("%+v %v", p, c.asked)
+	}
+	if Same(without, with) {
+		t.Error("the first downloads do not make a new list")
+	}
+	// Most of a day later all are asked for again.
+	with.Made -= 21 * 3600
+	later := more()
+	if later.count(t.Context(), with, log); *later.Plugins[0].Weekly != 6 {
+		t.Error("the old number stays")
+	}
 }
