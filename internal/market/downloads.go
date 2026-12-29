@@ -58,7 +58,7 @@ const (
 	pypiMost  = 250
 )
 
-var npmPause, pypiPause = 250 * time.Millisecond, 2200 * time.Millisecond // changed by tests
+var npmPause, groupPause, pypiPause = 250 * time.Millisecond, 3 * time.Second, 2200 * time.Millisecond // changed by tests
 
 // countFor is how long the catalogue is asked for downloads.
 const countFor = 25 * time.Minute
@@ -132,7 +132,7 @@ func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]in
 	var both sync.WaitGroup
 	both.Go(func() {
 		groups := slices.Collect(slices.Chunk(plain, npmAtOnce))
-		ask("npm", len(groups), npmPause, func(i int) error { return npm(groups[i]) })
+		ask("npm", len(groups), groupPause, func(i int) error { return npm(groups[i]) })
 		scoped = scoped[:min(len(scoped), npmSingle)]
 		ask("npm, one by one", len(scoped), npmPause, func(i int) error { return npm(scoped[i : i+1]) })
 	})
@@ -159,7 +159,7 @@ func Weekly(ctx context.Context, all []Package, log func(string)) map[Package]in
 	return out
 }
 
-// counted waits once when it is told to slow down.
+// counted waits longer each time that it is told to slow down, up to two minutes.
 func counted(ctx context.Context, address string) ([]byte, error) {
 	for try := 0; ; try++ {
 		b, err := get(ctx, address, "", 4<<20)
@@ -167,13 +167,13 @@ func counted(ctx context.Context, address string) ([]byte, error) {
 		if !errors.As(err, &s) || s != http.StatusTooManyRequests {
 			return b, err
 		}
-		if try == 1 {
+		if try == 3 {
 			return nil, errEnough
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(6 * pause):
+		case <-time.After(6 * pause << try):
 		}
 	}
 }

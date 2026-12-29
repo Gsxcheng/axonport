@@ -24,6 +24,7 @@ type counters struct {
 	weekly map[string]int
 	asked  []string
 	stuck  bool
+	busy   int // so many questions to npm are refused first
 	fail   int // so many questions for stars go wrong first
 	slow   bool
 }
@@ -62,7 +63,7 @@ func newCounters(t *testing.T) *counters { // not parallel: it replaces addresse
 			}
 			json.NewEncoder(w).Encode(map[string]any{"data": data, "errors": errs})
 		case strings.HasPrefix(at, "/npm/"):
-			if c.slow {
+			if c.busy--; c.slow || c.busy >= 0 {
 				http.Error(w, "", 429)
 				return
 			}
@@ -93,9 +94,12 @@ func newCounters(t *testing.T) *counters { // not parallel: it replaces addresse
 			http.NotFound(w, q)
 		}
 	}))
-	a, n, p, r, x, y := API, NPMCounts, PyPICounts, pause, npmPause, pypiPause
-	API, NPMCounts, PyPICounts, pause, npmPause, pypiPause = s.URL, s.URL+"/npm", s.URL+"/pypi", time.Millisecond, 0, 0
-	t.Cleanup(func() { s.Close(); API, NPMCounts, PyPICounts, pause, npmPause, pypiPause = a, n, p, r, x, y })
+	a, n, p, r, x, g, y := API, NPMCounts, PyPICounts, pause, npmPause, groupPause, pypiPause
+	API, NPMCounts, PyPICounts, pause, npmPause, groupPause, pypiPause = s.URL, s.URL+"/npm", s.URL+"/pypi", time.Millisecond, 0, 0, 0
+	t.Cleanup(func() {
+		s.Close()
+		API, NPMCounts, PyPICounts, pause, npmPause, groupPause, pypiPause = a, n, p, r, x, g, y
+	})
 	return c
 }
 
@@ -148,8 +152,12 @@ func TestWeekly(t *testing.T) {
 		t.Error("one waits for the other", got)
 	}
 	c.stuck = false
+	c.busy = 3 // npm wants a rest, and then goes on
+	if got := Weekly(t.Context(), all, log); len(got) != 4 {
+		t.Error("it does not wait", got)
+	}
 	c.slow, c.asked = true, nil
-	if got := Weekly(t.Context(), all[3:6], log); len(got) != 1 || len(c.asked) != 3 {
+	if got := Weekly(t.Context(), all[3:6], log); len(got) != 1 || len(c.asked) != 5 {
 		t.Error("it does not stop when it is told to", got, c.asked)
 	}
 }
