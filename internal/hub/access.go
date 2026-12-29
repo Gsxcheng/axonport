@@ -268,6 +268,9 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		pr := h.store.Plugin(p.ID).Project
 		quiet := level == plugin.Ask && pr != nil && pr.Quiet && !h.asked(p, c.Name)
 		free := (level == plugin.Auto || quiet) && h.free(r)
+		if paired(p) { // the other computer holds it in its folder
+			free = level == plugin.Auto
+		}
 		left := review.Allowed(found, h.store.Plugin(p.ID).Always[c.Name])
 		if len(found) == 0 {
 			e.Decision = "rule"
@@ -286,7 +289,9 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 				e.Decision = "folder"
 				break
 			}
-			sum = review.Plainly(left, nil)
+			if sum = review.Plainly(left, nil); paired(p) {
+				sum = review.Held(sum)
+			}
 		}
 		if from.Handed && level == plugin.Auto && review.Quiet(left) {
 			e.Decision = "theirs"

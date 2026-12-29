@@ -784,6 +784,7 @@ function render(force) {
     return calls(changed).catch(() => {});
   }
   if (name === "market") return changed ? marketPage(main) : drawMarket();
+  if (name === "other") return pairPage(main, changed || force);
   // The other two hold forms, which stay as they are while someone fills them in.
   if (changed || force) main.replaceChildren(...[name === "add" ? addPage() : settingsPage()].flat(Infinity).filter(Boolean));
 }

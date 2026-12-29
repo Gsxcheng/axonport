@@ -34,6 +34,9 @@ type Rule struct {
 	// also when the user picks it.
 	Code   string   `json:"code,omitempty"`
 	Claims []string `json:"claims,omitempty"`
+	// Shell names the argument that holds a command for cmd, PowerShell or sh,
+	// read by the rules like Code.
+	Shell string `json:"shell,omitempty"`
 }
 
 func checkRules(rules []Rule) error {
@@ -48,6 +51,9 @@ func checkRules(rules []Rule) error {
 		}
 		if !r.Level.Valid() {
 			return fmt.Errorf("access level is %q, it must be off, ask, auto or allow", r.Level)
+		}
+		if r.Code != "" && r.Shell != "" {
+			return errors.New(`a rule has "code" or "shell", not both`)
 		}
 		if len(r.Only) > 0 && r.Level != Allow {
 			return errors.New(`"only" goes with the level allow`)

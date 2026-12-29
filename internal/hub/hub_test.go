@@ -19,12 +19,30 @@ import (
 	"testing"
 	"time"
 
+	"hub.local/internal/cage"
 	"hub.local/internal/plugin"
 )
 
 // The test program plays the MCP servers itself, so the tests need nothing
 // installed and run the same on every system.
 func TestMain(m *testing.M) {
+	cage.Step()                  // the jobs of another computer, on Linux
+	if os.Getenv("PAIR") != "" { // as most people are: without the rights of an administrator
+		if code, done := againOrdinary(); done {
+			os.Exit(code)
+		}
+	}
+	if len(os.Args) == 3 && os.Args[1] == TrialFlag {
+		var t Trial
+		json.Unmarshal([]byte(os.Args[2]), &t)
+		if wrong, seen := t.Try(); len(wrong) > 0 {
+			fmt.Println(strings.Join(wrong, "\n"))
+			os.Exit(1)
+		} else {
+			json.NewEncoder(os.Stdout).Encode(seen)
+			os.Exit(0)
+		}
+	}
 	switch os.Getenv("FAKE") {
 	case "stdio":
 		fakeStdio()

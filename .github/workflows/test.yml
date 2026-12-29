@@ -28,6 +28,44 @@ jobs:
           name: axonport-windows
           path: axonport.exe
 
+  # Two computers paired on one machine: the helper runs jobs held in its
+  # folder, on Windows as an ordinary user. Then the real windows that ask about
+  # a pairing and about a command, with pictures of them. On Linux also three
+  # computers in containers, one of them a stranger.
+  pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PAIR: "1"
+      SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: mkdir shots
+      - if: runner.os == 'Windows'
+        run: icacls shots /grant '*S-1-5-11:(OI)(CI)(M)' /q
+      - run: go test -v -count=1 -run TestPairing ./internal/hub/
+      - run: go test -v -count=1 -run TestQuestionWords .
+      - if: runner.os != 'Linux'
+        run: go test -v -count=1 -run TestShowSaved ./internal/desktop/
+      - if: runner.os == 'Linux'
+        run: bash tools/pairtry/two.sh
+      # The pictures also go into the log, to be read where downloads are not.
+      - if: always() && runner.os != 'Linux'
+        shell: bash
+        run: for f in shots/*.png; do echo "picture $f"; base64 < "$f" | tr -d '\n'; echo; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pair-${{ matrix.os }}
+          path: shots
+
   # The app for the Mac, put together as for a release and opened, on both kinds
   # of Mac.
   app:

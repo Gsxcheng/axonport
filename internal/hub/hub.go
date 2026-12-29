@@ -43,6 +43,9 @@ type Options struct {
 	// else that would be worth a question.
 	OnFiles []string
 	Fence   Fence // keeps programs in a project folder; nil where that is not possible
+	// Jobs keeps the commands of another computer in their folder, when this
+	// one works for it; nil where that is not possible.
+	Jobs Fence
 }
 
 type Hub struct {
@@ -61,6 +64,7 @@ type Hub struct {
 	used     used
 	made     *made
 	projects projects
+	pair     *pairing // another computer of the user's
 
 	stageMu   sync.Mutex
 	stages    map[string]*stage // plugins that the user looks at before they are put in place
@@ -89,6 +93,9 @@ func New(opt Options) (*Hub, error) {
 		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{}, soon: map[string]*Project{},
 			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
 	h.calls.off = func() bool { return st.IsOff(FeatureRecord) }
+	if err := h.openPairing(); err != nil {
+		return nil, err
+	}
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
@@ -255,6 +262,7 @@ func (h *Hub) Close() {
 		go func() { defer wg.Done(); r.stop() }()
 	}
 	wg.Wait()
+	h.pair.helper.Close()
 }
 
 // Remove stops a plugin and moves its folder to plugins/.removed, from where

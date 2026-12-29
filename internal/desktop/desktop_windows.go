@@ -173,6 +173,9 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 		open := systray.AddMenuItem(pick("打开管理页面", "Open the management page"), "")
 		on, _ := LoginStart()
 		login := systray.AddMenuItemCheckbox(pick("开机自动启动", "Start with Windows"), "", on)
+		jobs := systray.AddMenuItem(pick("全部停下：另一台电脑交来的活", "Stop everything that another computer runs here"), "")
+		jobs.Hide()
+		busy := false
 		systray.AddSeparator()
 		end := systray.AddMenuItem(pick("退出（所有插件都会停止）", "Quit (stops every plugin)"), "")
 		go func() {
@@ -197,6 +200,13 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 						news.Show()
 					}
 				}
+				if now := t.Busy != nil && t.Busy(); now != busy {
+					if busy = now; busy {
+						jobs.Show()
+					} else {
+						jobs.Hide()
+					}
+				}
 				if now, _ := LoginStart(); now != on { // changed on the page
 					if on = now; on {
 						login.Check()
@@ -210,6 +220,10 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 					t.Open()
 				case <-open.ClickedCh:
 					t.Open()
+				case <-jobs.ClickedCh:
+					if t.StopJobs != nil {
+						t.StopJobs()
+					}
 				case <-login.ClickedCh:
 					if err := t.SetLoginStart(!on); err != nil {
 						Alert(err.Error())
