@@ -68,6 +68,17 @@ func env(name, def string) string {
 	return def
 }
 
+// writable says whether this user can make files in a folder.
+func writable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".axonport-*")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	os.Remove(f.Name())
+	return true
+}
+
 // defaultData is where settings and tokens live, apart from the program, so
 // that replacing the program keeps them.
 func defaultData() string {
@@ -426,7 +437,10 @@ func run() error {
 		return err
 	}
 	home := filepath.Dir(exe)
-	if runtime.GOOS == "darwin" { // what lies in an app belongs to its signature, and goes with it
+	// What lies in an app belongs to its signature, and goes with it; and a
+	// program put where its user cannot write, as in /opt, keeps its plugins
+	// with the settings.
+	if runtime.GOOS == "darwin" || !writable(home) {
 		home = defaultData()
 	}
 	var (
