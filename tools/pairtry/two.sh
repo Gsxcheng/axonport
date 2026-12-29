@@ -11,7 +11,14 @@ CGO_ENABLED=0 go build -o "$out/axonport" .
 chmod 755 "$out" "$out/axonport"
 net=pairtry-$$
 docker network create "$net" >/dev/null
-cleanup() { docker rm -f helper main stranger >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true; }
+cleanup() {
+  code=$?
+  if [ $code -ne 0 ]; then
+    for n in helper main stranger; do echo "== log of $n"; docker exec "$n" sh -c 'cat /home/u/run.log; ls -la /home/u/.config/axonport 2>&1' || true; done
+  fi
+  docker rm -f helper main stranger >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 for n in helper main stranger; do
   extra=()
@@ -19,11 +26,13 @@ for n in helper main stranger; do
   docker run -d --name "$n" --hostname "$n" --network "$net" -v "$out:/opt/ax:ro" "${extra[@]}" ubuntu:24.04 sleep infinity >/dev/null
   docker exec "$n" useradd -m u
 done
-as() { local n=$1; shift; docker exec -u u "$n" "$@"; }
-ax() { local n=$1; shift; docker exec -u u "$n" /opt/ax/axonport "$@"; }
+as() { local n=$1; shift; docker exec -u u -e HOME=/home/u -w /home/u "$n" "$@"; }
+ax() { local n=$1; shift; docker exec -u u -e HOME=/home/u -w /home/u "$n" /opt/ax/axonport "$@"; }
 
+# up waits until the program on that computer has started.
+up() { for i in $(seq 60); do as "$1" test -s /home/u/.config/axonport/window.key && return; sleep 0.5; done; echo "$1 did not start"; return 1; }
 as helper sh -c 'mkdir -p /home/u/work && AXONPORT_NAME=helper-box nohup /opt/ax/axonport --headless > /home/u/run.log 2>&1 &'
-sleep 2
+up helper
 ax helper helper on /home/u/work
 code=$(ax helper helper code | grep -o '[0-9]\{3\} [0-9]\{3\}' | tr -d ' ')
 hip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' helper)
@@ -31,9 +40,10 @@ fp=$(as helper cat /home/u/.config/axonport/pair/self.pem | openssl x509 -outfor
 id=other-$fp
 token=$(head -c 64 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 40)
 var=AXONPORT_TOKEN_OTHER_$(echo "$fp" | tr a-z A-Z)
-docker exec -u u -e AXONPORT_NAME=main-box -e "$var=$token" -e AXONPORT_MCP_LISTEN=0.0.0.0:9192 main sh -c 'mkdir -p /home/u/here && echo "from main" > /home/u/here/in.txt && nohup /opt/ax/axonport --headless > /home/u/run.log 2>&1 &'
-docker exec -u u stranger sh -c 'nohup /opt/ax/axonport --headless > /home/u/run.log 2>&1 &'
-sleep 2
+docker exec -u u -e HOME=/home/u -w /home/u -e AXONPORT_NAME=main-box -e "$var=$token" -e AXONPORT_MCP_LISTEN=0.0.0.0:9192 main sh -c 'mkdir -p /home/u/here && echo "from main" > /home/u/here/in.txt && nohup /opt/ax/axonport --headless > /home/u/run.log 2>&1 &'
+docker exec -u u -e HOME=/home/u -w /home/u stranger sh -c 'nohup /opt/ax/axonport --headless > /home/u/run.log 2>&1 &'
+up main
+up stranger
 
 echo "== a computer with a wrong code is turned away"
 wrong=$([ "$code" = 111111 ] && echo 222222 || echo 111111)

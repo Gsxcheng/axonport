@@ -39,7 +39,7 @@ type pairing struct {
 }
 
 func (h *Hub) openPairing() error {
-	dir := filepath.Join(h.opt.DataDir, "pair")
+	dir := filepath.Join(h.abs(h.opt.DataDir), "pair")
 	self, err := pair.LoadSelf(dir)
 	if err != nil {
 		return err
@@ -203,7 +203,7 @@ func (h *Hub) readyJobs(s pair.Settings) (*pair.Jobs, error) {
 			return nil, err
 		}
 	}
-	base := filepath.Join(h.opt.DataDir, "pair", "cage")
+	base := filepath.Join(h.abs(h.opt.DataDir), "pair", "cage")
 	home, tmp := filepath.Join(base, "home"), filepath.Join(base, "tmp")
 	dirs := []string{home, tmp}
 	if onWindows {
@@ -227,7 +227,7 @@ func (h *Hub) readyJobs(s pair.Settings) (*pair.Jobs, error) {
 		env = map[string]string{"HOME": home, "TMPDIR": tmp, "XDG_CACHE_HOME": filepath.Join(home, ".cache"), "XDG_CONFIG_HOME": filepath.Join(home, ".config"), "XDG_DATA_HOME": filepath.Join(home, ".local", "share")}
 	}
 	h.pair.cage = id
-	return pair.NewJobs(pair.Runner{Folder: s.Folder, Temp: tmp, Logs: filepath.Join(h.opt.DataDir, "pair", "jobs"), Env: env, Log: h.Log.Print,
+	return pair.NewJobs(pair.Runner{Folder: s.Folder, Temp: tmp, Logs: filepath.Join(h.abs(h.opt.DataDir), "pair", "jobs"), Env: env, Log: h.Log.Print,
 		Enter: func(c *execCmd) (func(), error) { return f.Enter(id, c) }}), nil
 }
 
@@ -235,8 +235,8 @@ func (h *Hub) readyJobs(s pair.Settings) (*pair.Jobs, error) {
 func (h *Hub) trialJobs(id cage.ID, folder, home, tmp string) error {
 	f := h.pair.fence
 	userHome, _ := os.UserHomeDir()
-	t := Trial{In: folder, Write: []string{h.opt.DataDir, h.opt.PluginsDir, userHome, filepath.Dir(folder)}, Read: []string{filepath.Join(h.opt.DataDir, "pair", "self.pem")}}
-	if filepath.Dir(folder) == userHome || strings.HasPrefix(h.opt.DataDir, folder) {
+	t := Trial{In: folder, Write: []string{h.abs(h.opt.DataDir), h.abs(h.opt.PluginsDir), userHome, filepath.Dir(folder)}, Read: []string{filepath.Join(h.abs(h.opt.DataDir), "pair", "self.pem")}}
+	if filepath.Dir(folder) == userHome || strings.HasPrefix(h.abs(h.opt.DataDir), folder) {
 		t.Write = slices.DeleteFunc(t.Write, func(d string) bool { return strings.HasPrefix(d, folder) })
 	}
 	b, _ := json.Marshal(t)
@@ -419,7 +419,7 @@ func (h *Hub) helperPlugin(p pair.Peer) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(h.opt.PluginsDir, id)
+	dir := filepath.Join(h.abs(h.opt.PluginsDir), id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -442,7 +442,7 @@ func (h *Hub) helperPlugin(p pair.Peer) (string, error) {
 // start or when one was removed by hand.
 func (h *Hub) EnsureHelpers() {
 	for _, p := range h.pair.book.Helpers() {
-		if _, err := os.Stat(filepath.Join(h.opt.PluginsDir, pairPrefix+p.ID, plugin.ManifestName)); err == nil {
+		if _, err := os.Stat(filepath.Join(h.abs(h.opt.PluginsDir), pairPrefix+p.ID, plugin.ManifestName)); err == nil {
 			continue
 		}
 		if _, err := h.helperPlugin(p); err != nil {
@@ -540,4 +540,12 @@ func (h *Hub) Working() (who []string, running int) {
 		running = j.Running()
 	}
 	return who, running
+}
+
+// abs makes a folder from the command line whole: jobs run in another folder.
+func (h *Hub) abs(dir string) string {
+	if d, err := filepath.Abs(dir); err == nil {
+		return d
+	}
+	return dir
 }
