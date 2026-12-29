@@ -288,7 +288,9 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 				e.Decision = "folder"
 				break
 			}
-			sum = review.Plainly(left, nil)
+			if sum = review.Plainly(left, nil); paired(p) {
+				sum = review.Held(sum)
+			}
 		}
 		if from.Handed && level == plugin.Auto && review.Quiet(left) {
 			e.Decision = "theirs"

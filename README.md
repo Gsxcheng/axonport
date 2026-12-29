@@ -42,6 +42,10 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 联网不归系统管，关进去的插件照样能上网。[管得住什么、管不住什么 →](docs/permissions.md#项目文件夹)
 
+## 用你的另一台电脑
+
+把渲染、跑代码、命令行交给另一台电脑去跑。两台都装 AxonPort，配对一次：帮手电脑显示配对码，主电脑输码，帮手上点「允许」。命令只在帮手上你选的文件夹里跑，由系统关住；要联网、装软件的命令先在主电脑上问你。Windows、Mac、Linux 都行，没有屏幕的 Linux 在终端里配。[怎么配、管得住什么 →](docs/other-computer.md)
+
 ## 插件市场
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/market-zh-dark.png"><img src="docs/pictures/market-zh-light.png" alt="插件市场：每个插件的来源、星数、下载量，还有是不是我们接的" width="860"></picture>

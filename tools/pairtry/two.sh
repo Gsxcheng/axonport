@@ -47,7 +47,7 @@ for i in $(seq 20); do as main grep -q "$id" /home/u/pair.log && break; sleep 0.
 as main cat /home/u/pair.log
 
 mcp() {
-  curl -sS --noproxy '*' --max-time "${2:-30}" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  curl -sS --noproxy 127.0.0.1 --max-time "${2:-30}" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     -d "$1" "http://127.0.0.1:19192/$id/mcp" || true
 }
 call() { mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" "${3:-30}"; }

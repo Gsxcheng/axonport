@@ -107,15 +107,16 @@ var acts = map[Act]words{
 	Share:      {zh: "用到别的电脑上的文件", en: "Use files on another computer", level: Danger, files: unclearFiles, net: somewhere},
 	Opens:      {zh: "打开一个文件，看不出是哪个", en: "Open a file, and which one cannot be told", level: Danger, files: may},
 	Starts:     {zh: "启动别的程序", en: "Start another program", level: Danger, files: unclearFiles, net: unclearNet, care: "那个程序会做什么，软件管不到", mind: "What that program does is out of our hands"},
-	Installs:   {zh: "下载、安装新东西%", en: "Download and install something new %", level: Danger, files: unclearFiles, net: unclearNet},
-	Online:     {zh: "联网，看不出连到哪里", en: "Go online, and where to cannot be told", level: Danger, files: unclearFiles, net: somewhere},
-	Secrets:    {zh: "读取密码、密钥一类的东西", en: "Read passwords, keys or the like", level: Danger, files: unclearFiles, net: unclearNet, care: "可能看到你的密码", mind: "It may see your passwords"},
-	Unknown:    {zh: "用到软件不认识的功能%", en: "Use %, which this program does not know", level: Care, files: unclearFiles, net: unclearNet},
-	Argument:   {zh: "带着软件不认识的选项%", en: "Use the option %, which this program does not know", level: Care, files: unclearFiles, net: unclearNet},
-	Decodes:    {zh: "解开一段打包过的数据", en: "Unpack some packed data", level: Care, files: unclearFiles, net: unclearNet, care: "里面装的是什么，软件看不到", mind: "What is inside cannot be seen"},
-	Later:      {zh: "在后台接着运行", en: "Go on running in the background", level: Care, care: "这次调用结束后，它还会自己继续跑", mind: "It goes on by itself after this call has ended"},
-	Loops:      {zh: "运行一段可能停不下来的代码", en: "Run code that may never stop", level: Care, care: "Blender 可能会一直卡住", mind: "Blender may hang"},
-	Visits:     {zh: "访问网站%", en: "Go to the site %", level: Care, net: site},
+	Installs: {zh: "用%下载、安装新东西", en: "Download and install something new with %", bare: [2]string{"下载、安装新东西", "Download and install something new"},
+		level: Danger, files: unclearFiles, net: somewhere},
+	Online:   {zh: "联网，看不出连到哪里", en: "Go online, and where to cannot be told", level: Danger, files: unclearFiles, net: somewhere},
+	Secrets:  {zh: "读取密码、密钥一类的东西", en: "Read passwords, keys or the like", level: Danger, files: unclearFiles, net: unclearNet, care: "可能看到你的密码", mind: "It may see your passwords"},
+	Unknown:  {zh: "用到软件不认识的功能%", en: "Use %, which this program does not know", level: Care, files: unclearFiles, net: unclearNet},
+	Argument: {zh: "带着软件不认识的选项%", en: "Use the option %, which this program does not know", level: Care, files: unclearFiles, net: unclearNet},
+	Decodes:  {zh: "解开一段打包过的数据", en: "Unpack some packed data", level: Care, files: unclearFiles, net: unclearNet, care: "里面装的是什么，软件看不到", mind: "What is inside cannot be seen"},
+	Later:    {zh: "在后台接着运行", en: "Go on running in the background", level: Care, care: "这次调用结束后，它还会自己继续跑", mind: "It goes on by itself after this call has ended"},
+	Loops:    {zh: "运行一段可能停不下来的代码", en: "Run code that may never stop", level: Care, care: "Blender 可能会一直卡住", mind: "Blender may hang"},
+	Visits:   {zh: "访问网站%", en: "Go to the site %", level: Care, net: site},
 	Reads: {zh: "读取文件夹%里的文件", en: "Read files in the folder %", bare: [2]string{"读取文件，看不出是哪个", "Read a file, and which one cannot be told"}, level: Care, files: reads,
 		care: "读到的内容 AI 能看到", mind: "The AI can see what it reads"},
 	Loads:      {zh: "把图片或素材读进 Blender", en: "Load pictures or the like into Blender", files: reads},
@@ -216,7 +217,7 @@ func Plainly(found []Finding, long []Act) Summary {
 			}
 		case Deletes, Overwrites, Program, Places, Reads, OpensBlend:
 			add(f.Act, base(f.What))
-		case Unknown, Argument, Visits, Uses:
+		case Unknown, Argument, Visits, Uses, Installs:
 			add(f.Act, f.What)
 		default:
 			add(f.Act, "")
@@ -259,6 +260,15 @@ func Plainly(found []Finding, long []Act) Summary {
 	if len(lost) == 1 {
 		s.Files = lost[0]
 	}
+	return s
+}
+
+// Held says the same of a command that runs on another computer of the user's,
+// held by its system in the folder that they chose there: none of their files
+// outside it can change.
+func Held(s Summary) Summary {
+	s.Files = both([2]string{"只在那台电脑上你选的文件夹里，外面的文件改不了", "Only in the folder you chose on that computer; nothing outside it can change"}, "", "")
+	s.Unsure = s.Net["zh"] == netWords[unclearNet][0]
 	return s
 }
 

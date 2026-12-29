@@ -64,7 +64,10 @@ func (h *Hub) look(p *plugin.Plugin, ru plugin.Rule, c bridge.Call) (found []rev
 		for _, k := range rest {
 			found = append(found, review.Finding{Kind: "arg:" + k, Zh: "带了参数 " + plain(k), En: "it has the argument " + plain(k), Act: review.Argument, What: k})
 		}
-		return found, review.Plainly(found, nil), nil
+		if sum = review.Plainly(found, nil); paired(p) {
+			sum = review.Held(sum)
+		}
+		return found, sum, nil
 	case ru.Level == plugin.Ask && ru.Code != "":
 		// The user wants to see all code, so none can be allowed for good.
 		code, _ := c.Args[ru.Code].(string)

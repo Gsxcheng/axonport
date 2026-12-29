@@ -42,6 +42,10 @@ Choose a folder, and the AI does as it likes in there without a window. Files ou
 
 The system does not hold the network, so a held plugin can still go online. [What is held, and what is not →](docs/permissions.en.md#project-folder)
 
+## Use your other computer
+
+Hand renders, code and command-line work to another computer of yours. Install AxonPort on both and pair them once: the helper shows a code, you type it on the main computer, and press Allow on the helper. Commands run only in a folder you chose on the helper, held there by the system; commands that go online or install something ask you first on the main computer. Windows, Mac and Linux all work; a Linux machine without a screen is paired from the terminal. [How to pair, and what it holds →](docs/other-computer.en.md)
+
 ## The plugin market
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/market-en-dark.png"><img src="docs/pictures/market-en-light.png" alt="The market: where each plugin comes from, its stars and downloads, and whether we set it up" width="860"></picture>

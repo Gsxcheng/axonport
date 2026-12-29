@@ -52,7 +52,10 @@ func TestPairing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	helper.OnPairing(func(a pair.Asking) { go helper.AnswerPairing(a.ID, a.Name == "main-pc") })
+	helper.OnPairing(func(a pair.Asking) {
+		shot(t, "pairing.json", a)
+		go helper.AnswerPairing(a.ID, a.Name == "main-pc")
+	})
 	id, err := main.PairWith(context.Background(), "127.0.0.1:"+port, w.Code, here)
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +91,7 @@ func TestPairing(t *testing.T) {
 		t.Fatal(out)
 	}
 	// A download is asked about on the main computer; nobody answers here.
+	main.OnAsk(func(a *Ask) { shot(t, "ask.json", a) })
 	out = run(4, map[string]any{"tool": pair.ToolRun, "args": map[string]any{"command": "pip install requests"}})
 	if !strings.Contains(out, "Nobody answered") {
 		t.Fatal(out)
@@ -101,6 +105,19 @@ func TestPairing(t *testing.T) {
 	}
 	if len(helper.pair.book.Mains()) != 0 || len(main.pair.book.Helpers()) != 0 {
 		t.Fatal("still paired")
+	}
+}
+
+// shot writes what a window would show into SHOTS, for the pictures that the
+// job pair in test.yml takes of the real windows.
+func shot(t *testing.T, name string, v any) {
+	dir := os.Getenv("SHOTS")
+	if dir == "" {
+		return
+	}
+	b, _ := json.MarshalIndent(v, "", "  ")
+	if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+		t.Error(err)
 	}
 }
 
