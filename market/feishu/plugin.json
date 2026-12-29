@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "id": "feishu",
+  "name": "飞书 Feishu",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 用你自建的飞书应用看和写消息、多维表格、文档、日历和任务",
+    "en": "Lets the AI read and write messages, Base tables, documents, calendars and tasks in Feishu or Lark, through an app of your own"
+  },
+  "author": "Lark Technologies",
+  "homepage": "https://github.com/larksuite/lark-openapi-mcp",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@larksuiteoapi/lark-mcp@0.5.1",
+      "mcp"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "APP_ID": "${set:app_id}",
+      "APP_SECRET": "${set:app_secret}",
+      "LARK_DOMAIN": "${set:domain}",
+      "LARK_TOKEN_MODE": "tenant_access_token",
+      "LARK_TOOLS": "im.v1.chat.list,im.v1.chat.search,im.v1.chatMembers.get,im.v1.message.list,im.v1.message.create,im.v1.chat.create,bitable.v1.app.create,bitable.v1.appTable.create,bitable.v1.appTable.list,bitable.v1.appTableField.list,bitable.v1.appTableRecord.search,bitable.v1.appTableRecord.create,bitable.v1.appTableRecord.update,docx.v1.document.rawContent,drive.v1.permissionMember.create,wiki.v2.space.getNode,contact.v3.user.batchGetId,calendar.v4.calendar.primary,calendar.v4.calendarEvent.get,calendar.v4.calendarEvent.create,calendar.v4.calendarEvent.patch,calendar.v4.freebusy.list,task.v2.task.create,task.v2.task.patch,task.v2.task.addMembers,task.v2.task.addReminders"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "app_id",
+      "label": {
+        "zh": "App ID",
+        "en": "App ID"
+      },
+      "hint": {
+        "zh": "以 cli_ 开头，在飞书开放平台建一个企业自建应用就有",
+        "en": "Starts with cli_, from a custom app on the Feishu or Lark open platform"
+      },
+      "required": true
+    },
+    {
+      "key": "app_secret",
+      "label": {
+        "zh": "App Secret",
+        "en": "App Secret"
+      },
+      "hint": {
+        "zh": "和 App ID 在同一页。应用要开好权限并发布，AI 才用得了",
+        "en": "On the same page. The app needs its rights, and to be released, before the AI can use it"
+      },
+      "required": true,
+      "secret": true
+    },
+    {
+      "key": "domain",
+      "label": {
+        "zh": "地址",
+        "en": "Address"
+      },
+      "hint": {
+        "zh": "国际版 Lark 改成 https://open.larksuite.com",
+        "en": "For Lark outside China: https://open.larksuite.com"
+      },
+      "default": "https://open.feishu.cn"
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "im_v1_chat_list",
+        "im_v1_chat_search",
+        "im_v1_chatMembers_get",
+        "im_v1_message_list",
+        "bitable_v1_appTable_list",
+        "bitable_v1_appTableField_list",
+        "bitable_v1_appTableRecord_search",
+        "docx_v1_document_rawContent",
+        "wiki_v2_space_getNode",
+        "contact_v3_user_batchGetId",
+        "calendar_v4_calendar_primary",
+        "calendar_v4_calendarEvent_get",
+        "calendar_v4_freebusy_list"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "im_v1_message_create"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "用应用的名字发消息，别人马上看得到",
+        "en": "Writes in the name of the app, and others see it at once"
+      }
+    },
+    {
+      "tools": [
+        "drive_v1_permissionMember_create"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "改谁能看这个文件",
+        "en": "Changes who can see the file"
+      }
+    }
+  ]
+}

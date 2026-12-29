@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "id": "google-workspace",
+  "name": "Google Workspace",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 用你的谷歌账号：Gmail、日历、网盘、文档、表格、幻灯片、表单、任务和通讯录。先建一个自己的谷歌客户端，再登录一次",
+    "en": "Lets the AI use your Google account: Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks and Contacts. Needs a Google client of your own first, then a sign-in"
+  },
+  "author": "Taylor Wilsdon",
+  "homepage": "https://github.com/taylorwilsdon/google_workspace_mcp",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "uvx",
+    "args": [
+      "--python",
+      "3.13",
+      "--overrides=${dir}/overrides.txt",
+      "workspace-mcp==2.11.2"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "GOOGLE_OAUTH_CLIENT_ID": "${set:client_id}",
+      "GOOGLE_OAUTH_CLIENT_SECRET": "${set:client_secret}",
+      "USER_GOOGLE_EMAIL": "${set:email}",
+      "WORKSPACE_MCP_TOOLS": "${set:apps}",
+      "WORKSPACE_MCP_TOOL_TIER": "extended",
+      "WORKSPACE_MCP_READ_ONLY": "${set:read_only}",
+      "WORKSPACE_MCP_CREDENTIALS_DIR": "${data}/accounts",
+      "WORKSPACE_ATTACHMENT_DIR": "${data}/files"
+    }
+  },
+  "needs": [
+    {
+      "command": "uvx",
+      "install": {
+        "windows": "winget install --id astral-sh.uv -e",
+        "macos": "brew install uv",
+        "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "client_id",
+      "label": {
+        "zh": "客户端 ID",
+        "en": "Client ID"
+      },
+      "hint": {
+        "zh": "在谷歌云控制台建客户端时给的，以 .apps.googleusercontent.com 结尾。步骤在 AxonPort 仓库的 docs/accounts.md",
+        "en": "From the client that you make in the Google Cloud console; ends in .apps.googleusercontent.com. The steps are in docs/accounts.en.md of AxonPort"
+      },
+      "required": true
+    },
+    {
+      "key": "client_secret",
+      "label": {
+        "zh": "客户端密钥",
+        "en": "Client secret"
+      },
+      "hint": {
+        "zh": "和客户端 ID 一起给，只显示一次",
+        "en": "Shown once, together with the client ID"
+      },
+      "required": true,
+      "secret": true
+    },
+    {
+      "key": "email",
+      "label": {
+        "zh": "谷歌邮箱",
+        "en": "Google address"
+      },
+      "hint": {
+        "zh": "要让 AI 用的那个账号",
+        "en": "The account that the AI is to use"
+      },
+      "required": true
+    },
+    {
+      "key": "apps",
+      "label": {
+        "zh": "用哪几个",
+        "en": "Which apps"
+      },
+      "hint": {
+        "zh": "用英文逗号隔开，删掉不要的，工具会少一些。登录时也只要这几个的权限",
+        "en": "Separated by commas. Take out what you do not need: fewer tools, and the sign-in asks for less"
+      },
+      "default": "gmail,drive,calendar,docs,sheets,slides,forms,tasks,contacts"
+    },
+    {
+      "key": "read_only",
+      "label": {
+        "zh": "只能看",
+        "en": "Only look"
+      },
+      "hint": {
+        "zh": "填 true 就只给看，不能发、改、删，登录时也只要看的权限",
+        "en": "true: it can only look, not send, change or delete, and the sign-in asks for no more than that"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "search_gmail_messages",
+        "get_gmail_message_content",
+        "get_gmail_messages_content_batch",
+        "get_gmail_thread_content",
+        "get_gmail_attachment_content",
+        "list_gmail_labels",
+        "list_gmail_filters",
+        "list_calendars",
+        "get_events",
+        "query_freebusy",
+        "search_drive_files",
+        "get_drive_file_content",
+        "get_drive_file_download_url",
+        "list_drive_items",
+        "get_drive_shareable_link",
+        "search_docs",
+        "list_docs_in_folder",
+        "get_doc_content",
+        "get_doc_as_markdown",
+        "list_document_comments",
+        "list_spreadsheets",
+        "get_spreadsheet_info",
+        "read_sheet_values",
+        "list_sheet_tables",
+        "get_presentation",
+        "render_page_to_image",
+        "get_form",
+        "list_form_responses",
+        "list_tasks",
+        "get_task",
+        "list_contacts",
+        "get_contact",
+        "search_contacts",
+        "list_contact_groups",
+        "get_contact_group"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "send_gmail_message"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "用你的邮箱发信，发出去收不回来",
+        "en": "Sends mail from your address, which cannot be taken back"
+      }
+    },
+    {
+      "tools": [
+        "manage_gmail_filter"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "过滤规则能自动转发或删掉以后的信",
+        "en": "A filter can forward or delete later mail by itself"
+      }
+    },
+    {
+      "tools": [
+        "manage_drive_access",
+        "set_drive_file_permissions"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "改谁能看你的文件，可能让任何人都能打开",
+        "en": "Changes who can see your files, perhaps everybody"
+      }
+    },
+    {
+      "tools": [
+        "manage_event",
+        "manage_calendar"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "有客人的日程，改动会发邮件通知他们",
+        "en": "Guests of an event get mail about the change"
+      }
+    }
+  ]
+}

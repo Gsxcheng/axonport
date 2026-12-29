@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "notion",
+  "name": "Notion",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看和改你在 Notion 里分给它的页面和数据库，要先有 Notion 的密钥",
+    "en": "Lets the AI read and change the Notion pages and databases that you share with it; needs a secret from Notion"
+  },
+  "author": "Notion",
+  "homepage": "https://github.com/makenotion/notion-mcp-server",
+  "license": "MIT",
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@notionhq/notion-mcp-server@2.7.0"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "NOTION_TOKEN": "${set:token}"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "token",
+      "label": {
+        "zh": "集成密钥",
+        "en": "Integration secret"
+      },
+      "hint": {
+        "zh": "以 ntn_ 开头，在 Notion 里建一个内部集成就有，再把要用的页面分给它",
+        "en": "Starts with ntn_: make an internal integration in Notion, then share the pages with it"
+      },
+      "required": true,
+      "secret": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "API-get-user",
+        "API-get-users",
+        "API-get-self",
+        "API-post-search",
+        "API-get-block-children",
+        "API-retrieve-a-block",
+        "API-retrieve-a-page",
+        "API-retrieve-a-page-property",
+        "API-retrieve-page-markdown",
+        "API-retrieve-a-comment",
+        "API-query-data-source",
+        "API-retrieve-a-data-source",
+        "API-list-data-source-templates",
+        "API-retrieve-a-database"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "API-delete-a-block"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "删掉内容",
+        "en": "Deletes content"
+      }
+    },
+    {
+      "tools": [
+        "API-create-a-comment"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "别人看得到这条评论",
+        "en": "Others can see the comment"
+      }
+    }
+  ]
+}

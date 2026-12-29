@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "id": "playwright",
+  "name": "Playwright",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 开一个浏览器替你点网页、填表和截图，用它自己的一份登录，不碰你平时用的",
+    "en": "Lets the AI click through websites, fill in forms and take pictures in a browser with sign-ins of its own, apart from yours"
+  },
+  "author": "Microsoft",
+  "homepage": "https://github.com/microsoft/playwright-mcp",
+  "license": "Apache-2.0",
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@playwright/mcp@0.0.88"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "PLAYWRIGHT_MCP_BROWSER": "${set:browser}",
+      "PLAYWRIGHT_MCP_USER_DATA_DIR": "${data}/profile",
+      "PLAYWRIGHT_MCP_OUTPUT_DIR": "${data}/files"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "key": "browser",
+      "label": {
+        "zh": "浏览器",
+        "en": "Browser"
+      },
+      "hint": {
+        "zh": "chrome 或 msedge，要是电脑上已经装好的",
+        "en": "chrome or msedge, one that is installed already"
+      },
+      "default": "chrome"
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "browser_snapshot"
+      ],
+      "level": "allow",
+      "only": [
+        "target",
+        "depth",
+        "boxes"
+      ]
+    },
+    {
+      "tools": [
+        "browser_find"
+      ],
+      "level": "allow",
+      "only": [
+        "text",
+        "regex",
+        "maxResults"
+      ]
+    },
+    {
+      "tools": [
+        "browser_take_screenshot"
+      ],
+      "level": "allow",
+      "only": [
+        "element",
+        "target",
+        "type",
+        "fullPage",
+        "scale"
+      ]
+    },
+    {
+      "tools": [
+        "browser_console_messages"
+      ],
+      "level": "allow",
+      "only": [
+        "level",
+        "all"
+      ]
+    },
+    {
+      "tools": [
+        "browser_network_requests"
+      ],
+      "level": "allow",
+      "only": [
+        "static",
+        "filter",
+        "all"
+      ]
+    },
+    {
+      "tools": [
+        "browser_wait_for"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "browser_run_code_unsafe"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "在你电脑上运行它写的代码，能做你的账号能做的任何事",
+        "en": "Runs its code on your computer, which can do anything that your account can"
+      }
+    },
+    {
+      "tools": [
+        "browser_evaluate"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "在打开的网页里运行代码，能用你在里面的登录",
+        "en": "Runs code in the open page, with your sign-in there"
+      }
+    },
+    {
+      "tools": [
+        "browser_network_request"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "请求里可能有你在这个网站的登录凭证",
+        "en": "A request can hold what keeps you signed in to the site"
+      }
+    },
+    {
+      "tools": [
+        "browser_file_upload",
+        "browser_drop"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "把你电脑上的文件传给网站",
+        "en": "Gives a file of yours to the website"
+      }
+    }
+  ]
+}

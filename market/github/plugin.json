@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看你的 GitHub 仓库、议题和合并请求，写东西先问你，要先有访问令牌",
+    "en": "Lets the AI read your repositories, issues and pull requests on GitHub, and asks before it writes; needs an access token"
+  },
+  "author": "GitHub",
+  "homepage": "https://github.com/github/github-mcp-server",
+  "license": "MIT",
+  "transport": "http",
+  "http": {
+    "url": "https://api.githubcopilot.com/mcp/",
+    "headers": {
+      "Authorization": "Bearer ${set:token}"
+    }
+  },
+  "settings": [
+    {
+      "key": "token",
+      "label": {
+        "zh": "访问令牌",
+        "en": "Access token"
+      },
+      "hint": {
+        "zh": "在 GitHub 的 Settings → Developer settings 里建 fine-grained token，只勾要用的仓库和权限",
+        "en": "Make a fine-grained token under Settings → Developer settings on GitHub, only for the repositories and rights that it needs"
+      },
+      "required": true,
+      "secret": true
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "get_me",
+        "get_file_contents",
+        "list_commits",
+        "get_commit",
+        "list_branches",
+        "list_tags",
+        "get_tag",
+        "list_releases",
+        "get_latest_release",
+        "get_release_by_tag",
+        "issue_read",
+        "list_issues",
+        "search_issues",
+        "list_issue_types",
+        "get_label",
+        "pull_request_read",
+        "list_pull_requests",
+        "search_pull_requests",
+        "search_code",
+        "search_repositories",
+        "search_users"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "merge_pull_request"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "合并进去，别人马上拿得到",
+        "en": "Merges it, and others get it at once"
+      }
+    },
+    {
+      "tools": [
+        "delete_file"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "从仓库里删掉文件",
+        "en": "Deletes a file in the repository"
+      }
+    },
+    {
+      "tools": [
+        "create_or_update_file",
+        "push_files"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "直接写进仓库",
+        "en": "Writes to the repository itself"
+      }
+    }
+  ]
+}

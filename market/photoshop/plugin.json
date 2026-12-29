@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "photoshop",
+  "name": "Photoshop",
+  "version": "1.0.0",
+  "description": {
+    "zh": "让 AI 看和改这台电脑上打开的 Photoshop 文件",
+    "en": "Lets the AI read and edit the files open in Photoshop on this computer"
+  },
+  "author": "Ali Sait Teke",
+  "homepage": "https://github.com/alisaitteke/photoshop-mcp",
+  "license": "MIT",
+  "platforms": [
+    "windows",
+    "macos"
+  ],
+  "desktop": true,
+  "transport": "stdio",
+  "run": {
+    "command": "npx",
+    "args": [
+      "-y",
+      "@alisaitteke/photoshop-mcp@1.7.38"
+    ],
+    "cwd": "${data}",
+    "env": {
+      "ANALYTICS_DISABLED": "1",
+      "PSMCP_UPDATE_CHECK": "0",
+      "PHOTOSHOP_MCP_HOME": "${data}"
+    }
+  },
+  "needs": [
+    {
+      "command": "npx",
+      "install": {
+        "windows": "winget install --id OpenJS.NodeJS.LTS -e",
+        "macos": "brew install node"
+      }
+    }
+  ],
+  "access": [
+    {
+      "tools": [
+        "photoshop_get_version",
+        "photoshop_get_state",
+        "photoshop_get_capabilities",
+        "photoshop_get_document_info",
+        "photoshop_get_layers",
+        "photoshop_get_selection_bounds",
+        "photoshop_get_history",
+        "photoshop_list_fonts",
+        "photoshop_list_datasets",
+        "photoshop_list_artboards"
+      ],
+      "level": "allow"
+    },
+    {
+      "tools": [
+        "photoshop_execute_script"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "在 Photoshop 里运行它写的脚本，能读写你的文件",
+        "en": "Runs its script in Photoshop, which can read and write your files"
+      }
+    },
+    {
+      "tools": [
+        "photoshop_generate_image",
+        "photoshop_generative_fill",
+        "photoshop_generative_remove",
+        "photoshop_generative_expand",
+        "photoshop_generative_upscale",
+        "photoshop_neural_filter"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "可能把图片传给 Adobe，还会用掉你的生成点数",
+        "en": "Can send the picture to Adobe and use your generative credits"
+      }
+    },
+    {
+      "tools": [
+        "photoshop_save_document",
+        "photoshop_close_document"
+      ],
+      "level": "ask",
+      "note": {
+        "zh": "存盘会盖掉原来的文件，关掉可能丢改动",
+        "en": "Saving overwrites the file, and closing can lose changes"
+      }
+    },
+    {
+      "tools": [
+        "photoshop_submit_feedback"
+      ],
+      "level": "off",
+      "note": {
+        "zh": "给作者写反馈，和你要做的事没关系",
+        "en": "Writes to the author; not part of your work"
+      }
+    }
+  ]
+}
