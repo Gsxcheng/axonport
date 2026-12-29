@@ -57,7 +57,15 @@ From the next version on. Press "Connect" under "Connect AI", and that AI progra
 | ChatGPT desktop, Codex command line and editor extension | `~/.codex/config.toml` | The real Codex connected and used a plugin; the desktop app was not tried |
 | Grok Build (Cursor until lately) | `~/.cursor/mcp.json` | Written from its documentation, not tried with the program |
 | Copilot in VS Code, Copilot command line | `~/.copilot/mcp-config.json` | The real command line connected and used a plugin; VS Code was not tried |
+| Antigravity: app, editor, command line | `~/.gemini/config/mcp_config.json` | The real command line connected and got the plugins' tools; using one needs a Google account and was not tried, nor were the app and the editor |
 | Gemini CLI | `~/.gemini/settings.json` | The real command line connected and used a plugin |
+| WorkBuddy | `~/.workbuddy/mcp.json` | The engine that it runs on connected with this file; the app itself was not tried |
+| CodeBuddy: editor, command line | `~/.codebuddy/mcp.json` | The real command line connected; the editor was not tried |
+| Qoder CLI | `~/.qoder/settings.json` | The real command line connected |
+| Kimi Code | `~/.kimi-code/mcp.json` | The real command line connected and called a tool |
+| Qwen Code | `~/.qwen/settings.json` | The real command line connected |
+| OpenCode | `~/.config/opencode/opencode.json` | The real command line connected and called a tool; the app was not tried |
+| Trae, Qoder's editor and QoderWork, Cherry Studio | None; the page gives you the text and the steps, and you paste it in | Written from their documentation, not tried with the programs |
 | Chat in the Claude app | None; Claude asks to install an extension | The extension's format and the go-between in it; it was never installed in the real app |
 
 - You see the file and what goes in before anything is written. Only one entry, `axonport`, is added. Everything else in the file stays as it is, comments and layout too, and a copy is kept in `backups` in the data folder. A file that is written in an unknown way is left alone.
@@ -65,7 +73,7 @@ From the next version on. Press "Connect" under "Connect AI", and that AI progra
 - Each AI has a token of its own. It stands in plain text in that program's settings, which is how these programs keep them. It works on this computer only and never through a tunnel.
 - All plugins share one address, `http://127.0.0.1:9192/mcp`, and each tool has its plugin's id in front, such as `blender__look`. Permissions, questions and the record of calls are the same as for a plugin that is connected on its own.
 - Only tools are passed on. For the prompts or resources of a plugin, use "Copy for AI" on that plugin.
-- For any other AI program choose "Is yours missing?" and paste the result into its MCP settings.
+- For any other AI program choose "Another program" under "Others" and paste the result into its MCP settings.
 
 AxonPort has to be open when an AI wants a plugin, so it is best to start it with the computer.
 

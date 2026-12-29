@@ -113,6 +113,12 @@ func TestPrograms(t *testing.T) {
 				}
 				continue
 			}
+			if p.Paste {
+				if p.File(at) != "" || !strings.Contains(p.Entry("u", token), group) {
+					t.Error(p.ID)
+				}
+				continue
+			}
 			file, backup := p.File(at), filepath.Join(at.Home, "b", "x")
 			os.MkdirAll(filepath.Dir(file), 0o755)
 			was := "{\n  \"mine\": 1\n}\n"
@@ -159,6 +165,60 @@ func TestPrograms(t *testing.T) {
 			if l, _ := os.ReadDir(filepath.Dir(file)); len(l) > 3 {
 				t.Errorf("%s: files are left over: %v", p.ID, l)
 			}
+		}
+	}
+}
+
+// OpenCode has its servers one level deeper.
+func TestDeeper(t *testing.T) {
+	const in = "mcp/servers"
+	entry := map[string]string{"url": "u"}
+	for was, want := range map[string]string{
+		"":                      "{\n  \"mcp\": {\n    \"servers\": {\n      \"axonport\": {\n        \"url\": \"u\"\n      }\n    }\n  }\n}\n",
+		"{\n  \"mcp\": null\n}": "{\n  \"mcp\": {\n    \"servers\": {\n      \"axonport\": {\n        \"url\": \"u\"\n      }\n    }\n  }\n}",
+		// one that somebody wrote the old way
+		"{\n  // mine\n  \"mcp\": {\n    \"x\": {\"type\": \"local\"}\n  }\n}\n": "{\n  // mine\n  \"mcp\": {\n    \"x\": {\"type\": \"local\"},\n    \"servers\": {\n      \"axonport\": {\n        \"url\": \"u\"\n      }\n    }\n  }\n}\n",
+		"{\n  \"mcp\": {\n    \"servers\": {\n      \"x\": {}\n    }\n  }\n}\n":  "{\n  \"mcp\": {\n    \"servers\": {\n      \"x\": {},\n      \"axonport\": {\n        \"url\": \"u\"\n      }\n    }\n  }\n}\n",
+	} {
+		got, err := putJSON([]byte(was), in, "axonport", entry)
+		if err != nil || string(got) != want {
+			t.Errorf("%v\n got %q\nwant %q", err, got, want)
+			continue
+		}
+		if now, err := getJSON(got, in, "axonport"); err != nil || !strings.Contains(string(now), `"u"`) {
+			t.Errorf("%q %v", now, err)
+		}
+		back, err := cutJSON(got, in, "axonport")
+		if now, _ := getJSON(back, in, "axonport"); err != nil || now != nil {
+			t.Errorf("%v %q", err, back)
+		}
+	}
+	for _, bad := range []string{`{"mcp": []}`, `{"mcp": {"servers": 1}}`} {
+		if got, err := putJSON([]byte(bad), in, "axonport", entry); err == nil {
+			t.Errorf("%q was changed to %q", bad, got)
+		}
+	}
+}
+
+// Google keeps two programs in one folder.
+func TestGoogle(t *testing.T) {
+	for mine, other := range map[string]string{"antigravity": "gemini", "gemini": "antigravity"} {
+		at := place(t, "windows")
+		at.Env = func(string) string { return "" }
+		sign := map[string]string{"antigravity": "antigravity-cli", "gemini": "installation_id"}[mine]
+		os.MkdirAll(filepath.Join(at.Home, ".gemini", sign), 0o755)
+		if !Find(mine).Found(at) || Find(other).Found(at) {
+			t.Error(mine)
+		}
+		// Antigravity makes its file empty.
+		file := Find(mine).File(at)
+		os.MkdirAll(filepath.Dir(file), 0o755)
+		os.WriteFile(file, nil, 0o600)
+		if err := Find(mine).Connect(at, "u", token, ""); err != nil {
+			t.Error(mine, err)
+		}
+		if now, err := Find(mine).Now(at); err != nil || !strings.Contains(now, token) {
+			t.Error(mine, now, err)
 		}
 	}
 }

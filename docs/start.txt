@@ -5,7 +5,7 @@ https://github.com/Gsxcheng/axonport
 
 1. 把整个文件夹解压到固定的位置，比如 D:\axonport，不要在压缩包里直接双击。
 2. 双击 axonport.exe。程序没有代码签名，Windows 可能会拦一下：点「更多信息」，再点「仍要运行」。
-3. 浏览器里会打开管理页面。点「连上」连你的 AI，它会先给你看要改什么；列表里没有的，点「没看到你的 AI？」。
+3. 浏览器里会打开管理页面。点「连上」连你的 AI，它会先给你看要改什么；上面没有的，在「其他 Agent」里点「别的软件」。
 4. 开一个插件，核对要运行的命令，确认。再对你的 AI 说句话试试，页面上亮绿灯就是通了。
 5. 以后它待在任务栏右下角的托盘里，点图标打开页面，右键退出。
 
@@ -17,7 +17,7 @@ English
 
 1. Unpack the whole folder to a place where it stays, such as D:\axonport. Do not start it from inside the archive.
 2. Double-click axonport.exe. It has no code signature, so Windows may stop it: choose "More info", then "Run anyway".
-3. The management page opens in your browser. Press "Connect" for your AI; you see first what that changes. If it is not listed, choose "Is yours missing?".
+3. The management page opens in your browser. Press "Connect" for your AI; you see first what that changes. If it is not listed, choose "Another program" under "Others".
 4. Turn on a plugin, check the command that it runs, and agree. Then say something to your AI: a green light on the page shows that it works.
 5. From then on it stays in the tray. Click the icon for the page, right-click it to quit.
 

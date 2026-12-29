@@ -57,7 +57,15 @@
 | ChatGPT 桌面版、Codex 命令行和编辑器插件 | `~/.codex/config.toml` | 真的 Codex 连上，用过插件；桌面版没试 |
 | Grok Build（原来的 Cursor） | `~/.cursor/mcp.json` | 照官方说明写的，没试过真的软件 |
 | VS Code 里的 Copilot、Copilot 命令行 | `~/.copilot/mcp-config.json` | 真的命令行连上，用过插件；VS Code 没试 |
+| 反重力 Antigravity：桌面版、编辑器、命令行 | `~/.gemini/config/mcp_config.json` | 真的命令行连上，拿到了插件的工具；要登录谷歌账号才能用，没试；桌面版和编辑器也没试 |
 | Gemini CLI | `~/.gemini/settings.json` | 真的命令行连上，用过插件 |
+| WorkBuddy | `~/.workbuddy/mcp.json` | 它底下跑的程序读这个文件连上了；WorkBuddy 软件本身没装过 |
+| CodeBuddy：编辑器、命令行 | `~/.codebuddy/mcp.json` | 真的命令行连上；编辑器没试 |
+| Qoder 命令行 | `~/.qoder/settings.json` | 真的命令行连上 |
+| Kimi Code | `~/.kimi-code/mcp.json` | 真的命令行连上，调用过工具 |
+| Qwen Code | `~/.qwen/settings.json` | 真的命令行连上 |
+| OpenCode | `~/.config/opencode/opencode.json` | 真的命令行连上，调用过工具；桌面版没试 |
+| Trae、Qoder 编辑器和 QoderWork、Cherry Studio | 不改文件，页面给你内容和步骤，自己粘贴 | 照官方说明写的，没试过真的软件 |
 | Claude 桌面版的聊天 | 不改文件，Claude 自己弹窗装一个扩展 | 扩展的格式和里面的转接程序试过，没在真的 Claude 里装过 |
 
 - 先给你看要改哪个文件、加什么，你点了才写。只加一段 `axonport`，文件里别的内容、注释和格式都不动；改之前在数据文件夹的 `backups` 里留一份。文件的写法不认识，就不动它。
@@ -65,7 +73,7 @@
 - 每个 AI 有自己的 token，明文写在它自己的设置文件里，那些软件都是这么存的。这种 token 只在这台电脑上管用，从隧道进来的不认。
 - 所有插件合在一个地址 `http://127.0.0.1:9192/mcp`，工具名前面带插件的代号，比如 `blender__look`。权限、弹窗和「调用记录」都和单独连一个插件时一样。
 - 只传工具。要用某个插件的提示词或资源，还是到那个插件里点「复制给 AI 用」。
-- 别的 AI 软件：点「没看到你的 AI？」，把连接信息粘贴到它的 MCP 设置里。
+- 别的 AI 软件：在「其他 Agent」里点「别的软件」，把连接信息粘贴到它的 MCP 设置里。
 
 AI 要用插件时，AxonPort 得开着，所以最好勾上「开机自动启动」。
 

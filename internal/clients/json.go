@@ -175,12 +175,8 @@ func getJSON(b []byte, group, name string) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := o.find(group)
-	if g == nil || string(b[g.val:g.end]) == "null" {
-		return nil, nil
-	}
-	in, err := readObject(b, g.val)
-	if err != nil {
+	in, rest, _, err := down(b, o, group)
+	if err != nil || len(rest) > 0 {
 		return nil, err
 	}
 	e := in.find(name)
@@ -192,6 +188,26 @@ func getJSON(b []byte, group, name string) (json.RawMessage, error) {
 		return nil, err
 	}
 	return v, nil
+}
+
+// down goes into the objects that group names, such as "mcp/servers". What is
+// not there it returns in rest. If null stands there, null is the member.
+func down(b []byte, o object, group string) (in object, rest []string, null *member, err error) {
+	rest = strings.Split(group, "/")
+	for len(rest) > 0 {
+		g := o.find(rest[0])
+		if g == nil {
+			return o, rest, nil, nil
+		}
+		if string(b[g.val:g.end]) == "null" {
+			return o, rest, g, nil
+		}
+		if o, err = readObject(b, g.val); err != nil {
+			return o, rest, nil, err
+		}
+		rest = rest[1:]
+	}
+	return o, nil, nil, nil
 }
 
 func blank(b []byte) bool { return len(bytes.TrimSpace(bytes.TrimPrefix(b, bom))) == 0 }
@@ -229,23 +245,26 @@ func putJSON(b []byte, group, name string, entry any) ([]byte, error) {
 		e.Encode(v)
 		return strings.ReplaceAll(strings.TrimSpace(out.String()), "\n", nl)
 	}
+	in, rest, null, err := down(b, o, group)
+	if err != nil {
+		return nil, err
+	}
+	deep := strings.Count(group, "/") + 1 - len(rest) // how far down in is
 	var out []byte
-	g := o.find(group)
-	switch {
-	case g == nil:
-		out = add(b, o, group, text(map[string]any{name: entry}, 1), unit, "", nl)
-	case string(b[g.val:g.end]) == "null":
-		out = slices.Concat(b[:g.val], []byte(text(map[string]any{name: entry}, 1)), b[g.end:])
-	default:
-		in, err := readObject(b, g.val)
-		if err != nil {
-			return nil, err
+	if len(rest) > 0 {
+		v := map[string]any{name: entry}
+		for _, g := range slices.Backward(rest[1:]) {
+			v = map[string]any{g: v}
 		}
-		if e := in.find(name); e != nil {
-			out = slices.Concat(b[:e.val], []byte(text(entry, 2)), b[e.end:])
+		if null != nil {
+			out = slices.Concat(b[:null.val], []byte(text(v, deep+1)), b[null.end:])
 		} else {
-			out = add(b, in, name, text(entry, 2), unit+unit, unit, nl)
+			out = add(b, in, rest[0], text(v, deep+1), strings.Repeat(unit, deep+1), strings.Repeat(unit, deep), nl)
 		}
+	} else if e := in.find(name); e != nil {
+		out = slices.Concat(b[:e.val], []byte(text(entry, deep+1)), b[e.end:])
+	} else {
+		out = add(b, in, name, text(entry, deep+1), strings.Repeat(unit, deep+1), strings.Repeat(unit, deep), nl)
 	}
 	return out, sameBut(b, out, group, name)
 }
@@ -279,13 +298,12 @@ func cutJSON(b []byte, group, name string) ([]byte, error) {
 	}
 	out := b
 	for {
-		g := o.find(group)
-		if g == nil {
-			return out, nil
-		}
-		in, err := readObject(out, g.val)
+		in, rest, _, err := down(out, o, group)
 		if err != nil {
 			return nil, err
+		}
+		if len(rest) > 0 {
+			return out, nil
 		}
 		i := slices.IndexFunc(in.members, func(m member) bool { return m.key == name })
 		if i < 0 {
@@ -367,12 +385,7 @@ func sameBut(was, now []byte, group, name string) error {
 		if err := d.Decode(&v); err != nil {
 			return nil, err
 		}
-		if g, ok := v[group].(map[string]any); ok {
-			delete(g, name)
-		}
-		if g, ok := v[group].(map[string]any); !ok && v[group] == nil || ok && len(g) == 0 {
-			delete(v, group)
-		}
+		drop(v, append(strings.Split(group, "/"), name))
 		return v, nil
 	}
 	a, err := read(was)
@@ -387,4 +400,16 @@ func sameBut(was, now []byte, group, name string) error {
 		return errors.New("something else would have changed")
 	}
 	return nil
+}
+
+// drop takes what path names out of v, and the objects that are empty then.
+func drop(v map[string]any, path []string) {
+	if g, ok := v[path[0]].(map[string]any); ok && len(path) > 1 {
+		if drop(g, path[1:]); len(g) > 0 {
+			return
+		}
+	} else if len(path) > 1 && v[path[0]] != nil {
+		return
+	}
+	delete(v, path[0])
 }

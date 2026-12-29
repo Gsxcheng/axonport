@@ -363,7 +363,7 @@ func (h *Hub) place() clients.Place {
 func (h *Hub) entry(p *clients.Program) (string, error) {
 	at := h.place()
 	info, err := os.Stat(p.File(at))
-	if p.Bundle || err != nil {
+	if p.File(at) == "" || err != nil {
 		return "", nil
 	}
 	h.places.mu.Lock()
@@ -385,6 +385,7 @@ type AIView struct {
 	Name   string `json:"name"`
 	Known  bool   `json:"known"`  // one of clients.Programs
 	Bundle bool   `json:"bundle"` // it asks its user itself
+	Paste  bool   `json:"paste"`  // its user pastes it in
 	Found  bool   `json:"found"`
 	On     bool   `json:"on"`
 	Lost   bool   `json:"lost,omitempty"` // it was connected, and its settings no longer say so
@@ -411,11 +412,11 @@ func (h *Hub) AIs() []AIView {
 	out := []AIView{}
 	for i := range clients.Programs {
 		p := &clients.Programs[i]
-		v := AIView{ID: p.ID, Name: p.Name, Known: true, Bundle: p.Bundle, Found: p.Found(at)}
+		v := AIView{ID: p.ID, Name: p.Name, Known: true, Bundle: p.Bundle, Paste: p.Paste, Found: p.Found(at)}
 		if j := slices.IndexFunc(list, func(a AI) bool { return a.Client == p.ID }); j >= 0 {
 			v = fill(v, list[j])
 			v.Found = true
-			if !p.Bundle {
+			if !p.Bundle && !p.Paste {
 				token, _ := h.store.ConnToken(everyone, list[j].ID)
 				if now, err := h.entry(p); err == nil && !(strings.Contains(now, token) && strings.Contains(now, `"`+url+`"`)) {
 					v.On, v.Lost = false, true
@@ -446,7 +447,7 @@ func (h *Hub) PlanAI(id string) (*Plan, error) {
 	if p == nil {
 		return nil, errNoClient
 	}
-	if p.Bundle {
+	if p.Bundle || p.Paste {
 		return &Plan{}, nil
 	}
 	now, err := h.entry(p)
@@ -485,7 +486,7 @@ func (h *Hub) ConnectAI(id string) (open string, err error) {
 		if b, err = clients.Bundle(h.address(), token); err == nil {
 			open, err = h.handOut(b)
 		}
-	} else {
+	} else if !p.Paste {
 		err = p.Connect(h.place(), h.address(), token, h.backup(p))
 	}
 	if err != nil {
@@ -534,13 +535,24 @@ func (h *Hub) NewAI(name string) (id, text string, err error) {
 	return a.ID, clients.Common(h.address(), token), nil
 }
 
-// PasteAI gives the same text again.
+// PasteAI gives the text for a program that its user has to paste it into. id
+// is that of the program or of the connection.
 func (h *Hub) PasteAI(id string) (string, error) {
+	text := clients.Common
+	if p := clients.Find(id); p != nil {
+		if !p.Paste {
+			return "", errNoClient
+		}
+		text = p.Entry
+		if i := slices.IndexFunc(h.store.AIs(), func(a AI) bool { return a.Client == id }); i >= 0 {
+			id = h.store.AIs()[i].ID
+		}
+	}
 	token, err := h.store.ConnToken(everyone, id)
 	if err != nil {
 		return "", err
 	}
-	return clients.Common(h.address(), token), nil
+	return text(h.address(), token), nil
 }
 
 // DisconnectAI ends a connection: the token stops working at once, and the
@@ -556,7 +568,7 @@ func (h *Hub) DisconnectAI(id string) error {
 		return err
 	}
 	h.Log.Print("disconnected: " + a.Name)
-	if p := clients.Find(a.Client); p != nil && !p.Bundle {
+	if p := clients.Find(a.Client); p != nil && !p.Bundle && !p.Paste {
 		if err := p.Disconnect(h.place(), token, h.backup(p)); err != nil {
 			h.Log.Print(a.Name + ": " + err.Error())
 			return plugin.NewProblem("已经断开，它连不上了。只是它设置文件里那一段没能删掉，可以自己删。",

@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,13 +30,13 @@ func TestRealAIs(t *testing.T) {
 	home := filepath.Join(r.dir, "home")
 	r.h.places.at = &clients.Place{System: runtime.GOOS, Home: home, Env: func(string) string { return "" }}
 	r.h.SetMCP(strings.TrimPrefix(r.srv.URL, "http://"), "")
-	for _, d := range []string{".claude", ".codex", ".gemini", ".copilot"} {
+	for _, d := range []string{".claude", ".codex", ".gemini", ".copilot", ".kimi-code"} {
 		os.MkdirAll(filepath.Join(home, d), 0o755)
 	}
 	r.add("a", nil)
 	r.start("a")
 	r.wait("a", Running)
-	env := append(os.Environ(), "HOME="+home, "USERPROFILE="+home, "GEMINI_CLI_TRUST_WORKSPACE=true", "DISABLE_AUTOUPDATER=1", "NO_PROXY=127.0.0.1,localhost")
+	env := append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"), "USERPROFILE="+home, "GEMINI_CLI_TRUST_WORKSPACE=true", "DISABLE_AUTOUPDATER=1", "NO_PROXY=127.0.0.1,localhost")
 	command := func(t *testing.T, name string, args ...string) *exec.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		t.Cleanup(cancel)
@@ -75,21 +77,31 @@ func TestRealAIs(t *testing.T) {
 		}
 	}
 
-	t.Run("claude-code", func(t *testing.T) {
-		r.connect("claude-code")
-		out, err := command(t, "claude", "mcp", "list").CombinedOutput()
-		if err != nil || !strings.Contains(string(out), "Connected") {
-			t.Errorf("%v\n%s", err, out)
-		}
-		came(t, "claude-code", string(out))
-	})
-	t.Run("gemini", func(t *testing.T) {
-		r.connect("gemini")
-		out, err := command(t, "gemini", "mcp", "list").CombinedOutput()
-		if err != nil || !strings.Contains(string(out), "Connected") {
-			t.Errorf("%v\n%s", err, out)
-		}
-		came(t, "gemini", string(out))
+	// These say themselves whether they reach their servers.
+	for id, c := range map[string][]string{
+		"claude-code": {"claude"}, "gemini": {"gemini"}, "qwen": {"qwen"}, "qoder-cli": {"qodercli"}, "opencode": {"opencode"}, "codebuddy": {"codebuddy"},
+		// Not the app, but its folder and the engine that it runs on.
+		"workbuddy": {"codebuddy", "CODEBUDDY_CONFIG_DIR=" + filepath.Join(home, ".workbuddy")},
+	} {
+		t.Run(id, func(t *testing.T) {
+			r.connect(id)
+			c1 := command(t, c[0], "mcp", "list")
+			c1.Env = append(c1.Env, c[1:]...)
+			out, err := c1.CombinedOutput()
+			if err != nil || !strings.Contains(strings.ToLower(string(out)), "connected") {
+				t.Errorf("%v\n%s", err, out)
+			}
+			came(t, id, string(out))
+		})
+	}
+	t.Run("kimi", func(t *testing.T) {
+		r.connect("kimi")
+		// It wants a model before it starts. This one says no at once.
+		no := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(400) }))
+		defer no.Close()
+		os.WriteFile(filepath.Join(home, ".kimi-code", "config.toml"), []byte("default_model = \"m\"\n[providers.\"p\"]\ntype = \"openai\"\nbase_url = \""+no.URL+"\"\napi_key = \"x\"\n[models.\"m\"]\nprovider = \"p\"\nmodel = \"m\"\nmax_context_size = 100000\n"), 0o600)
+		out, _ := command(t, "kimi", "-p", "hello").CombinedOutput()
+		came(t, "kimi", string(out))
 	})
 	t.Run("copilot", func(t *testing.T) {
 		r.connect("copilot")
@@ -124,6 +136,34 @@ func TestRealAIs(t *testing.T) {
 			t.Error(got)
 		}
 		came(t, "codex", got)
+	})
+	// Without a Google account it only comes for the list of tools, and then
+	// ends. It has a job of its own in test.yml.
+	t.Run("antigravity", func(t *testing.T) {
+		if _, err := exec.LookPath("agy"); err != nil && os.Getenv("AIS") != "antigravity" {
+			t.Skip(err)
+		}
+		r.connect("antigravity")
+		lists := func(id string) {
+			t.Helper()
+			out, _ := command(t, "agy", "-p", "hello", "--print-timeout", "15s").CombinedOutput()
+			came(t, id, string(out))
+			if l, _ := filepath.Glob(filepath.Join(home, ".gemini", "antigravity-cli", "mcp", "axonport", "a__echo.json")); len(l) != 1 {
+				t.Errorf("it does not know the tools\n%s", out)
+			}
+			os.RemoveAll(filepath.Join(home, ".gemini", "antigravity-cli", "mcp"))
+		}
+		lists("antigravity")
+		// It also takes what the page gives for programs that are not listed.
+		if err := r.h.DisconnectAI("antigravity"); err != nil {
+			t.Fatal(err)
+		}
+		id, text, err := r.h.NewAI("pasted")
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(clients.Find("antigravity").File(r.h.place()), []byte(text), 0o600)
+		lists(id)
 	})
 	// Not the Claude app itself, but what it runs.
 	t.Run("claude-desktop", func(t *testing.T) {

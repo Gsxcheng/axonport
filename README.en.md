@@ -70,7 +70,7 @@ What is not there can be added as a command, such as `uvx some-mcp==1.2.3`. Plug
 2. Turn on a plugin under "Built in", or install one under "Discover". The first time you see the command that it runs, and it starts when you agree.
 3. Press "Copy for AI" and paste the result into the MCP settings of your AI program.
 
-From the next version on, the page walks you through it the first time: press "Connect", and Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Gemini CLI or the Claude app on this computer can use every plugin that is on, also later ones, with nothing to paste. [What that changes →](docs/reference.en.md#connecting-an-ai)
+From the next version on, the page walks you through it the first time: press "Connect", and Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Antigravity, WorkBuddy, CodeBuddy, Qoder CLI, Kimi Code, Qwen Code, OpenCode, Gemini CLI or the Claude app on this computer can use every plugin that is on, also later ones, with nothing to paste. [What that changes →](docs/reference.en.md#connecting-an-ai)
 
 The icon in the tray or menu bar opens the page again. To reach it from elsewhere, see [how to connect a tunnel](docs/reference.en.md#reaching-it-from-outside).
 

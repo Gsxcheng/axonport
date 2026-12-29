@@ -292,3 +292,29 @@ func TestConnectingPrograms(t *testing.T) {
 		t.Error("the token is in the configuration")
 	}
 }
+
+func TestPastingPrograms(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.at(".trae")
+	if v := r.ai("trae"); !v.Found || !v.Paste || v.On {
+		t.Errorf("%+v", v)
+	}
+	if _, err := r.h.PasteAI("trae"); err == nil {
+		t.Error("there is something to paste before it is connected")
+	}
+	token := r.connect("trae")
+	text, err := r.h.PasteAI("trae")
+	if err != nil || !strings.Contains(text, token) || !strings.Contains(text, r.srv.URL+"/mcp") {
+		t.Errorf("%s %v", text, err)
+	}
+	if v := r.ai("trae"); !v.On || v.Lost {
+		t.Errorf("%+v", v)
+	}
+	if _, err := r.h.PasteAI("codex"); err == nil {
+		t.Error("Codex takes no pasted text")
+	}
+	if err := r.h.DisconnectAI("trae"); err != nil || r.ai("trae").On {
+		t.Error(err)
+	}
+}

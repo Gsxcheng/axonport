@@ -7,12 +7,12 @@ The page shows the part of a version in the language of its reader, so write bot
 
 ### 中文
 - 第一次打开有引导页：连上你的 AI，开一个插件，对它说句话，亮绿灯就是通了。
-- 一键连上这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、Gemini CLI 和 Claude 桌面版，不用自己粘贴。改它们的设置之前先给你看加什么，还会留一份备份，点「断开」就拿掉。
+- 一键连上这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、反重力 Antigravity、WorkBuddy、CodeBuddy、Qoder 命令行、Kimi Code、Qwen Code、OpenCode、Gemini CLI 和 Claude 桌面版，不用自己粘贴。Trae、Qoder 编辑器和 Cherry Studio 要粘贴一下，页面会告诉你粘贴到哪。改它们的设置之前先给你看加什么，还会留一份备份，点「断开」就拿掉。
 - 一个 AI 只连一次，就能用所有开着的插件，以后加的也算。每个 AI 用自己的 token，只在这台电脑上管用。
 
 ### English
 - A guide for the first time: connect your AI, turn on a plugin, say something to it, and a green light shows that it works.
-- One click connects Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Gemini CLI and the Claude app on this computer, with nothing to paste. You see what is added to their settings first, a copy is kept, and "Disconnect" takes it out again.
+- One click connects Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Antigravity, WorkBuddy, CodeBuddy, Qoder CLI, Kimi Code, Qwen Code, OpenCode, Gemini CLI and the Claude app on this computer, with nothing to paste. Trae, Qoder's editor and Cherry Studio take one paste, and the page says where. You see what is added to their settings first, a copy is kept, and "Disconnect" takes it out again.
 - An AI is connected once for every plugin that is on, also those that you add later. Each has a token of its own that works on this computer only.
 
 ## 0.9.0

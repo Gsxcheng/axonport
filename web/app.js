@@ -777,7 +777,7 @@ function render(force) {
   renderAsks();
   const main = document.getElementById("view"), changed = next !== view;
   view = next;
-  main.className = name === "builtin" || name === "market" || (name === "plugins" && !id) ? "wide1" : "";
+  main.className = name === "builtin" || name === "market" || name === "ai" || (name === "plugins" && !id) ? "wide1" : "";
   if (LIVE.includes(name)) return live(main, changed || force, () => name === "ai" ? aiPage() : id ? pluginPage(state.plugins.find(p => p.id === id)) : name === "access" ? accessPage() : name === "builtin" ? builtinPage() : pluginsPage());
   if (name === "calls") {
     if (changed) main.replaceChildren(head(T.record), h("section.box.pad", null, h("p.quiet.lead", null, T.recordText), h("div", { id: "calls" })));

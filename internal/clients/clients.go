@@ -37,25 +37,46 @@ type Program struct {
 	// Bundle says that the program takes no entry in a file. It opens a file
 	// of ours and asks its user.
 	Bundle bool
+	// Paste says that its user has to paste the entry in, because its maker
+	// does not say where it is kept.
+	Paste bool
 
 	file  func(Place) string   // that holds its servers
 	signs func(Place) []string // any of these means that the program is here
 	entry func(url, token string) any
 	toml  bool
+	in    string // the object of the file that holds the entries, if not group
 }
 
 const group = "mcpServers"
+
+func (p *Program) group() string {
+	if p.in != "" {
+		return p.in
+	}
+	return group
+}
 
 func bearer(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
 }
 
+// A question to the user may take two minutes and a render longer, so the
+// programs that would give up early are told to wait for ten.
 type httpEntry struct {
-	Tools   []string          `json:"tools,omitempty"`
-	Type    string            `json:"type,omitempty"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
+	Tools       []string          `json:"tools,omitempty"`
+	Type        string            `json:"type,omitempty"`
+	URL         string            `json:"url"`
+	Headers     map[string]string `json:"headers"`
+	Timeout     int               `json:"timeout,omitempty"`
+	ToolTimeout int               `json:"toolTimeoutMs,omitempty"`
 }
+
+func streamable(kind string) func(url, token string) any {
+	return func(url, token string) any { return httpEntry{Type: kind, URL: url, Headers: bearer(token)} }
+}
+
+func isThere(path string) bool { _, err := os.Stat(path); return err == nil }
 
 // under gives a path below a folder that an environment variable may move.
 func under(env string, def ...string) func(Place, ...string) string {
@@ -77,6 +98,12 @@ var (
 	cursorDir  = under("", ".cursor")
 	copilotDir = under("COPILOT_HOME", ".copilot")
 	geminiDir  = under("", ".gemini")
+	workDir    = under("WORKBUDDY_CONFIG_DIR", ".workbuddy")
+	buddyDir   = under("CODEBUDDY_CONFIG_DIR", ".codebuddy")
+	qoderDir   = under("", ".qoder")
+	kimiDir    = under("KIMI_CODE_HOME", ".kimi-code")
+	qwenDir    = under("", ".qwen")
+	xdgDir     = under("XDG_CONFIG_HOME", ".config") // on Windows too
 )
 
 // roaming and local are where programs keep their data.
@@ -110,8 +137,17 @@ func (p Place) local(more ...string) string {
 //	https://learn.chatgpt.com/docs/extend/mcp (the desktop app, the command line and the editors share it)
 //	https://docs.grok.com/build/agents-window/mcp (Cursor until November 2026)
 //	https://code.visualstudio.com/docs/agents/reference/mcp-configuration
+//	https://antigravity.google/docs/ide-mcp (the app, the editor and the command line share it)
 //	https://geminicli.com/docs/tools/mcp-server
 //	https://claude.com/docs/connectors/building/mcpb
+//	https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/MCP-Guide
+//	https://www.tencentcloud.com/document/product/1256/77286 (CodeBuddy's editor)
+//	https://www.workbuddy.ai/docs/cli/mcp (and its command line)
+//	https://docs.qoder.com/cli/mcp-reference
+//	https://docs.qoder.com/user-guide/chat/model-context-protocol
+//	https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html
+//	https://qwenlm.github.io/qwen-code-docs/zh/users/features/mcp/
+//	https://opencode.ai/docs/mcp-servers.md
 var Programs = []Program{
 	{ID: "claude-code", Name: "Claude Code",
 		file: func(p Place) string {
@@ -125,6 +161,24 @@ var Programs = []Program{
 	{ID: "codex", Name: "ChatGPT / Codex", toml: true,
 		file:  func(p Place) string { return codexDir(p, "config.toml") },
 		signs: func(p Place) []string { return []string{codexDir(p)} }},
+	// Its folder lies inside the one of Gemini CLI: neither means the other.
+	{ID: "antigravity", Name: "Antigravity",
+		file: func(p Place) string { return geminiDir(p, "config", "mcp_config.json") },
+		signs: func(p Place) []string {
+			return []string{geminiDir(p, "antigravity*"), geminiDir(p, "config", "mcp_config.json"), filepath.Join(p.Home, ".antigravity*")}
+		},
+		entry: func(url, token string) any {
+			return struct {
+				URL     string            `json:"serverUrl"`
+				Headers map[string]string `json:"headers"`
+				Timeout int               `json:"timeoutSeconds"` // else a call ends after three minutes
+			}{url, bearer(token), 600}
+		}},
+	// It runs on the engine of CodeBuddy's command line.
+	{ID: "workbuddy", Name: "WorkBuddy",
+		file:  func(p Place) string { return workDir(p, "mcp.json") },
+		signs: func(p Place) []string { return []string{workDir(p)} },
+		entry: streamable("streamableHttp")},
 	{ID: "cursor", Name: "Grok Build",
 		file:  func(p Place) string { return cursorDir(p, "mcp.json") },
 		signs: func(p Place) []string { return []string{cursorDir(p)} },
@@ -140,12 +194,7 @@ var Programs = []Program{
 		signs: func(p Place) []string {
 			return []string{geminiDir(p, "settings.json"), geminiDir(p, "installation_id")}
 		},
-		entry: func(url, token string) any {
-			return struct {
-				URL     string            `json:"httpUrl"`
-				Headers map[string]string `json:"headers"`
-			}{url, bearer(token)}
-		}},
+		entry: httpURL},
 	{ID: "claude-desktop", Name: "Claude Desktop", Bundle: true,
 		signs: func(p Place) []string {
 			switch p.System {
@@ -156,6 +205,69 @@ var Programs = []Program{
 			}
 			return nil // it runs on these two only
 		}},
+	{ID: "codebuddy", Name: "CodeBuddy",
+		file: func(p Place) string {
+			// The editor reads mcp.json, and so does the command line unless
+			// there is a .mcp.json.
+			if f := buddyDir(p, ".mcp.json"); isThere(f) && !isThere(buddyDir(p, "mcp.json")) {
+				return f
+			}
+			return buddyDir(p, "mcp.json")
+		},
+		signs: func(p Place) []string { return []string{buddyDir(p)} },
+		entry: streamable("streamableHttp")},
+	{ID: "trae", Name: "Trae", Paste: true,
+		signs: func(p Place) []string {
+			return []string{p.roaming("Trae*"), p.roaming("TRAE*"), filepath.Join(p.Home, ".trae*")}
+		},
+		entry: streamable("")},
+	{ID: "qoder", Name: "Qoder", Paste: true, // its editor and QoderWork
+		signs: func(p Place) []string { return []string{p.roaming("Qoder*")} },
+		entry: streamable("streamable-http")},
+	{ID: "qoder-cli", Name: "Qoder CLI",
+		file:  func(p Place) string { return qoderDir(p, "settings.json") },
+		signs: func(p Place) []string { return []string{qoderDir(p, "settings.json"), qoderDir(p, ".auth")} },
+		entry: func(url, token string) any {
+			return httpEntry{Type: "http", URL: url, Headers: bearer(token), Timeout: 600_000}
+		}},
+	{ID: "kimi", Name: "Kimi Code",
+		file:  func(p Place) string { return kimiDir(p, "mcp.json") },
+		signs: func(p Place) []string { return []string{kimiDir(p)} },
+		entry: func(url, token string) any {
+			return httpEntry{URL: url, Headers: bearer(token), ToolTimeout: 600_000}
+		}},
+	{ID: "qwen", Name: "Qwen Code",
+		file:  func(p Place) string { return qwenDir(p, "settings.json") },
+		signs: func(p Place) []string { return []string{qwenDir(p)} },
+		entry: httpURL},
+	{ID: "opencode", Name: "OpenCode", in: "mcp/servers",
+		file: func(p Place) string {
+			if f := xdgDir(p, "opencode", "opencode.jsonc"); isThere(f) {
+				return f
+			}
+			return xdgDir(p, "opencode", "opencode.json")
+		},
+		signs: func(p Place) []string { return []string{xdgDir(p, "opencode")} },
+		entry: func(url, token string) any {
+			return struct {
+				Type    string            `json:"type"`
+				URL     string            `json:"url"`
+				OAuth   bool              `json:"oauth"` // it would look for a sign-in page
+				Headers map[string]string `json:"headers"`
+				Timeout map[string]int    `json:"timeout"`
+			}{"remote", url, false, bearer(token), map[string]int{"execution": 600_000}}
+		}},
+	{ID: "cherry", Name: "Cherry Studio", Paste: true,
+		signs: func(p Place) []string { return []string{p.roaming("CherryStudio*")} },
+		entry: streamable("streamableHttp")},
+}
+
+// httpURL is how Gemini CLI and what grew out of it want it.
+func httpURL(url, token string) any {
+	return struct {
+		URL     string            `json:"httpUrl"`
+		Headers map[string]string `json:"headers"`
+	}{url, bearer(token)}
 }
 
 func Find(id string) *Program {
@@ -182,7 +294,7 @@ func (p *Program) Found(at Place) bool {
 
 // File is the one that holds the entry.
 func (p *Program) File(at Place) string {
-	if p.Bundle {
+	if p.Bundle || p.Paste {
 		return ""
 	}
 	return p.file(at)
@@ -196,12 +308,17 @@ func (p *Program) Entry(url, token string) string {
 		return "[mcp_servers." + brand.ID + "]\nurl = " + tomlText(url) +
 			"\nhttp_headers = { Authorization = " + tomlText("Bearer "+token) + " }\ntool_timeout_sec = 600"
 	}
+	if p.Paste {
+		return whole(p.entry(url, token))
+	}
 	return Block(p.entry(url, token))
 }
 
 // Common is the entry that most programs understand, for one not listed here.
-func Common(url, token string) string {
-	return "{\n  \"" + group + "\": {\n    " + strings.ReplaceAll(Block(httpEntry{Type: "http", URL: url, Headers: bearer(token)}), "\n", "\n    ") + "\n  }\n}"
+func Common(url, token string) string { return whole(streamable("http")(url, token)) }
+
+func whole(entry any) string {
+	return "{\n  \"" + group + "\": {\n    " + strings.ReplaceAll(Block(entry), "\n", "\n    ") + "\n  }\n}"
 }
 
 func Block(entry any) string {
@@ -232,7 +349,7 @@ func (p *Program) read(at Place) (path string, b []byte, mode fs.FileMode, err e
 
 // Now is the entry of our name that the program has, or empty.
 func (p *Program) Now(at Place) (string, error) {
-	if p.Bundle {
+	if p.File(at) == "" {
 		return "", nil
 	}
 	_, b, _, err := p.read(at)
@@ -246,7 +363,7 @@ func (p *Program) now(b []byte) (string, error) {
 	if p.toml {
 		return getTOML(b, "mcp_servers", brand.ID)
 	}
-	v, err := getJSON(b, group, brand.ID)
+	v, err := getJSON(b, p.group(), brand.ID)
 	return string(v), err
 }
 
@@ -256,7 +373,7 @@ func (p *Program) Connect(at Place, url, token, backup string) error {
 		if p.toml {
 			return putTOML(b, "mcp_servers", brand.ID, p.Entry(url, token))
 		}
-		return putJSON(b, group, brand.ID, p.entry(url, token))
+		return putJSON(b, p.group(), brand.ID, p.entry(url, token))
 	})
 }
 
@@ -270,7 +387,7 @@ func (p *Program) Disconnect(at Place, token, backup string) error {
 		if p.toml {
 			return cutTOML(b, "mcp_servers", brand.ID)
 		}
-		return cutJSON(b, group, brand.ID)
+		return cutJSON(b, p.group(), brand.ID)
 	})
 }
 
