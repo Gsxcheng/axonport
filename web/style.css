@@ -190,3 +190,15 @@ dl { margin: 0; } dt { font-size: 13.5px; color: var(--soft); } dd { margin: 3px
   .row { flex-wrap: wrap; } .open { flex-basis: 100%; } .reason, .plugin > .notice { margin-left: 18px; } .kinds { grid-template-columns: 1fr; } .side .subs { display: flex; gap: 0; } .cards { grid-template-columns: minmax(0, 1fr); } .plugin .acts { margin-left: 0; } .have { flex-wrap: wrap; } .have input { flex-basis: 100%; order: 1; } .search, .search input[type=search] { width: 100%; } .line { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- another computer ---- */
+.list { box-shadow: none; margin: 4px 0 18px; } .gap { margin-top: 22px; }
+.pickrow { display: flex; gap: 8px; } .pickrow input { flex: 1; }
+input.code { font: 700 20px var(--mono); letter-spacing: .15em; max-width: 160px; }
+.paircode { margin: 14px 0 4px; padding: 16px 18px; border: 2px dashed var(--line); border-radius: 6px; background: var(--paper); max-width: 520px; }
+.paircode .digits { font: 800 40px var(--mono); letter-spacing: .18em; }
+.paircode .asking { margin-top: 14px; padding: 12px 14px; background: var(--card); border: var(--edge); border-radius: 6px; box-shadow: 3px 3px 0 var(--shade); }
+code.addr { font-size: 15px; font-weight: 700; background: var(--tint); padding: 1px 8px; border-radius: 4px; }
+.jobs { display: grid; gap: 10px; } .job { border: 1.5px solid var(--thin); border-radius: 6px; padding: 10px 12px; } .job .top { gap: 10px; }
+pre.cmd { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+details.box > summary { cursor: pointer; }

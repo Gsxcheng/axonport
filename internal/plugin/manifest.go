@@ -64,6 +64,10 @@ type HTTP struct {
 	// RenewOn holds texts in a result that mean the server wants a new MCP
 	// session. The call is then repeated once in a new one.
 	RenewOn []string `json:"renewOn,omitempty"`
+	// Pair names another computer that runs this program, paired with this
+	// one. The address is then only shown: the link is made with the keys of
+	// the pairing.
+	Pair string `json:"pair,omitempty"`
 }
 
 // Setting is a value each user fills in. Secret values are stored encrypted

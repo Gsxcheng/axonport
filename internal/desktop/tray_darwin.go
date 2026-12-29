@@ -21,6 +21,7 @@ const (
 	menuOpen = 1 + iota
 	menuLogin
 	menuEnd
+	menuJobs
 )
 
 var tray struct {
@@ -46,6 +47,10 @@ func chosen(item int) {
 				Alert(err.Error())
 			}
 		}()
+	case menuJobs:
+		if opt.StopJobs != nil {
+			go opt.StopJobs()
+		}
 	case menuEnd:
 		if end != nil {
 			end()
@@ -109,14 +114,17 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 	line()
 	add(pick("打开管理页面", "Open the management page"), menuOpen)
 	login := add(pick("开机自动启动", "Open at login"), menuLogin)
+	jobs := add(pick("全部停下：另一台电脑交来的活", "Stop everything that another computer runs here"), menuJobs)
+	send(jobs, "setHidden:", true)
 	line()
 	add(pick("退出（所有插件都会停止）", "Quit (stops every plugin)"), menuEnd)
 	send(icon, "setMenu:", menu)
 
 	var told, new_ string
-	var wrong, on bool
+	var wrong, on, busy bool
 	look := func() {
 		now, bad := t.Status(zh)
+		working := t.Busy != nil && t.Busy()
 		fresh := t.News(zh)
 		starts, _ := LoginStart()
 		later(func() {
@@ -137,6 +145,10 @@ func Tray(t TrayOptions, quit <-chan struct{}) {
 				new_ = fresh
 				send(news, "setTitle:", text(fresh))
 				send(news, "setHidden:", fresh == "")
+			}
+			if working != busy {
+				busy = working
+				send(jobs, "setHidden:", !busy)
 			}
 			if starts != on {
 				on = starts

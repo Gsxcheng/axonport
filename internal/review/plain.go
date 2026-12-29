@@ -43,10 +43,12 @@ const (
 	Uses // a tool that the plugin lists, and not code
 	Adds // new files, and where cannot be told
 	Models
+	System // changes the system, or runs as an administrator
+	Builds // runs a command that it makes up as it goes
 )
 
 var kindActs = map[string]Act{"write": Writes, "read": Reads, "media": Loads, "net": Visits, "mod": Unknown, "op": Unknown,
-	"use": Unknown, "decode": Decodes, "later": Later, "loop": Loops, "arg": Argument, "call": Uses}
+	"use": Unknown, "install": Installs, "decode": Decodes, "later": Later, "loop": Loops, "arg": Argument, "call": Uses}
 
 // Level is how much a call deserves a second look. It comes from the rules
 // alone, never from what an AI says about its call.
@@ -105,7 +107,7 @@ var acts = map[Act]words{
 	Share:      {zh: "用到别的电脑上的文件", en: "Use files on another computer", level: Danger, files: unclearFiles, net: somewhere},
 	Opens:      {zh: "打开一个文件，看不出是哪个", en: "Open a file, and which one cannot be told", level: Danger, files: may},
 	Starts:     {zh: "启动别的程序", en: "Start another program", level: Danger, files: unclearFiles, net: unclearNet, care: "那个程序会做什么，软件管不到", mind: "What that program does is out of our hands"},
-	Installs:   {zh: "往电脑或 Blender 里装新东西", en: "Install something new on this computer or in Blender", level: Danger, files: unclearFiles, net: unclearNet},
+	Installs:   {zh: "下载、安装新东西%", en: "Download and install something new %", level: Danger, files: unclearFiles, net: unclearNet},
 	Online:     {zh: "联网，看不出连到哪里", en: "Go online, and where to cannot be told", level: Danger, files: unclearFiles, net: somewhere},
 	Secrets:    {zh: "读取密码、密钥一类的东西", en: "Read passwords, keys or the like", level: Danger, files: unclearFiles, net: unclearNet, care: "可能看到你的密码", mind: "It may see your passwords"},
 	Unknown:    {zh: "用到软件不认识的功能%", en: "Use %, which this program does not know", level: Care, files: unclearFiles, net: unclearNet},
@@ -124,6 +126,8 @@ var acts = map[Act]words{
 	Renders:    {zh: "开始渲染画面", en: "Start a render", care: "可能要几分钟，算的时候 Blender 会卡住", mind: "It may take minutes, and Blender does not react meanwhile"},
 	Adds:       {zh: "新建文件，看不出放在哪里", en: "Make a new file, and where cannot be told", level: Care, files: adds},
 	Models:     {zh: "在现在打开的场景里改东西", en: "Work in the open scene"},
+	System:     {zh: "改系统设置、开机自动运行，或以管理员身份运行", en: "Change the system, start something at login, or run as an administrator", level: Danger, files: may, net: unclearNet},
+	Builds:     {zh: "运行它自己拼出来或藏起来的命令，软件看不出会做什么", en: "Run a command that it puts together or hides, so what it does cannot be told", level: Danger, files: unclearFiles, net: unclearNet},
 	Uses:       {zh: "用工具%", en: "Use the tool %", level: Care, files: unclearFiles, net: unclearNet},
 }
 
@@ -276,7 +280,7 @@ func Quiet(found []Finding) bool {
 func Beyond(found []Finding) (left []Finding) {
 	for _, f := range found {
 		switch f.Act {
-		case Visits, Online, Share, Secrets, Installs, Program, Argument, Uses:
+		case Visits, Online, Share, Secrets, Installs, Program, Argument, Uses, System, Builds:
 			left = append(left, f)
 		}
 	}
@@ -309,6 +313,8 @@ func Often(kind string) map[string]string {
 		return say("让代码在后台接着运行", "code that goes on in the background")
 	case "loop":
 		return say("运行可能停不下来的代码", "code that may never stop")
+	case "install":
+		return say("用"+zh+"下载、安装东西", "downloading and installing things with "+en)
 	case "arg":
 		return say("带上选项"+zh+"，不管写的是什么", "the option "+en+", whatever it says")
 	case "call":

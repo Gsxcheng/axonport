@@ -26,7 +26,7 @@ import (
 	"time"
 )
 
-var ErrUnsupported = errors.New("only on Windows and macOS")
+var ErrUnsupported = errors.New("only on Windows, macOS and Linux")
 
 // ID is the identity of one cage, as a Windows SID. Elsewhere it is just a name.
 type ID string

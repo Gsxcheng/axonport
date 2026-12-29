@@ -90,6 +90,8 @@ func Label(kind string) map[string]string {
 		return say("使用可能停不下来的循环", "use loops that may never end")
 	case "arg":
 		return say("带上参数 %，不管内容是什么", "use the argument %, whatever it says")
+	case "install":
+		return say("用 % 下载、安装东西", "download and install things with %")
 	case "call":
 		return say("这个工具的所有调用，不管参数是什么", "every call of this tool, whatever its arguments")
 	}

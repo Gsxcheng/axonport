@@ -49,6 +49,22 @@ func (h *Hub) look(p *plugin.Plugin, ru plugin.Rule, c bridge.Call) (found []rev
 	switch {
 	case ru.Level == plugin.Allow: // it has other arguments than the plugin's author had in mind
 		rest = slices.DeleteFunc(rest, func(k string) bool { return slices.Contains(ru.Only, k) })
+	case ru.Shell != "" && (ru.Level == plugin.Ask || ru.Level == plugin.Auto):
+		cmd, ok := c.Args[ru.Shell].(string)
+		if !ok {
+			found = []review.Finding{{Zh: "命令不是一段文字", En: "the command is not a text", Act: review.Garbled}}
+			return found, review.Plainly(found, nil), nil
+		}
+		r := review.Shell(cmd)
+		if ru.Level == plugin.Ask {
+			return []review.Finding{{Zh: "这个工具设成了每次都问你", En: "this tool is set to ask each time"}}, review.Plainly(r.Findings, nil), nil
+		}
+		found = r.Findings
+		rest = slices.DeleteFunc(rest, func(k string) bool { return k == ru.Shell || slices.Contains(ru.Claims, k) })
+		for _, k := range rest {
+			found = append(found, review.Finding{Kind: "arg:" + k, Zh: "带了参数 " + plain(k), En: "it has the argument " + plain(k), Act: review.Argument, What: k})
+		}
+		return found, review.Plainly(found, nil), nil
 	case ru.Level == plugin.Ask && ru.Code != "":
 		// The user wants to see all code, so none can be allowed for good.
 		code, _ := c.Args[ru.Code].(string)

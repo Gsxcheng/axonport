@@ -30,6 +30,7 @@ import (
 	"hub.local/internal/dial"
 	"hub.local/internal/hub"
 	"hub.local/internal/market"
+	"hub.local/internal/pair"
 	"hub.local/internal/pipes"
 	"hub.local/internal/plugin"
 	"hub.local/internal/proc"
@@ -505,8 +506,12 @@ func run() error {
 			return err
 		}
 	}
+	var jobs hub.Fence // for the commands of another computer
+	if cage.Usable() == nil {
+		jobs = cage.System{}
+	}
 	var h *hub.Hub
-	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence,
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence, Jobs: jobs,
 		Market:    market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }}),
 		Catalogue: market.NewShelf(market.Options{DataDir: *dataDir, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {
@@ -545,6 +550,22 @@ func run() error {
 			}
 		}()
 	})
+	h.OnPairing(func(a pair.Asking) {
+		if *headless {
+			fmt.Printf("%s (%s) wants to use this computer. To allow it, run:\n  %s helper yes\nTo refuse: %s helper no\n", a.Name, a.From, os.Args[0], os.Args[0])
+			return
+		}
+		go func() {
+			answer, err := desktop.Prompt(pairQuestion(a, h.Pairing().Folder, desktop.Chinese()), nil)
+			if err != nil {
+				if !d.srv.Watched() {
+					d.OpenPage()
+				}
+			} else if answer != "" {
+				h.AnswerPairing(a.ID, answer == desktop.AnswerOnce)
+			}
+		}()
+	})
 	page := &http.Server{Handler: d.srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go page.Serve(cage.Listener(adminL))
 	ctx, cancel := context.WithCancel(context.Background())
@@ -553,7 +574,9 @@ func run() error {
 	mcp.Go(func() { updater.Run(ctx) })
 
 	h.Rescan()
+	h.EnsureHelpers()
 	h.Autostart()
+	h.StartHelper()
 	end := sync.OnceFunc(func() {
 		cancel()
 		page.Close()
@@ -576,9 +599,16 @@ func run() error {
 		go d.srv.Launch(*project)
 	}
 	desktop.Tray(desktop.TrayOptions{Open: d.OpenPage, SetLoginStart: d.SetLoginStart,
-		Status: func(chinese bool) (string, bool) { return status(h.Health(), chinese) },
-		News:   func(chinese bool) string { return news(updater.View(), chinese) },
-		Last:   end,
+		Status: func(chinese bool) (string, bool) {
+			if who, n := h.Working(); len(who) > 0 || n > 0 {
+				return working(who, n, chinese), false
+			}
+			return status(h.Health(), chinese)
+		},
+		Busy:     func() bool { _, n := h.Working(); return n > 0 },
+		StopJobs: func() { h.StopJobs() },
+		News:     func(chinese bool) string { return news(updater.View(), chinese) },
+		Last:     end,
 		Ready: func() {
 			if before != nil {
 				before.Ready()
@@ -637,6 +667,14 @@ func trial() bool {
 }
 
 func main() {
+	cage.Step() // when it was started to hold another program on Linux
+	if len(os.Args) > 1 && os.Args[1] == "helper" {
+		if err := helperCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if trial() {
 		return
 	}

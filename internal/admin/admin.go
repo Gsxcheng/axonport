@@ -423,6 +423,33 @@ func (s *Server) Handler() http.Handler {
 		}
 		return nil, s.desk.OpenFolder(v.PluginsDir)
 	})
+	// Another computer of the user's.
+	on("GET /api/pair", func(*http.Request, request) (any, error) { return h.Pairing(), nil })
+	on("POST /api/pair/helper", func(_ *http.Request, q request) (any, error) { return nil, h.SetHelper(q.On, q.Path) })
+	on("POST /api/pair/code", func(_ *http.Request, q request) (any, error) { return h.HelperCode(q.On) })
+	on("POST /api/pair/answer", func(_ *http.Request, q request) (any, error) { return nil, h.AnswerPairing(q.ID, q.Answer == "yes") })
+	on("POST /api/pair/stop", func(_ *http.Request, q request) (any, error) {
+		if q.ID != "" {
+			return nil, h.StopJob(q.ID)
+		}
+		return map[string]int{"stopped": h.StopJobs()}, nil
+	})
+	on("GET /api/pair/jobs/{id}", func(r *http.Request, _ request) (any, error) {
+		t, err := h.JobOutput(r.PathValue("id"))
+		return map[string]string{"text": t}, err
+	})
+	on("POST /api/pair/with", func(r *http.Request, q request) (any, error) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute) // the user says yes over there
+		defer cancel()
+		id, err := h.PairWith(ctx, q.URL, q.Text, q.Path)
+		return map[string]string{"id": id}, err
+	})
+	on("POST /api/pair/local", func(_ *http.Request, q request) (any, error) { return nil, h.SetHelperFolder(q.ID, q.Path) })
+	on("POST /api/pair/forget", func(r *http.Request, q request) (any, error) { return nil, h.Unpair(r.Context(), q.ID) })
+	on("POST /api/pair/pick", func(_ *http.Request, q request) (any, error) {
+		dir, err := s.desk.PickFolder(q.Name, q.Path)
+		return map[string]string{"path": dir}, err
+	})
 	on("POST /api/quit", func(*http.Request, request) (any, error) {
 		time.AfterFunc(300*time.Millisecond, s.desk.Quit)
 		return nil, nil
@@ -470,6 +497,13 @@ func (s *Server) Handler() http.Handler {
 				return
 			}
 			reply(w, http.StatusUnauthorized, map[string]string{"error": "session"})
+		case strings.HasPrefix(r.URL.Path, "/api/pair") && r.Header.Get("X-Key") != "":
+			// From the terminal on this computer, which can read the key file.
+			if !same(r.Header.Get("X-Key"), s.key) || r.Header.Get("Origin") != "" {
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			api.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/api/"):
 			// The session goes in a header and not in a cookie: cookies are
 			// shared by every port of 127.0.0.1.

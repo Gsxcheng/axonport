@@ -16,4 +16,8 @@ type TrayOptions struct {
 	News          func(chinese bool) string // one line for the menu, or nothing
 	Ready         func()                    // the icon is there
 	Last          func()                    // stops everything; for a system that ends the program itself
+	// Busy says whether this computer runs jobs for another one, and
+	// StopJobs ends them all.
+	Busy     func() bool
+	StopJobs func()
 }

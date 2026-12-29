@@ -416,6 +416,10 @@ func (r *runner) openStdio(ctx context.Context, p *plugin.Plugin, v plugin.Vars)
 // openHTTP connects to a server that is already there, or starts it first. The
 // program it returns is the caller's to stop, also when there is an error.
 func (r *runner) openHTTP(ctx context.Context, p *plugin.Plugin, v plugin.Vars, pr *proc.Proc) (bridge.Backend, *proc.Proc, error) {
+	if paired(p) {
+		b, err := r.h.openPair(ctx, p)
+		return b, nil, err
+	}
 	addr := func() (string, string, error) {
 		u, err := v.Expand(p.HTTP.URL)
 		if err != nil {
