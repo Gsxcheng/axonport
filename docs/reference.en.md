@@ -86,6 +86,7 @@ One port is all there is. Point a tunnel, such as Cloudflare Tunnel, at `http://
 - It looks for a new version on GitHub every 6 hours and tells you on the page and in the menu of its icon. It installs one when you press the button. Under "Settings" it can also do so by itself while the computer is idle, or not look at all.
 - Before installing it checks the [attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) that GitHub built the file from this repository at that version. Swapping the file on the release page does not get past that.
 - If the new version does not start or answer, the old one and its settings come back by themselves.
+- When the new version is gone right after its download, a virus scanner probably took it: the program has no code signature and few people run it yet when it is new, so some scanners take it for something else. The page says so and your version goes on. Look in the scanner's history whether it was, and [tell us](https://github.com/Gsxcheng/axonport/issues) the name it gives. Do not turn the scanner off for an update.
 - Plugins from a Git address are marked in the list when there is a new version. If the command stays the same, one click updates; if not, you see it again first.
 - A proxy, a mirror for GitHub and package mirrors in China are under "Settings". What comes through a mirror is checked in the same way.
 

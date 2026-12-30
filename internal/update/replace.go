@@ -70,12 +70,27 @@ func copyChecked(from, to, want string) error {
 }
 
 // rename waits a little for a virus scanner to let go.
-func rename(from, to string) (err error) {
+var rename = func(from, to string) (err error) { // changed by tests
 	for i := range 14 {
 		if err = os.Rename(from, to); err == nil || errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		time.Sleep(time.Duration(i+1) * 50 * time.Millisecond)
+	}
+	return err
+}
+
+// errTaken says that a file vanished right after it was written.
+type errTaken struct{ error }
+
+func (e errTaken) Unwrap() error { return e.error }
+
+// taken marks an error about a file of ours that only a virus scanner causes:
+// it was there and is gone, or Windows itself says so (225 and 226).
+func taken(err error) error {
+	var no syscall.Errno
+	if errors.Is(err, os.ErrNotExist) || errors.As(err, &no) && (no == 225 || no == 226) {
+		return errTaken{err}
 	}
 	return err
 }
@@ -92,6 +107,9 @@ func try(ctx context.Context, exe, version, data string) error {
 	got := strings.TrimSpace(out.String())
 	if err == nil && got == version {
 		return nil
+	}
+	if gone := taken(err); errors.As(gone, &errTaken{}) {
+		return gone
 	}
 	var no syscall.Errno
 	if errors.As(err, &no) && (no == 1260 || no >= 4550 && no < 4600) { // AppLocker; Smart App Control and other policies
@@ -154,6 +172,10 @@ func (u *Updater) Replace(p *Plan, args []string, files []string, h Handover) er
 		if err = rename(p.New, exe); err != nil {
 			err = errors.Join(err, rename(old, exe))
 		}
+	}
+	if err != nil && !exists(p.New) {
+		u.fail(p.Release.Version, errTaken{err})
+		return start(exe, args, h)
 	}
 	if err != nil {
 		u.fail(p.Release.Version, plugin.NewProblem("新版换不上去，软件的文件被别的程序占着。 "+err.Error(), "The new version could not be put in place: another program holds the file. "+err.Error()))
