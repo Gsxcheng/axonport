@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,13 @@ func TestRealAIs(t *testing.T) {
 	for _, d := range []string{".claude", ".codex", ".gemini", ".copilot", ".kimi-code"} {
 		os.MkdirAll(filepath.Join(home, d), 0o755)
 	}
+	// Some of them leave helpers behind that end a little later, and until then
+	// Windows does not let go of the folder that they run in.
+	t.Cleanup(func() {
+		for end := time.Now().Add(time.Minute); os.RemoveAll(home) != nil && time.Now().Before(end); {
+			time.Sleep(500 * time.Millisecond)
+		}
+	})
 	r.add("a", nil)
 	r.start("a")
 	r.wait("a", Running)
@@ -51,7 +59,14 @@ func TestRealAIs(t *testing.T) {
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
-		defer func() { in.Close(); c.Process.Kill(); c.Wait() }()
+		defer func() {
+			in.Close()
+			if runtime.GOOS == "windows" { // npm starts it from a script, and Kill ends only that
+				exec.Command("taskkill", "/t", "/f", "/pid", strconv.Itoa(c.Process.Pid)).Run()
+			}
+			c.Process.Kill()
+			c.Wait()
+		}()
 		for _, l := range lines {
 			io.WriteString(in, l+"\n")
 		}

@@ -90,14 +90,21 @@ func TestPairing(t *testing.T) {
 	if out := run(3, map[string]any{"tool": pair.ToolFetch, "args": map[string]any{"paths": []string{"out.txt"}}}); !strings.Contains(out, `\"files\": 1`) {
 		t.Fatal(out)
 	}
+	// An AI that is connected once, for all plugins, has the helper as well.
+	r.at(".claude")
+	ai := r.connect("claude-code")
+	if _, out := r.post("/mcp", ai, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+wire(id, pair.ToolRun)+`","arguments":{"command":"echo together"}}}`); !strings.Contains(out, `\"output\": \"together`) {
+		t.Fatal(out)
+	}
+	jobs := len(helper.pair.helper.Jobs.List())
 	// A download is asked about on the main computer; nobody answers here.
 	main.OnAsk(func(a *Ask) { shot(t, "ask.json", a) })
 	out = run(4, map[string]any{"tool": pair.ToolRun, "args": map[string]any{"command": "pip install requests"}})
 	if !strings.Contains(out, "Nobody answered") {
 		t.Fatal(out)
 	}
-	if n := len(helper.pair.helper.Jobs.List()); n != 1 {
-		t.Fatalf("%d jobs ran on the helper", n)
+	if n := len(helper.pair.helper.Jobs.List()); n != jobs {
+		t.Fatalf("%d jobs ran on the helper, %d before", n, jobs)
 	}
 	// Cut off from the main computer: both forget.
 	if err := main.Unpair(context.Background(), strings.TrimPrefix(id, pairPrefix)); err != nil {
@@ -105,6 +112,9 @@ func TestPairing(t *testing.T) {
 	}
 	if len(helper.pair.book.Mains()) != 0 || len(main.pair.book.Helpers()) != 0 {
 		t.Fatal("still paired")
+	}
+	if _, out := r.post("/mcp", ai, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`); strings.Contains(out, id) {
+		t.Fatal("the AI still sees its tools: " + out)
 	}
 }
 
