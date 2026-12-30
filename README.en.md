@@ -6,7 +6,7 @@
 
 One port · a plugin market · one-click updates · a folder that keeps the AI in
 
-**Windows** 10 and later · **macOS** 13 and later, Apple silicon and Intel
+**Windows** 10 and later · **macOS** 13 and later, Apple silicon and Intel · **Linux** in a terminal
 
 [Download](https://github.com/Gsxcheng/axonport/releases/latest) · [Get started](#get-started) · [Write a plugin](docs/plugin-guide.md) · [Changes](CHANGELOG.md) · [中文](README.md)
 
@@ -75,16 +75,17 @@ What is not there can be added as a command, such as `uvx some-mcp==1.2.3`. Plug
 1. Download the zip from [Releases](https://github.com/Gsxcheng/axonport/releases/latest) and open it.
    - **Windows**: unpack it to a folder where it stays, and double-click `axonport.exe`. It has no code signature, so the system may stop it: "More info → Run anyway".
    - **Mac**: drag AxonPort into Applications and open it. The system stops it the first time; [this is how you let it through](docs/reference.en.md#opening-it-on-a-mac-the-first-time).
+   - **Linux**: there is no icon and no window. Run `./axonport` in a terminal and open the page at the address that it prints. For a new version, download it and replace this one.
 2. Turn on a plugin under "Built in", or install one under "Discover". The first time you see the command that it runs, and it starts when you agree.
 3. Press "Copy for AI" and paste the result into the MCP settings of your AI program.
 
-From the next version on, the page walks you through it the first time: press "Connect", and Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Antigravity, WorkBuddy, CodeBuddy, Qoder CLI, Kimi Code, Qwen Code, OpenCode, Gemini CLI or the Claude app on this computer can use every plugin that is on, also later ones, with nothing to paste. [What that changes →](docs/reference.en.md#connecting-an-ai)
+The page walks you through it the first time: press "Connect", and Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Antigravity, WorkBuddy, CodeBuddy, Qoder CLI, Kimi Code, Qwen Code, OpenCode, Gemini CLI or the Claude app on this computer can use every plugin that is on, also later ones, with nothing to paste. [What that changes →](docs/reference.en.md#connecting-an-ai)
 
 The icon in the tray or menu bar opens the page again. To reach it from elsewhere, see [how to connect a tunnel](docs/reference.en.md#reaching-it-from-outside).
 
 ## Where it stands
 
-This is an early version (v0.9). The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows and Mac among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates, and going back from a broken one, have been tried on GitHub's Windows and Macs. Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
+This is an early version (v0.10). The automated tests pass on Windows, macOS and Linux, with a real Blender on GitHub's Windows and Mac among them. Versions 0.4, 0.5 and 0.8 have been used on a Windows 11 computer with a real Blender. Updates, and going back from a broken one, have been tried on GitHub's Windows and Macs. "Connect AI" and "Other computer" are new in this version, and the second has not been tried between two real computers yet. Nobody uses the Mac version every day yet, so please [tell us](https://github.com/Gsxcheng/axonport/issues) what goes wrong.
 
 **It is not a perfect lock.** Code that you allow has all the rights of your account. The rules of auto can be got round and only save you clicks. [What this does not stop →](docs/permissions.en.md#what-this-does-not-stop)
 

@@ -10,6 +10,7 @@ https://github.com/Gsxcheng/axonport
 5. 以后它待在任务栏右下角的托盘里，点图标打开页面，右键退出。
 
 以后有新版会在页面上提示，点一下就更新。设置和 token 在 %LOCALAPPDATA%\axonport，用你的 Windows 账号加密。
+Linux 上没有图标和弹窗：在终端里运行 ./axonport，打开它给的地址。设置在 ~/.config/axonport，更新要自己下载新的换上。
 不想用了：右键托盘图标，去掉「开机自动启动」的勾，退出，再删掉这个文件夹和 %LOCALAPPDATA%\axonport。
 
 
@@ -22,4 +23,5 @@ English
 5. From then on it stays in the tray. Click the icon for the page, right-click it to quit.
 
 The page tells you about new versions, and one click installs them. Settings and tokens are in %LOCALAPPDATA%\axonport, encrypted for your Windows account.
+On Linux there is no icon and no window: run ./axonport in a terminal and open the address that it prints. Settings are in ~/.config/axonport. For a new version, download it and replace this one.
 To remove it: right-click the icon, untick "Start with Windows", quit, and delete this folder and %LOCALAPPDATA%\axonport.

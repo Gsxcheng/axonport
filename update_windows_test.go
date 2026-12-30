@@ -249,13 +249,16 @@ func asReleased(t *testing.T, src string) string {
 			t.Fatal(err)
 		}
 	}
-	change("internal/update/updater.go",
-		"\nconst (\n\tfirst", "\nvar from, breaks string\n\nconst (\n\tfirst",
-		"first = 20 * time.Second", "first = 3 * time.Second",
-		"opt.From = Page", "opt.From = from",
-		"opt.Prove = prove", "opt.Prove = func([]byte, string, string) error { return nil }")
-	change("internal/desktop/desktop_windows.go",
-		"\tsystray.Run(func() {", "\tgo func() { t.Ready(); <-quit; systray.Quit() }()\n\tsystray.Run(func() {")
+	// Versions from 0.9.0 on bring what this test needs, see tryout.go.
+	if _, err := os.Stat(filepath.Join(src, "internal", "update", "tryout.go")); err != nil {
+		change("internal/update/updater.go",
+			"\nconst (\n\tfirst", "\nvar from, breaks string\n\nconst (\n\tfirst",
+			"first = 20 * time.Second", "first = 3 * time.Second",
+			"opt.From = Page", "opt.From = from",
+			"opt.Prove = prove", "opt.Prove = func([]byte, string, string) error { return nil }")
+		change("internal/desktop/desktop_windows.go",
+			"\tsystray.Run(func() {", "\tgo func() { t.Ready(); <-quit; systray.Quit() }()\n\tsystray.Run(func() {")
+	}
 	b, err := os.ReadFile(filepath.Join(src, "main.go"))
 	if err != nil {
 		t.Fatal(err)

@@ -49,7 +49,7 @@ Each shows what would run and where it comes from, and nothing is put in place o
 
 ## Connecting an AI
 
-From the next version on. Press "Connect" under "Connect AI", and that AI program on this computer can use every plugin that is on, also those that you add later.
+Press "Connect" under "Connect AI", and that AI program on this computer can use every plugin that is on, also those that you add later.
 
 | Program | The file that changes | Tried |
 | --- | --- | --- |
