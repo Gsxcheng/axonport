@@ -102,6 +102,15 @@ jobs:
           name: release
           path: dist
       - run: go run ./tools/release -out dist -verify "$env:GITHUB_REF"
+      # The scanner that comes with Windows must not take it for something bad.
+      # It looks as told, whatever this machine leaves out otherwise.
+      - run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform", "$env:ProgramFiles\Windows Defender" -Recurse -Filter MpCmdRun.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          & $mp.FullName -SignatureUpdate | Select-Object -Last 1
+          $said = & $mp.FullName -Scan -ScanType 3 -File "$PWD\dist" -DisableRemediation | Out-String
+          $said
+          if ($said -notmatch 'found no threats') { exit 1 }
+          exit 0
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
