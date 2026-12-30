@@ -6,7 +6,7 @@
 
 一个端口 · 插件市场 · 点一下就更新 · 能把 AI 关在项目文件夹里
 
-**Windows** 10 以上 · **macOS** 13 以上，苹果芯片和 Intel 都行
+**Windows** 10 以上 · **macOS** 13 以上，苹果芯片和 Intel 都行 · **Linux** 在终端里用
 
 [下载](https://github.com/Gsxcheng/axonport/releases/latest) · [开始用](#开始用) · [写插件](docs/plugin-guide.md) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
@@ -75,16 +75,17 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 1. 从 [Releases](https://github.com/Gsxcheng/axonport/releases/latest) 下载压缩包，打开它。
    - **Windows**：解压到固定的文件夹，双击 `axonport.exe`。程序没有代码签名，系统可能会拦：「更多信息 → 仍要运行」。
    - **Mac**：把 AxonPort 拖进「应用程序」再打开。第一次系统会拦，[照这几步放行](docs/reference.md#mac-第一次打开)。
+   - **Linux**：没有图标和弹窗，在终端里运行 `./axonport`，照它给的地址打开页面。更新要自己下载新的换上。
 2. 在「内置」里打开一个插件的开关，或在「发现」里装一个。第一次会给你看它要运行的命令，确认后才运行。
 3. 点「复制给 AI 用」，粘贴到 AI 软件的 MCP 设置里。
 
-从下一版起，第一次打开时页面会带着你走：点一下「连上」，这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、反重力 Antigravity、WorkBuddy、CodeBuddy、Qoder 命令行、Kimi Code、Qwen Code、OpenCode、Gemini CLI、Claude 桌面版就能用上所有开着的插件，以后加的也算，不用自己粘贴。[连的时候改了什么 →](docs/reference.md#连接-ai)
+第一次打开时页面会带着你走：点一下「连上」，这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、反重力 Antigravity、WorkBuddy、CodeBuddy、Qoder 命令行、Kimi Code、Qwen Code、OpenCode、Gemini CLI、Claude 桌面版就能用上所有开着的插件，以后加的也算，不用自己粘贴。[连的时候改了什么 →](docs/reference.md#连接-ai)
 
 之后点托盘（Mac 是菜单栏）里的图标，就能再打开页面。要从外面连，看[隧道怎么接](docs/reference.md#从外面连)。
 
 ## 现在到哪一步
 
-早期版本（v0.9）。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 和 Mac 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新，还有新版坏了退回去，在 GitHub 的 Windows 和 Mac 上都试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
+早期版本（v0.10）。自动测试在 Windows、macOS 和 Linux 上都通过，真的 Blender 也在 GitHub 的 Windows 和 Mac 上跑过；0.4、0.5 和 0.8 在一台 Windows 11 上连着真的 Blender 用过。更新，还有新版坏了退回去，在 GitHub 的 Windows 和 Mac 上都试过。「连接 AI」和「另一台电脑」是这一版新加的，后一个还没在两台真的电脑之间试过。Mac 版还没有人天天用过，遇到问题请[告诉我们](https://github.com/Gsxcheng/axonport/issues)。
 
 **它不是万能的锁。** 你点了允许的代码，就有你这个账号的全部权限；自动审批的规则能被绕过，只是帮你少点几下。[挡不住什么 →](docs/permissions.md#挡不住什么)
 

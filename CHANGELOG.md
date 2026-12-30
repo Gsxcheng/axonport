@@ -3,17 +3,27 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
-## Next / 下一版
+## 0.10.0
 
 ### 中文
 - 第一次打开有引导页：连上你的 AI，开一个插件，对它说句话，亮绿灯就是通了。
 - 一键连上这台电脑上的 Claude Code、ChatGPT 桌面版和 Codex、Grok Build（原来的 Cursor）、VS Code 里的 Copilot、反重力 Antigravity、WorkBuddy、CodeBuddy、Qoder 命令行、Kimi Code、Qwen Code、OpenCode、Gemini CLI 和 Claude 桌面版，不用自己粘贴。Trae、Qoder 编辑器和 Cherry Studio 要粘贴一下，页面会告诉你粘贴到哪。改它们的设置之前先给你看加什么，还会留一份备份，点「断开」就拿掉。
 - 一个 AI 只连一次，就能用所有开着的插件，以后加的也算。每个 AI 用自己的 token，只在这台电脑上管用。
+- 能用你的另一台电脑了：两台都装 AxonPort，配对一次，AI 就能把渲染、跑代码、命令行交给那台去跑。命令只在那台上你选的文件夹里跑，由系统关住；看得出要联网、装软件的，先在主电脑上问你。
+- 有 Linux 版了，没有屏幕的机器也行，在终端里就能配对。它没有图标和弹窗，更新要自己换。
+- 市场里多了 11 个插件：Google Workspace、Google Maps、GitHub、Notion、Figma、Photoshop、Microsoft 365、Slack、飞书、Chrome DevTools 和 Playwright。多数要用你自己的账号，先准备什么写在说明里。市场不跟着版本走，0.9.0 里也看得到。
+- 更多插件显示每周下载量，新上架的也很快就有。
+- 软件放在写不进去的文件夹里时，插件改放到数据文件夹，照样能装。
 
 ### English
 - A guide for the first time: connect your AI, turn on a plugin, say something to it, and a green light shows that it works.
 - One click connects Claude Code, ChatGPT desktop and Codex, Grok Build (Cursor until lately), Copilot in VS Code, Antigravity, WorkBuddy, CodeBuddy, Qoder CLI, Kimi Code, Qwen Code, OpenCode, Gemini CLI and the Claude app on this computer, with nothing to paste. Trae, Qoder's editor and Cherry Studio take one paste, and the page says where. You see what is added to their settings first, a copy is kept, and "Disconnect" takes it out again.
 - An AI is connected once for every plugin that is on, also those that you add later. Each has a token of its own that works on this computer only.
+- Use your other computer: with AxonPort on both, pair them once, and an AI can hand renders, code and commands to it. They run only in the folder that you choose there, held by the system. What can be seen to go online or install something asks you on the main computer first.
+- There is a version for Linux, also for machines without a screen, which can be paired in a terminal. It has no icon and no windows, and you replace it by hand for a new version.
+- The market has eleven more plugins: Google Workspace, Google Maps, GitHub, Notion, Figma, Photoshop, Microsoft 365, Slack, Feishu or Lark, Chrome DevTools and Playwright. Most use an account of yours, and the guide says what to prepare. The market does not wait for versions, so 0.9.0 shows them too.
+- More plugins show their weekly downloads, new ones soon after they appear.
+- When the program lies in a folder that it cannot write to, plugins go to the data folder, so they can still be installed.
 
 ## 0.9.0
 

@@ -179,7 +179,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: ["", v0.8.0] # a released one that people have, and this one
+        old: ["", v0.8.0, v0.9.0] # released ones that people have, and this one
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
