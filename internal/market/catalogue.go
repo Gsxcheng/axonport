@@ -58,10 +58,11 @@ type Entry struct {
 	Name    string          `json:"name"` // in the registry
 	Kind    string          `json:"kind"` // npm or pypi
 	Package string          `json:"package"`
-	Updated string          `json:"updated"`          // day
-	Stars   *int            `json:"stars,omitempty"`  // of Home; nil when unknown
-	Weekly  *int            `json:"weekly,omitempty"` // downloads in the last week, the same
-	Shelf   string          `json:"shelf,omitempty"`  // one of Kinds
+	Updated string          `json:"updated"`           // day
+	Stars   *int            `json:"stars,omitempty"`   // of Home; nil when unknown
+	Weekly  *int            `json:"weekly,omitempty"`  // downloads in the last week, the same
+	Account int64           `json:"account,omitempty"` // number of the GitHub account, where Home is sure
+	Shelf   string          `json:"shelf,omitempty"`   // one of Kinds
 	Plugin  plugin.Manifest `json:"plugin"`
 }
 
@@ -161,7 +162,7 @@ func patient(ctx context.Context, address string) (b []byte, err error) {
 var pause = 5 * time.Second // changed by tests
 
 func gone(r plugin.Registered, withdrawn []Withdrawn) bool {
-	repo, _, ok := split(r.Repository.URL)
+	repo, _, ok := Split(r.Repository.URL)
 	return ok && slices.ContainsFunc(withdrawn, func(w Withdrawn) bool { return strings.EqualFold(w.Repo, repo) })
 }
 

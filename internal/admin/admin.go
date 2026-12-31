@@ -198,6 +198,7 @@ type request struct {
 	URL        string            `json:"url"`
 	Path       string            `json:"path"`
 	Network    dial.Settings     `json:"network"`
+	Icons      []string          `json:"icons"`
 }
 
 type call func(r *http.Request, q request) (any, error)
@@ -349,6 +350,11 @@ func (s *Server) Handler() http.Handler {
 	})
 	on("POST /api/plugins/{id}/connections/{conn}/remove", func(r *http.Request, _ request) (any, error) {
 		return nil, h.Disconnect(r.PathValue("id"), r.PathValue("conn"))
+	})
+	// Answers at once, with what is here, and says whether to ask again.
+	on("POST /api/icons", func(_ *http.Request, q request) (any, error) {
+		got, more := h.Icons(q.Icons)
+		return map[string]any{"icons": got, "more": more}, nil
 	})
 	on("GET /api/ais", func(*http.Request, request) (any, error) { return h.AIs(), nil })
 	on("POST /api/ais", func(_ *http.Request, q request) (any, error) {

@@ -383,9 +383,10 @@ func (h *Hub) entry(p *clients.Program) (string, error) {
 type AIView struct {
 	ID     string `json:"id"` // of the program, or of the connection when we do not know the program
 	Name   string `json:"name"`
-	Known  bool   `json:"known"`  // one of clients.Programs
-	Bundle bool   `json:"bundle"` // it asks its user itself
-	Paste  bool   `json:"paste"`  // its user pastes it in
+	Icon   string `json:"icon,omitempty"` // see icons.go
+	Known  bool   `json:"known"`          // one of clients.Programs
+	Bundle bool   `json:"bundle"`         // it asks its user itself
+	Paste  bool   `json:"paste"`          // its user pastes it in
 	Found  bool   `json:"found"`
 	On     bool   `json:"on"`
 	Lost   bool   `json:"lost,omitempty"` // it was connected, and its settings no longer say so
@@ -412,7 +413,7 @@ func (h *Hub) AIs() []AIView {
 	out := []AIView{}
 	for i := range clients.Programs {
 		p := &clients.Programs[i]
-		v := AIView{ID: p.ID, Name: p.Name, Known: true, Bundle: p.Bundle, Paste: p.Paste, Found: p.Found(at)}
+		v := AIView{ID: p.ID, Name: p.Name, Icon: "ai:" + p.ID, Known: true, Bundle: p.Bundle, Paste: p.Paste, Found: p.Found(at)}
 		if j := slices.IndexFunc(list, func(a AI) bool { return a.Client == p.ID }); j >= 0 {
 			v = fill(v, list[j])
 			v.Found = true

@@ -83,6 +83,9 @@ type repository struct {
 	Name     string `json:"full_name"`
 	Stars    int    `json:"stargazers_count"`
 	Archived bool   `json:"archived"`
+	Owner    struct {
+		ID int64 `json:"id"`
+	} `json:"owner"`
 }
 
 // search asks GitHub for the repositories with our topic, those with the most
@@ -204,7 +207,7 @@ func Build(ctx context.Context, root string, commit, token string, before *List,
 			}
 		}
 		for j := range got {
-			got[j].Stars = r.Stars
+			got[j].Stars, got[j].Account = r.Stars, r.Owner.ID
 		}
 		found[i] = got
 	})
@@ -285,7 +288,7 @@ func Direct(ctx context.Context) ([]Listing, error) {
 			return
 		}
 		if m, err := plugin.Parse(b); err == nil {
-			x := Listing{Repo: repos[i].Name, Stars: repos[i].Stars, Plugin: *m}
+			x := Listing{Repo: repos[i].Name, Stars: repos[i].Stars, Account: repos[i].Owner.ID, Plugin: *m}
 			if x.tidy() {
 				found[i] = &x
 			}
