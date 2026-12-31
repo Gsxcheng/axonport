@@ -1,0 +1,46 @@
+name: probe
+on: {push: {branches: [front-page]}}
+permissions: {contents: read}
+jobs:
+  mac:
+    strategy: {fail-fast: false, matrix: {os: [macos-latest, macos-15-intel]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          D=$(mktemp -d); D=$(cd $D; pwd -P); mkdir $D/sub $D/other; echo a>$D/a; echo b>$D/b; echo c>$D/c; echo t>$D/t
+          cat > /tmp/p.py <<'P'
+          import os,sys
+          d=sys.argv[1]
+          def t(n,f):
+              try: f(); print(n,"OK")
+              except OSError as e: print(n,"FAILS",e)
+          t("write in place",lambda: open(d+"/a","w").write("x"))
+          t("new file",lambda: open(d+"/n","w").write("x"))
+          t("rename",lambda: os.rename(d+"/a",d+"/a2"))
+          t("rename over",lambda: os.rename(d+"/n",d+"/b"))
+          t("move to sub",lambda: os.rename(d+"/t",d+"/sub/t"))
+          t("unlink",lambda: os.unlink(d+"/c"))
+          t("rmdir",lambda: os.rmdir(d+"/other"))
+          P
+          echo "== deny unlink"; sandbox-exec -D F=$D -p '(version 1)(allow default)(deny file-write-unlink (subpath (param "F")))' /usr/bin/python3 /tmp/p.py $D; ls -R $D
+          sw_vers
+  win:
+    runs-on: windows-latest
+    steps:
+      - shell: python
+        run: |
+          import os,subprocess,tempfile
+          d=tempfile.mkdtemp()
+          for n in "abct": open(d+"/"+n,"w").write(n)
+          os.mkdir(d+"/sub"); os.mkdir(d+"/other")
+          print(subprocess.run(["icacls",d,"/deny","*S-1-1-0:(OI)(CI)(DE,DC)"],capture_output=True,text=True).stdout)
+          def t(n,f):
+              try: f(); print(n,"OK")
+              except OSError as e: print(n,"FAILS",e)
+          t("write in place",lambda: open(d+"/a","w").write("x"))
+          t("new file",lambda: open(d+"/n","w").write("x"))
+          t("rename",lambda: os.rename(d+"/a",d+"/a2"))
+          t("rename over",lambda: os.replace(d+"/n",d+"/b"))
+          t("move to sub",lambda: os.rename(d+"/t",d+"/sub/t"))
+          t("unlink",lambda: os.unlink(d+"/c"))
+          t("rmdir",lambda: os.rmdir(d+"/other"))
