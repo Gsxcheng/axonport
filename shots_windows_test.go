@@ -260,7 +260,7 @@ for o in bpy.data.objects: o.select_set(False)
 	call("blender", "execute_blender_code", map[string]any{"code": view, "user_prompt": "cabin"})
 	call("blender", "execute_blender_code", map[string]any{"code": `
 import os
-bpy.ops.wm.save_mainfile()
+bpy.ops.wm.save_as_mainfile(filepath=r'` + filepath.Join(project, pick("小木屋.blend", "cabin.blend")) + `')
 os.remove(r'` + filepath.Join(project, pick("屋顶草图.png", "roof sketch.png")) + `')
 open(r'` + filepath.Join(project, pick("材料清单.txt", "materials.txt")) + `', 'a').write('nails\n')`, "user_prompt": "cabin"})
 	call("blender", "look", map[string]any{"user_prompt": "cabin"})
@@ -291,6 +291,14 @@ open(r'` + filepath.Join(project, pick("材料清单.txt", "materials.txt")) + `
 			}
 		}
 	}
+	stop()
+	os.MkdirAll(filepath.Join(data, "kept", "x"), 0o755)
+	os.WriteFile(filepath.Join(data, "kept", "x", "y"), make([]byte, 230_000_000), 0o644)
+	stop = run()
+	at("plugins/excel")
+	snap("old-copies")
+	at("plugins/blender")
+	snap("old-copies-blender")
 	stop()
 	exec.Command("taskkill", "/f", "/im", "blender.exe").Run()
 }

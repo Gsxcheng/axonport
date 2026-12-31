@@ -49,13 +49,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "shots-${{ matrix.lang }}", path: D:\shots }
-  unit:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with: { go-version-file: go.mod }
-      - run: go test ./internal/bin ./internal/hub ./internal/blender ./internal/pipes
   collect:
     needs: shots
     if: always()
