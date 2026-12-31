@@ -11,21 +11,22 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          L="claude chatgpt codex-app antigravity cursor qoder cherry-studio visual-studio-code figma slack notion telegram blender codebuddy opencode-desktop"
+          L="claude chatgpt codex-app antigravity cursor qoder cherry-studio visual-studio-code blender codebuddy workbuddy trae opencode-desktop"
           echo $L | tr ' ' '\n' | xargs -P 9 -I{} perl -e 'alarm 200; exec @ARGV' brew fetch --cask {} >/tmp/fetch.log 2>&1 || true
           for c in $L; do perl -e 'alarm 60; exec @ARGV' brew install --cask $c >/tmp/$c.log 2>&1 && echo "got $c" || { echo "no $c"; tail -2 /tmp/$c.log; }; done
           ls /Applications
-      - run: mkdir -p shots && ICONS=$PWD/shots go test -v -count=1 -run TestReal ./internal/icon
       - run: |
-          go build -o /tmp/ax .
-          /tmp/ax -headless -data /tmp/d -plugins /tmp/p > /tmp/run.log 2>&1 &
-          sleep 5
+          mkdir -p shots; go build -o /tmp/new . ; git worktree add -q /tmp/w 86dd85f9b562f353ad0a679a494bd2e0db3a76582a273e71f150309ab55352ea; (cd /tmp/w && go build -o /tmp/old .)
           cd .github/try && npm init -y >/dev/null && npm i --silent puppeteer-core
-          node shot.mjs "$(grep -o 'http://127.0.0.1:9191/#[^ ]*' /tmp/run.log | tail -1)" ../../shots "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          for v in old new; do
+            /tmp/$v -headless -data /tmp/d$v -plugins /tmp/p$v > /tmp/$v.log 2>&1 & P=$!
+            sleep 5; node time.mjs /tmp/$v.log ../../shots/$v "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; kill $P; sleep 3
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: mac, path: shots }
@@ -34,13 +35,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - shell: bash
         run: |
-          mkdir -p shots pk && cd pk && npm pack --silent @anthropic-ai/claude-code-win32-x64@2.1.358 && tar xzf *.tgz && cd ..
-          export ICONFILE="$(cygpath -w "$PWD/pk/package/claude.exe")"
-          ICONS="$(cygpath -w "$PWD/shots")" go test -v -count=1 -run TestReal ./internal/icon
+          mkdir -p shots pk ~/.local/bin && cd pk && npm pack --silent @anthropic-ai/claude-code-win32-x64@2.1.358 && tar xzf *.tgz && cp package/claude.exe ~/.local/bin/ && cd ..
+          go build -o new.exe . ; git worktree add -q ../w 86dd85f9b562f353ad0a679a494bd2e0db3a76582a273e71f150309ab55352ea; R=$PWD; (cd ../w && go build -o $R/old.exe .)
+          cd .github/try && npm init -y >/dev/null && npm i --silent puppeteer-core
+          for v in old new; do
+            $R/$v.exe -headless -data "$(cygpath -w $R/d$v)" -plugins "$(cygpath -w $R/p$v)" > $v.log 2>&1 & P=$!
+            sleep 6; node time.mjs $v.log ../../shots/$v "C:/Program Files/Google/Chrome/Application/chrome.exe"; kill $P; sleep 3
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: windows, path: shots }
