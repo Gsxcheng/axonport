@@ -1,0 +1,59 @@
+name: try-icons
+on:
+  push:
+    branches: [try-icons]
+    paths: [".github/**", "web/**", "internal/**"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          for c in claude chatgpt codex-app codex antigravity cursor grok-build trae qoder cherry-studio codebuddy workbuddy opencode-desktop visual-studio-code figma slack notion telegram blender feishu; do
+            ( perl -e 'alarm 240; exec @ARGV' brew install --cask $c >/tmp/$c.log 2>&1 && echo "got $c" || { echo "no $c"; tail -2 /tmp/$c.log; } )
+          done
+          ls /Applications
+      - run: mkdir -p shots && ICONS=$PWD/shots go test -v -count=1 -run TestReal ./internal/icon
+      - run: |
+          go build -o /tmp/ax .
+          /tmp/ax -headless -data /tmp/d -plugins /tmp/p > /tmp/run.log 2>&1 &
+          sleep 5
+          cd .github/try && npm init -y >/dev/null && npm i --silent puppeteer-core
+          node shot.mjs "$(grep -o 'http://127.0.0.1:9191/#[^ ]*' /tmp/run.log | tail -1)" ../../shots "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac, path: shots }
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - shell: bash
+        run: |
+          mkdir -p shots pk && cd pk && npm pack --silent @anthropic-ai/claude-code-win32-x64@2.1.358 && tar xzf *.tgz && cd ..
+          export ICONFILE="$(cygpath -w "$PWD/pk/package/claude.exe")"
+          ICONS="$(cygpath -w "$PWD/shots")" go test -v -count=1 -run TestReal ./internal/icon
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows, path: shots }
+  collect:
+    needs: [mac, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: shots }
+      - run: |
+          git add -f shots
+          git -c user.name=Gsxcheng -c user.email=57314348+Gsxcheng@users.noreply.github.com commit -qm "Pictures (temporary)"
+          git push origin HEAD:try-icons
