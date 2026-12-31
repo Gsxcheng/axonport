@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,6 +241,55 @@ func TestDownloadIsChecked(t *testing.T) {
 		if exists(beside(w.opt.Exe)) {
 			t.Error("left over")
 		}
+	}
+}
+
+// TestTaken lets a scanner take the new version away at each step.
+func TestTaken(t *testing.T) {
+	real := rename
+	defer func() { rename = real }()
+	good := build(t, "1.1.0", "works")
+	said := func(w *world) bool {
+		f := w.View().Failed
+		return f != nil && strings.Contains(f.Why["zh"], "杀毒软件") && f.Why[""] != ""
+	}
+	w := setup(t)
+	os.WriteFile(w.exe, build(t, "1.0.0", "works"), 0o755)
+	w.s.put("1.1.0", good)
+	w.SetMode(Auto)
+	w.Check(t.Context(), true)
+	rename = func(from, to string) error {
+		if strings.HasSuffix(from, ".part") {
+			os.Remove(from)
+		}
+		return real(from, to)
+	}
+	if err := w.Install(t.Context()); err == nil || w.plan != nil || !said(w) {
+		t.Errorf("after the download: %v, %+v", err, w.View())
+	}
+	if w.Check(t.Context(), true); w.ripe() {
+		t.Error("it is tried again by itself")
+	}
+	rename = real
+	if err := w.Install(t.Context()); err != nil || w.plan == nil {
+		t.Fatal("a click does not try it again", err)
+	}
+	rename = func(from, to string) error {
+		if from == w.plan.New {
+			os.RemoveAll(from)
+		}
+		return real(from, to)
+	}
+	if err := w.Replace(w.plan, nil, nil, Handover{}); err != nil || !exists(w.opt.Exe) || New(w.opt).View().Failed == nil || !said(w) {
+		t.Errorf("at the end: %v, %+v", err, w.View())
+	}
+	for err, want := range map[error]bool{syscall.Errno(225): true, syscall.Errno(226): true, syscall.Errno(13): false, errors.New("full"): false, nil: false} {
+		if errors.As(taken(err), &errTaken{}) != want {
+			t.Errorf("%v: not %v", err, want)
+		}
+	}
+	if err := try(t.Context(), filepath.Join(w.dir, "gone.exe"), "1.1.0", w.dir); !errors.As(err, &errTaken{}) {
+		t.Errorf("at the trial: %v", err)
 	}
 }
 

@@ -93,7 +93,13 @@ var (
 	system = []string{"sudo", "su", "doas", "runas", "pkexec", "schtasks", "at", "crontab", "launchctl", "systemctl", "service", "regedit", "bcdedit", "diskpart", "format", "mount", "umount",
 		"setx", "netsh", "new-service", "set-service", "set-itemproperty", "new-itemproperty", "remove-itemproperty", "register-scheduledtask", "shutdown", "reboot", "restart-computer",
 		"stop-computer", "osascript", "chsh", "visudo", "useradd", "usermod", "net", "icacls", "takeown", "set-executionpolicy", "set-mppreference", "add-mppreference", "csrutil", "spctl", "tccutil"}
-	shSecrets    = []string{"cmdkey", "vaultcmd", "get-credential", "get-storedcredential", "secret-tool", "keyctl", "mimikatz"}
+	// Only programs that a system comes with, or its packages. Names of attack
+	// tools stay out, see TestNoNamesOfTools: virus scanners look for them in
+	// programs, and one deleted 0.10.0, most likely for such a name in this list.
+	// The rule loses little by it: a tool like that has to be downloaded first,
+	// which is asked about, and what runs is held in its folder without the
+	// rights of an administrator.
+	shSecrets    = []string{"cmdkey", "vaultcmd", "get-credential", "get-storedcredential", "secret-tool", "keyctl"}
 	secretPlaces = []string{".ssh", "id_rsa", "id_ed25519", ".aws", ".gnupg", ".netrc", "keychain", "credentials", ".git-credentials", ".docker/config.json", "login data", "cookies.sqlite"}
 	shHiding     = []string{"invoke-expression", "iex", "eval", "exec", "invoke-command", "icm", "source", "."}
 )

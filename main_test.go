@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -178,5 +180,33 @@ func TestVersionIsTheSameEverywhere(t *testing.T) {
 	}
 	if _, err := update.Notes(string(b), version); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestNoNamesOfTools keeps the names of attack tools out of what is built into
+// the program, also out of its lists of things to ask about. Virus scanners
+// take a program that holds one for the tool itself. Leave the name out then,
+// and do not write it in some other way to get past them.
+func TestNoNamesOfTools(t *testing.T) {
+	names := regexp.MustCompile(`(?i)mimikatz|mimilib|sekurlsa|logonpasswords|gentilkiwi|lazagne|meterpreter|metasploit|cobalt ?strike|rubeus|sharphound|bloodhound|pwdump|gsecdump|procdump|psexec`)
+	n := 0
+	for _, dir := range []string{"main.go", "helper.go", "internal", "web", "plugins", "market"} {
+		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasSuffix(p, "_test.go") || strings.Contains(p, "testdata") {
+				return err
+			}
+			b, err := os.ReadFile(p)
+			if m := names.Find(b); m != nil {
+				t.Errorf("%s holds %q", p, m)
+			}
+			n++
+			return err
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if n < 50 {
+		t.Errorf("only %d files were read", n)
 	}
 }

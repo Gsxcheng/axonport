@@ -202,6 +202,12 @@ func words(err error) plugin.Text {
 			"en": "This new version did not pass the check that it was built from our code, so it was not installed. Try again in a few days or look at the release page.",
 			"":   err.Error()}
 	}
+	var gone errTaken
+	if errors.As(err, &gone) {
+		return plugin.Text{"zh": "新版下载好、核对也过了，但它的文件马上就不见了，多半是杀毒软件拿走的，所以没有更新，现在这版照常用。到杀毒软件的记录里看看是不是它；Windows 自带的在「Windows 安全中心」的「病毒和威胁防护」→「保护历史记录」。",
+			"en": "The new version was downloaded and passed the check, but then its file was gone, probably taken by a virus scanner. Nothing was changed. The scanner's history says whether it was; for the one in Windows that is Windows Security, Virus & threat protection, Protection history.",
+			"":   err.Error()}
+	}
 	var net errNet
 	if !errors.As(err, &net) {
 		return plugin.Text{"zh": "更新出错了，现在这版照常用。", "en": "The update did not work. This version goes on as before.", "": err.Error()}
@@ -261,13 +267,21 @@ func (u *Updater) Install(ctx context.Context) (err error) {
 		return plugin.NewProblem("已经是最新版。", "This is the latest version.")
 	}
 	u.set("downloading", nil)
+	defer func() {
+		// It would be taken again. Only a click tries this version once more.
+		if errors.As(err, &errTaken{}) {
+			u.fail(r.Version, err)
+		}
+	}()
 	file, err := u.download(ctx, r, proof)
 	if err != nil {
 		return err
 	}
 	u.set("installing", nil)
 	p := &Plan{Release: *r, New: beside(u.opt.Exe)}
-	if err := copyChecked(file, p.New, r.SHA256); err != nil {
+	if err := taken(copyChecked(file, p.New, r.SHA256)); errors.As(err, &errTaken{}) {
+		return err
+	} else if err != nil {
 		return plugin.NewProblem("新版放不进软件所在的文件夹："+filepath.Dir(u.opt.Exe)+"。把软件移到一个普通文件夹（比如 "+ordinary+"）再试。 "+err.Error(),
 			"The new version cannot be written to the program's folder, "+filepath.Dir(u.opt.Exe)+". Move the program to an ordinary folder, such as "+ordinary+", and try again. "+err.Error())
 	}
@@ -322,7 +336,7 @@ func (u *Updater) download(ctx context.Context, r *Release, proof []byte) (strin
 		u.mu.Unlock()
 	}))
 	n, err := io.Copy(writer(func(b []byte) (int, error) { var n int; n, disk = w.Write(b); return n, disk }), io.LimitReader(resp.Body, r.Size+1))
-	if err := errors.Join(disk, f.Close()); err != nil {
+	if err := taken(errors.Join(disk, f.Close())); err != nil {
 		return "", err
 	}
 	if err == nil && n < r.Size {
@@ -335,7 +349,10 @@ func (u *Updater) download(ctx context.Context, r *Release, proof []byte) (strin
 		os.Remove(to + ".part")
 		return "", errProof{errors.New("the download is not the file that was released")}
 	}
-	return to, rename(to+".part", to)
+	if err := taken(rename(to+".part", to)); err != nil {
+		return "", err
+	}
+	return to, nil
 }
 
 type counter func(int)
