@@ -8,16 +8,16 @@ permissions:
 jobs:
   mac:
     runs-on: macos-15-intel
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with: { go-version-file: go.mod }
       - run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-          for c in claude chatgpt codex-app codex antigravity cursor grok-build trae qoder cherry-studio codebuddy workbuddy opencode-desktop visual-studio-code figma slack notion telegram blender feishu; do
-            ( perl -e 'alarm 240; exec @ARGV' brew install --cask $c >/tmp/$c.log 2>&1 && echo "got $c" || { echo "no $c"; tail -2 /tmp/$c.log; } )
-          done
+          L="claude chatgpt codex-app antigravity cursor trae qoder cherry-studio visual-studio-code figma slack notion telegram blender feishu codebuddy workbuddy opencode-desktop"
+          echo $L | tr ' ' '\n' | xargs -P 9 -I{} perl -e 'alarm 200; exec @ARGV' brew fetch --cask {} >/tmp/fetch.log 2>&1 || true
+          for c in $L; do perl -e 'alarm 60; exec @ARGV' brew install --cask $c >/tmp/$c.log 2>&1 && echo "got $c" || { echo "no $c"; tail -2 /tmp/$c.log; }; done
           ls /Applications
       - run: mkdir -p shots && ICONS=$PWD/shots go test -v -count=1 -run TestReal ./internal/icon
       - run: |
