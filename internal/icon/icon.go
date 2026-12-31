@@ -47,14 +47,18 @@ type app struct {
 	picture func() []byte // nil when it has none
 }
 
-// Look gives the picture of each program, or nil.
-func Look(list []Program) [][]byte {
-	out := make([][]byte, len(list))
+// Look gives the picture of each program as soon as it has it, and in the end
+// nil for those without one.
+func Look(list []Program, give func(i int, b []byte)) {
+	done := make([]bool, len(list))
 	take := func(i int, b []byte) bool {
-		if out[i] == nil && b != nil {
-			out[i], _ = Clean(b)
+		if !done[i] && b != nil {
+			if b, err := Clean(b); err == nil {
+				done[i] = true
+				give(i, b)
+			}
 		}
-		return out[i] != nil
+		return done[i]
 	}
 	for i, p := range list {
 		if p.Own != "" {
@@ -72,7 +76,7 @@ func Look(list []Program) [][]byte {
 		for i, p := range list {
 			for _, n := range p.Names {
 				for _, a := range have {
-					if ok, _ := path.Match(strings.ToLower(n), strings.ToLower(a.name)); ok && out[i] == nil {
+					if ok, _ := path.Match(strings.ToLower(n), strings.ToLower(a.name)); ok && !done[i] {
 						take(i, a.picture())
 					}
 				}
@@ -80,11 +84,13 @@ func Look(list []Program) [][]byte {
 		}
 	})
 	for i, p := range list {
-		if out[i] == nil && p.Extension != "" {
+		if !done[i] && p.Extension != "" {
 			take(i, extension(p.Extension))
 		}
+		if !done[i] {
+			give(i, nil)
+		}
 	}
-	return out
 }
 
 // extension reads the icon of an editor's extension, which its maker packed

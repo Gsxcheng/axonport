@@ -108,6 +108,7 @@ function aiPage() {
     const a = [...firsts, ...others].sort((a, b) => b.on - a.on || b.found - a.found)[0];
     aiNow = a.id; aiMore = others.includes(a);
   }
+  [...firsts, ...others].forEach(a => want(a.icon)); // also of those behind "Others", so that they are there when it opens
   const now = ais.find(a => a.id === aiNow);
   if (!others.includes(now)) aiMore = false;
   const choose = (a, m) => () => { aiNow = a.id; aiMore = m; render(true); };

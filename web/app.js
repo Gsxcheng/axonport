@@ -502,8 +502,11 @@ function pictured(e, icon) {
   if (!icon) return e;
   e.dataset.icon = icon;
   if (pics.get(icon)) return dress(e, pics.get(icon));
-  if (!pics.has(icon)) { wanted.add(icon); tries = 0; if (!fetching) fetching = setTimeout(fetchPics, 0); }
+  want(icon);
   return e;
+}
+function want(icon) {
+  if (icon && !pics.has(icon)) { wanted.add(icon); tries = 0; if (!fetching) fetching = setTimeout(fetchPics, 0); }
 }
 function dress(e, src) {
   const img = h("img", { src, alt: "", onerror: () => { pics.set(e.dataset.icon, ""); img.replaceWith(...was); e.classList.remove("own"); } }), was = [...e.childNodes];
@@ -518,7 +521,7 @@ async function fetchPics() {
   try {
     const r = await api("icons", { icons: ask });
     more = r.more;
-    for (const k of ask) if (r.icons[k] || !more) { pics.set(k, r.icons[k] || ""); wanted.delete(k); }
+    for (const k of ask) if (r.icons[k] || !more) { pics.set(k, r.icons[k] || ""); wanted.delete(k); tries = 0; } // they come one by one
     document.querySelectorAll("[data-icon]:not(.own)").forEach(e => { const p = pics.get(e.dataset.icon); if (p) dress(e, p); });
   } catch { more = true; }
   fetching = 0;
