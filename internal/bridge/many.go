@@ -115,18 +115,21 @@ func (s *Many) listen(w http.ResponseWriter, r *http.Request) {
 	h.Set("Cache-Control", "no-cache, no-transform")
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
+	// Taken before each word to the client, so that a change that comes while
+	// it is on its way is told as well.
+	changed := s.Changed()
 	io.WriteString(w, ": here\n\n")
 	rc.Flush()
 	t := time.NewTicker(s.KeepAlive)
 	defer t.Stop()
 	for {
-		changed := s.Changed()
 		select {
 		case <-r.Context().Done():
 			return
 		case <-t.C:
 			io.WriteString(w, ": here\n\n")
 		case <-changed:
+			changed = s.Changed()
 			b, _ := json.Marshal(message{JSONRPC: "2.0", Method: "notifications/tools/list_changed"})
 			io.WriteString(w, "event: message\ndata: "+string(b)+"\n\n")
 		}
