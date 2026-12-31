@@ -80,6 +80,8 @@ Discover also holds the whole Official MCP Registry besides what we set up and w
 - **Downloads** are those of the last week, from npm and, for PyPI, from [pypistats.org](https://pypistats.org). Neither takes many questions at once, so those with many stars are asked first, and the others show none.
 - Both are collected once a day and come with the catalogue. Your computer asks neither GitHub nor npm nor PyPI for them.
 - The **pick of the day** is chosen by the date from the 100 most downloaded of last week that have a hundred stars or more, and **most downloaded** goes by that number alone. Nobody chose or reviewed them.
+- **Pictures**: a plugin that we set up shows the icon of the program on your computer that it works with, such as Blender or Excel. Without that program it shows its maker's GitHub picture if the plugin is from that maker too, and else its category. Authors can put an `icon.png` next to their `plugin.json` (square, 96 pixels or more, no SVG); without one it is their GitHub picture. An entry of the registry shows the picture of the account that made it, not of the repository it names, so that nobody can borrow a face. One that was made in the name of a website shows its category.
+- AxonPort loads these pictures from GitHub and keeps them on your computer for 30 days. Where one cannot be had, the category is shown and nothing else changes. **A picture does not make a plugin official**: go by the source below its name.
 - **Categories** go by words in the name and description, so some will be wrong.
 
 ## A plugin that does harm

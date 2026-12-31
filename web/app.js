@@ -416,7 +416,7 @@ function card(p) {
   return h(`article.plugin.${p.state}`, null,
     h("div.row", null,
       h("a.open", { href: open }, face(p.state),
-        h("div.who", null, h("h2", null, p.name, p.version && h("code", null, p.version), p.update && h("span.pill", null, T.iCan(p.update.version)), h("b.kind1", null, T.kinds[p.shelf])),
+        h("div.who", null, h("h2", null, mini(p.icon), p.name, p.version && h("code", null, p.version), p.update && h("span.pill", null, T.iCan(p.update.version)), h("b.kind1", null, T.kinds[p.shelf])),
           h("p.state", null, h("i.dot"), statusLine(p), repo && h("span.quiet", null, repo)),
           p.last && h("p.last", null, T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`))),
       h("div.acts", null, p.update && h("button.main", { onclick: updatePlugin(p) }, T.iUpdate),
@@ -429,7 +429,7 @@ function card(p) {
 function pluginPage(p) {
   const on = p.state !== "stopped";
   return [h("a.back", { href: "#/plugins" }, pixel("back", 2), T.tab.installed),
-    h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, p.name), h("p.state", null, statusLine(p))), h("span.grow"),
+    h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, mini(p.icon), p.name), h("p.state", null, statusLine(p))), h("span.grow"),
       newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI),
       on && !p.connectOnly && h("button", { onclick: act(() => start(p, "restart")) }, T.restart), onOff(p)),
     say(p.description) && h("p.quiet.about", null, say(p.description)),
@@ -492,7 +492,42 @@ const KINDS = ["design", "media", "web", "docs", "data", "chat", "dev", "ai", "s
 const system = { windows: "Windows", linux: "Linux", macos: "macOS" };
 const short = n => new Intl.NumberFormat(LANG === "zh" ? "zh-CN" : "en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const link = (url, text, cls) => h("a" + (cls || ""), { href: url, target: "_blank", rel: "noreferrer" }, text);
-const tile = (kind, big) => h(`span.tile.k-${kind}${big ? ".big" : ""}`, null, pixel(kind === "other" ? "plugins" : kind, big ? 2.5 : 2));
+const tile = (kind, big, icon) => pictured(h(`span.tile.k-${kind}${big ? ".big" : ""}`, null, pixel(kind === "other" ? "plugins" : kind, big ? 2.5 : 2)), icon);
+
+// The pictures that makers gave their programs and plugins, by what the program
+// calls them. A tile shows its own drawing until there is one, so nothing waits.
+const pics = new Map();
+let wanted = new Set(), fetching = 0, tries = 0;
+function pictured(e, icon) {
+  if (!icon) return e;
+  e.dataset.icon = icon;
+  if (pics.get(icon)) return dress(e, pics.get(icon));
+  want(icon);
+  return e;
+}
+function want(icon) {
+  if (icon && !pics.has(icon)) { wanted.add(icon); tries = 0; if (!fetching) fetching = setTimeout(fetchPics, 0); }
+}
+function dress(e, src) {
+  const img = h("img", { src, alt: "", onerror: () => { pics.set(e.dataset.icon, ""); img.replaceWith(...was); e.classList.remove("own"); } }), was = [...e.childNodes];
+  e.replaceChildren(img); e.classList.add("own");
+  return e;
+}
+// mini is the same picture before a name, where the face shows the state.
+const mini = icon => pictured(h("span.tile.mini", { "aria-hidden": "true" }), icon);
+async function fetchPics() {
+  const ask = [...wanted].slice(0, 300); // what is still to come is asked for again, less and less often
+  let more = false;
+  try {
+    const r = await api("icons", { icons: ask });
+    more = r.more;
+    for (const k of ask) if (r.icons[k] || !more) { pics.set(k, r.icons[k] || ""); wanted.delete(k); tries = 0; } // they come one by one
+    document.querySelectorAll("[data-icon]:not(.own)").forEach(e => { const p = pics.get(e.dataset.icon); if (p) dress(e, p); });
+  } catch { more = true; }
+  fetching = 0;
+  if (wanted.size && !dead && tries++ < 12) fetching = setTimeout(fetchPics, more ? Math.min(300 * 1.6 ** tries, 10000) : 0);
+  else wanted.clear();
+}
 
 // What somebody looks for, and what was found. Each question gets a number, so
 // that a slow answer does not take the place of a later one.
@@ -560,7 +595,7 @@ const seen = l => h("span.mark1" + (l.tried ? ".ours" : ""), { title: l.tried ? 
 function shopCard(l) {
   const p = l.plugin, name = h("button.name", { onclick: () => about(l) }, p.name);
   return h("article.box.card", { onclick: e => { if (!e.target.closest("a, button")) about(l); } },
-    h("div.top", null, tile(l.shelf), h("div.who", null, h("h3", null, name), source(l)), getButton(l)),
+    h("div.top", null, tile(l.shelf, false, l.icon), h("div.who", null, h("h3", null, name), source(l)), getButton(l)),
     h("p.words", null, say(p.description) || T.mNoWords),
     h("p.facts1", null, h("b", null, T.kinds[l.shelf]), numbers(l), h("code", null, p.version && "v" + p.version.replace(/^v/, "")), seen(l)));
 }
@@ -591,12 +626,12 @@ function drawMarket() {
   const g = got, plain = !looks(), pick = g.pick;
   front.replaceChildren(...(!plain || !pick ? [] : [h("div.front", null,
     h("section.box.today", null, h("p.why", null, h("span.pill", null, T.dToday), T.dTodayWhy),
-      h("div.top", null, tile(pick.shelf, true), h("div.who", null, h("h2", null, pick.plugin.name), source(pick))),
+      h("div.top", null, tile(pick.shelf, true, pick.icon), h("div.who", null, h("h2", null, pick.plugin.name), source(pick))),
       h("p.words", null, say(pick.plugin.description) || T.mNoWords),
       h("dl.big", null, [[pick.stars != null && short(pick.stars), T.dBigStars], [pick.weekly != null && short(pick.weekly), T.dBigWeek], [T.kinds[pick.shelf], T.dBigKind], [pick.plugin.version, T.aVersion]]
         .filter(([v]) => v).map(([v, k]) => h("div", null, h("dd", null, v), h("dt", null, k)))),
       h("div.buttons", null, getButton(pick, ".main"), h("button", { onclick: () => about(pick) }, T.dAbout))),
-    h("section.box.top5", null, h("h2", null, T.dTop, h("small", null, T.dTopOf)), h("ol", null, (g.top || []).map(l => h("li", null, tile(l.shelf), h("div.who", null, h("button.name", { onclick: () => about(l) }, l.plugin.name), h("small", null, `${T.kinds[l.shelf]} · ${T.dWeek(short(l.weekly))}`)), getButton(l, ".small"))))))]));
+    h("section.box.top5", null, h("h2", null, T.dTop, h("small", null, T.dTopOf)), h("ol", null, (g.top || []).map(l => h("li", null, tile(l.shelf, false, l.icon), h("div.who", null, h("button.name", { onclick: () => about(l) }, l.plugin.name), h("small", null, `${T.kinds[l.shelf]} · ${T.dWeek(short(l.weekly))}`)), getButton(l, ".small"))))))]));
   const n = g.shelves.reduce((a, s) => a + s.count, 0);
   const tab = (id, text, count) => h("button.tab1", { "aria-pressed": String(find.shelf === id), onclick: () => change({ shelf: id }, true) }, text, h("small", null, count.toLocaleString()));
   shelves.replaceChildren(tab("", T.dAll, n), ...g.shelves.filter(s => s.count || s.id === find.shelf).map(s => tab(s.id, T.kinds[s.id], s.count)));
@@ -843,11 +878,11 @@ function pluginsPage() {
 const flip = (on, label, set) => h("button.switch", { role: "switch", "aria-checked": String(on), "aria-label": label, onclick: act(async () => { await set(!on); await refresh(true); }) });
 
 function builtinPage() {
-  const line1 = (kind, name, text, note, to, sw) => h("article.plugin", null, h("div.row", null, tile(kind), h("div.who", null, h("h2", null, name), h("p.about1", null, text), h("p.last", null, note, note && " ", to)), sw));
+  const line1 = (kind, name, text, note, to, sw, icon) => h("article.plugin", null, h("div.row", null, tile(kind, false, icon), h("div.who", null, h("h2", null, name), h("p.about1", null, text), h("p.last", null, note, note && " ", to)), sw));
   const plugins = [...state.plugins.filter(bundled).map(p => {
     const bad = p.state === "failed" || p.state === "waiting" || p.state === "retrying";
-    return [p.name, line1(p.shelf, p.name, say(p.description), bad ? h("span.bad1", null, statusLine(p)) : repoOf(p.homepage) && T.bFrom(repoOf(p.homepage)), h("a", { href: "#/plugins/" + p.id }, bad ? T.bSee : T.bOpen), onOff(p))];
-  }), ...(state.builtin || []).map(c => [c.name, line1(c.shelf || "other", c.name, say(c.description), T.bGone, null, flip(false, `${T.start} ${c.name}`, async () => preview(await api("install/builtin", { id: c.path }))))])]
+    return [p.name, line1(p.shelf, p.name, say(p.description), bad ? h("span.bad1", null, statusLine(p)) : repoOf(p.homepage) && T.bFrom(repoOf(p.homepage)), h("a", { href: "#/plugins/" + p.id }, bad ? T.bSee : T.bOpen), onOff(p), p.icon)];
+  }), ...(state.builtin || []).map(c => [c.name, line1(c.shelf || "other", c.name, say(c.description), T.bGone, null, flip(false, `${T.start} ${c.name}`, async () => preview(await api("install/builtin", { id: c.path }))), c.icon)])]
     .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
   const on = f => !state.off.includes(f), set = f => v => api("features", { which: f, on: v }), to = (tab, name) => h("a", { href: "#/" + tab }, T.bGo(name || T.tab[tab]));
   const u = state.update, parts = [

@@ -62,6 +62,7 @@ type Choice struct {
 	Name        string      `json:"name"`
 	Description plugin.Text `json:"description,omitempty"`
 	Shelf       string      `json:"shelf,omitempty"`
+	Icon        string      `json:"icon,omitempty"` // see icons.go
 }
 
 type stage struct {
@@ -228,7 +229,7 @@ func (h *Hub) Builtin() []Choice {
 			continue
 		}
 		if m, err := plugin.Parse(b); err == nil && !h.Has(m.ID) && m.Supported(h.opt.Headless) {
-			out = append(out, Choice{path.Dir(f), m.Name, m.Description, market.Kind(m)})
+			out = append(out, Choice{path.Dir(f), m.Name, m.Description, market.Kind(m), ourLook(path.Base(path.Dir(f)), market.Repository(m.Homepage), 0)})
 		}
 	}
 	return out

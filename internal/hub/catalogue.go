@@ -20,7 +20,9 @@ func (h *Hub) entryView(e *market.Entry) MarketView {
 	p := plugin.Plugin{Manifest: e.Plugin}
 	x := MarketView{Listing: market.Listing{Repo: e.Name, Weekly: e.Weekly, Plugin: e.Plugin}, Key: e.Name, By: e.Plugin.Author, URL: e.Page(),
 		Supported: e.Plugin.Supported(h.opt.Headless), Command: approval(&p).Command, Loose: p.Loose(), Stars: e.Stars, Shelf: e.Shelf, Wide: true}
-	if repo, sure := e.Home(); repo != "" {
+	repo, sure := e.Home()
+	x.Icon = entryLook(e.Name, repo, sure, e.Account)
+	if repo != "" {
 		x.Home, x.HomeURL, x.Claimed = repo, github+repo, !sure
 	}
 	_, x.Installed = h.registeredAs(e.Name)

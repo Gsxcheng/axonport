@@ -27,6 +27,7 @@ type MarketView struct {
 	Claimed   bool        `json:"claimed,omitempty"` // only its author says so
 	Stars     *int        `json:"stars,omitempty"`   // of Home; none when unknown
 	Shelf     string      `json:"shelf"`             // one of market.Kinds
+	Icon      string      `json:"icon,omitempty"`    // see icons.go
 	Wide      bool        `json:"wide,omitempty"`    // from the catalogue
 	Supported bool        `json:"supported"`
 	Command   []string    `json:"command"`
@@ -64,7 +65,7 @@ func (h *Hub) Market() MarketState {
 		p := plugin.Plugin{Manifest: l.Plugin}
 		a := approval(&p)
 		x := MarketView{Listing: l, Key: l.Key(), By: owner(l.Repo), URL: page(l), Supported: l.Plugin.Supported(h.opt.Headless),
-			Command: a.Command, Loose: p.Loose(), Home: l.Home(), Shelf: market.Kind(&l.Plugin)}
+			Command: a.Command, Loose: p.Loose(), Home: l.Home(), Shelf: market.Kind(&l.Plugin), Icon: listingLook(&l)}
 		if x.Home != "" {
 			x.HomeURL = github + x.Home
 			if l.Repo == market.Ours { // may lead to a folder in there

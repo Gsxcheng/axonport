@@ -73,6 +73,7 @@ Press "Connect" under "Connect AI", and that AI program on this computer can use
 - Each AI has a token of its own. It stands in plain text in that program's settings, which is how these programs keep them. It works on this computer only and never through a tunnel.
 - All plugins share one address, `http://127.0.0.1:9192/mcp`, and each tool has its plugin's id in front, such as `blender__look`. Permissions, questions and the record of calls are the same as for a plugin that is connected on its own.
 - Only tools are passed on. For the prompts or resources of a plugin, use "Copy for AI" on that plugin.
+- The icons are read from the programs on your computer, the same that the taskbar shows, or from their extensions in VS Code. A program that is not installed, or that lives only in a terminal, shows letters. GitHub and OpenCode are the exceptions, since they let others use their logos.
 - For any other AI program choose "Another program" under "Others" and paste the result into its MCP settings.
 
 AxonPort has to be open when an AI wants a plugin, so it is best to start it with the computer.

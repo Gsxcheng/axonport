@@ -55,7 +55,7 @@ func newCounters(t *testing.T) *counters { // not parallel: it replaces addresse
 			data, errs := map[string]any{}, []any{}
 			for _, m := range one.FindAllStringSubmatch(body.Query, -1) {
 				if n, ok := c.stars[m[2]+"/"+m[3]]; ok && q.Header.Get("Authorization") == "Bearer t" {
-					data[m[1]] = map[string]int{"stargazerCount": n}
+					data[m[1]] = map[string]any{"stargazerCount": n, "owner": map[string]string{"avatarUrl": fmt.Sprintf("https://avatars.githubusercontent.com/u/%d?v=4", 7000+n)}}
 				} else {
 					data[m[1]] = nil
 					errs = append(errs, map[string]string{"type": "NOT_FOUND", "message": "none"})
@@ -112,7 +112,7 @@ func TestStars(t *testing.T) {
 	}
 	c.fail = 1
 	got, err := Stars(t.Context(), "t", append(ask, "bob/gone", "", `eve/x"){a}`, "Ann/R7"))
-	if err != nil || len(got) != 120 || got["ann/r119"] != 119 || got["ann/r0"] != 0 {
+	if err != nil || len(got) != 120 || got["ann/r119"] != (Known{119, 7119}) || got["ann/r0"].Stars != 0 {
 		t.Fatal(len(got), err)
 	}
 	if len(c.asked) != 4 { // three questions, one of them twice
@@ -254,7 +254,7 @@ func TestListNumbers(t *testing.T) {
 	first := l()
 	first.star(t.Context(), "t", nil, log)
 	first.count(t.Context(), nil, log)
-	if p := first.Plugins[0]; p.Stars != 3 || p.Weekly == nil || *p.Weekly != 5 {
+	if p := first.Plugins[0]; p.Stars != 3 || p.Account != 7003 || p.Weekly == nil || *p.Weekly != 5 {
 		t.Fatalf("%+v", p)
 	}
 	c.fail, c.asked = 100, nil
@@ -262,7 +262,7 @@ func TestListNumbers(t *testing.T) {
 	next.star(t.Context(), "t", first, log)
 	n := len(c.asked)
 	next.count(t.Context(), first, log)
-	if p := next.Plugins[0]; p.Stars != 3 || p.Weekly == nil || *p.Weekly != 5 || len(c.asked) != n {
+	if p := next.Plugins[0]; p.Stars != 3 || p.Account != 7003 || p.Weekly == nil || *p.Weekly != 5 || len(c.asked) != n {
 		t.Errorf("%+v %v", p, c.asked)
 	}
 	if !Same(first, next) {

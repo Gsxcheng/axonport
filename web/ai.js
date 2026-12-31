@@ -13,7 +13,7 @@ const FIRST = ["claude-desktop", "codex", "claude-code", "antigravity", "workbud
 const PICKS = [["blender", "Blender", "design"], ["excel", "Excel", "docs"], ["filesystem", "", "system"]];
 const nameOf = a => a.known ? T.ais[a.id][0] : a.name;
 const lookOf = a => LOOKS[a.id] || [a.name.slice(0, 2), "other"];
-const letters = a => h(`span.tile.mono.k-${lookOf(a)[1]}`, { "aria-hidden": "true" }, lookOf(a)[0]);
+const letters = a => pictured(h(`span.tile.mono.k-${lookOf(a)[1]}`, { "aria-hidden": "true" }, lookOf(a)[0]), a.icon);
 const pasted = a => !a.known || a.paste;
 const shortOf = a => a.known && T.gShort[a.id] || nameOf(a);
 // What the user still has to do in the other program, we only know as done when
@@ -54,12 +54,12 @@ const webAI = () => h("div.web", null, h("p", null, state.publicBase ? T.gWebHav
 
 function picks() {
   const on = state.plugins.filter(p => p.state !== "stopped");
-  const button = (kind, name, note, props) => h("button.pickp", props, tile(kind), h("span", null, h("b", null, name), h("small", null, note)));
-  if (on.length) return h("div.picks", null, on.slice(0, 4).map(p => button(p.shelf, p.name, statusLine(p), { onclick: () => go("plugins/" + p.id) })), h("a", { href: "#/market" }, T.gMore));
+  const button = (kind, name, note, props, icon) => h("button.pickp", props, tile(kind, false, icon), h("span", null, h("b", null, name), h("small", null, note)));
+  if (on.length) return h("div.picks", null, on.slice(0, 4).map(p => button(p.shelf, p.name, statusLine(p), { onclick: () => go("plugins/" + p.id) }, p.icon)), h("a", { href: "#/market" }, T.gMore));
   return h("div.picks", null, PICKS.map(([id, name, kind]) => {
     const have = state.plugins.find(p => p.id === id);
     if (have && !have.supported) return null;
-    return button(kind, name || T.gFolder, T.gPicks[id], { onclick: act(async () => have ? start(have, "start") : preview(await api("install/market", { id: "Gsxcheng/axonport/market/" + id }))) });
+    return button(kind, name || T.gFolder, T.gPicks[id], { onclick: act(async () => have ? start(have, "start") : preview(await api("install/market", { id: "Gsxcheng/axonport/market/" + id }))) }, have ? have.icon : id !== "filesystem" && "app:" + id);
   }), h("a", { href: "#/market" }, T.gAll));
 }
 
@@ -108,6 +108,7 @@ function aiPage() {
     const a = [...firsts, ...others].sort((a, b) => b.on - a.on || b.found - a.found)[0];
     aiNow = a.id; aiMore = others.includes(a);
   }
+  [...firsts, ...others].forEach(a => want(a.icon)); // also of those behind "Others", so that they are there when it opens
   const now = ais.find(a => a.id === aiNow);
   if (!others.includes(now)) aiMore = false;
   const choose = (a, m) => () => { aiNow = a.id; aiMore = m; render(true); };

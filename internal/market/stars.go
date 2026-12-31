@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +24,7 @@ const starsAtOnce = 50
 
 // Repository gives owner/name for an address on GitHub, or nothing.
 func Repository(address string) string {
-	repo, _, ok := split(address)
+	repo, _, ok := Split(address)
 	if !ok || !repoRe.MatchString(repo) {
 		return ""
 	}
@@ -50,11 +52,17 @@ func (e Entry) Home() (repo string, sure bool) {
 	return repo, ok && repo != "" && strings.EqualFold(who, account)
 }
 
-// Stars asks GitHub how many stars repositories have. The answer has no entry
-// for one that it does not know, and names are in lower case. What came before
-// an error is given too.
-func Stars(ctx context.Context, token string, repos []string) (map[string]int, error) {
-	out := map[string]int{}
+// Known is what GitHub says of a repository.
+type Known struct {
+	Stars   int
+	Account int64 // the number of its owner
+}
+
+// Stars asks GitHub how many stars repositories have, and whose they are. The
+// answer has no entry for one that it does not know, and names are in lower
+// case. What came before an error is given too.
+func Stars(ctx context.Context, token string, repos []string) (map[string]Known, error) {
+	out := map[string]Known{}
 	if token == "" {
 		return out, errors.New("GitHub only tells the stars of many repositories to those who sign in")
 	}
@@ -70,7 +78,7 @@ func Stars(ctx context.Context, token string, repos []string) (map[string]int, e
 	var errs []error
 	each((len(ask)+starsAtOnce-1)/starsAtOnce, 3, func(i int) {
 		part := ask[i*starsAtOnce : min((i+1)*starsAtOnce, len(ask))]
-		var got map[string]int
+		var got map[string]Known
 		var err error
 		for try := range 4 {
 			if got, err = starsOf(ctx, token, part); err == nil || ctx.Err() != nil {
@@ -96,12 +104,14 @@ func Stars(ctx context.Context, token string, repos []string) (map[string]int, e
 	return out, nil
 }
 
-func starsOf(ctx context.Context, token string, repos []string) (map[string]int, error) {
+var numberRe = regexp.MustCompile(`/u/([0-9]{1,18})(\?|$)`)
+
+func starsOf(ctx context.Context, token string, repos []string) (map[string]Known, error) {
 	var q strings.Builder
 	q.WriteString("{")
 	for i, r := range repos {
 		who, name, _ := strings.Cut(r, "/") // only letters, digits, dots, dashes and underscores, see repoRe
-		fmt.Fprintf(&q, "r%d:repository(owner:%q,name:%q){stargazerCount} ", i, who, name)
+		fmt.Fprintf(&q, "r%d:repository(owner:%q,name:%q){stargazerCount owner{avatarUrl}} ", i, who, name)
 	}
 	q.WriteString("}")
 	body, _ := json.Marshal(map[string]string{"query": q.String()})
@@ -124,6 +134,9 @@ func starsOf(ctx context.Context, token string, repos []string) (map[string]int,
 	var r struct {
 		Data map[string]*struct {
 			Stars int `json:"stargazerCount"`
+			Owner struct {
+				Picture string `json:"avatarUrl"`
+			} `json:"owner"`
 		} `json:"data"`
 		Errors []struct {
 			Type    string `json:"type"`
@@ -141,10 +154,14 @@ func starsOf(ctx context.Context, token string, repos []string) (map[string]int,
 	if r.Data == nil {
 		return nil, errors.New("GitHub: no answer")
 	}
-	out := map[string]int{}
+	out := map[string]Known{}
 	for i, name := range repos {
 		if x := r.Data[fmt.Sprintf("r%d", i)]; x != nil {
-			out[name] = x.Stars
+			k := Known{Stars: x.Stars}
+			if m := numberRe.FindStringSubmatch(x.Owner.Picture); m != nil {
+				k.Account, _ = strconv.ParseInt(m[1], 10, 64)
+			}
+			out[name] = k
 		}
 	}
 	return out, nil
@@ -167,11 +184,11 @@ func (l *List) star(ctx context.Context, token string, before *List, log func(st
 		if !ok && err != nil && before != nil {
 			for _, x := range before.Plugins {
 				if x.Key() == p.Key() && x.Home() == p.Home() {
-					n = x.Stars
+					n = Known{x.Stars, x.Account}
 				}
 			}
 		}
-		p.Stars = n
+		p.Stars, p.Account = n.Stars, n.Account
 	}
 }
 
@@ -194,7 +211,7 @@ func (c *Catalogue) star(ctx context.Context, token string, log func(string)) {
 		e := &c.Servers[i]
 		if repo, sure := e.Home(); sure {
 			if n, ok := got[strings.ToLower(repo)]; ok {
-				e.Stars = &n
+				e.Stars, e.Account = &n.Stars, n.Account
 				known++
 			}
 		}
@@ -222,7 +239,7 @@ func OwnStars(ctx context.Context, token string, l *List) (map[string]int, error
 		if !ok {
 			return nil, plugin.NewProblem(p.Key()+"：找不到它的仓库", p.Key()+": its repository is not there")
 		}
-		out[p.Key()] = n
+		out[p.Key()] = n.Stars
 	}
 	return out, nil
 }

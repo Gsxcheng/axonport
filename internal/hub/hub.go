@@ -75,6 +75,7 @@ type Hub struct {
 
 	updates updates // of plugins, found at their Git addresses
 
+	icons  *icons
 	other  bridge.Signal // fires when AIs may see other tools
 	places places
 }
@@ -92,7 +93,7 @@ func New(opt Options) (*Hub, error) {
 	}
 	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
-		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
+		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"), icons: newIcons(),
 		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, known: map[string]map[string]bool{}, soon: map[string]*Project{},
 			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
 	h.calls.off = func() bool { return st.IsOff(FeatureRecord) }
@@ -102,6 +103,7 @@ func New(opt Options) (*Hub, error) {
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
+	go h.tidyIcons()
 	go func() { _, size := bin.Look(h.copies()); h.projects.copies.Store(size) }()
 	os.RemoveAll(filepath.Join(opt.DataDir, "connect")) // may hold a token, see handOut
 	return h, os.MkdirAll(opt.PluginsDir, 0o755)
@@ -356,6 +358,7 @@ type View struct {
 	Homepage    string        `json:"homepage"`
 	License     string        `json:"license"`
 	Shelf       string        `json:"shelf"` // one of market.Kinds
+	Icon        string        `json:"icon"`  // see icons.go
 	Transport   string        `json:"transport"`
 	Supported   bool          `json:"supported"`
 	State       State         `json:"state"`
@@ -518,6 +521,7 @@ func (h *Hub) View() StateView {
 		if v.Source == nil && h.builtin(p.ID) {
 			v.Source = &Source{Kind: "builtin"}
 		}
+		v.Icon = h.pluginLook(p, c.Source)
 		v.Project = h.projectView(p.ID)
 		v.Withdrawn = plugin.Text(h.withdrawn(p.ID))
 		if (v.State == Failed || v.State == Retrying) && v.Detail == "error" {

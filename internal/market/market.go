@@ -48,13 +48,14 @@ type List struct {
 
 // Listing is one plugin of the market.
 type Listing struct {
-	Repo    string `json:"repo"`             // owner/name on GitHub
-	Path    string `json:"path,omitempty"`   // folder inside
-	Commit  string `json:"commit,omitempty"` // that the rest is from
-	Digest  string `json:"digest,omitempty"` // of the plugin's files at that commit
-	Stars   int    `json:"stars,omitempty"`  // of Home; for ours 0 means unknown
-	Weekly  *int   `json:"weekly,omitempty"` // downloads of its package in the last week; nil when unknown
-	Tried   *Tried `json:"tried,omitempty"`  // only for those in our repository
+	Repo    string `json:"repo"`              // owner/name on GitHub
+	Path    string `json:"path,omitempty"`    // folder inside
+	Commit  string `json:"commit,omitempty"`  // that the rest is from
+	Digest  string `json:"digest,omitempty"`  // of the plugin's files at that commit
+	Stars   int    `json:"stars,omitempty"`   // of Home; for ours 0 means unknown
+	Weekly  *int   `json:"weekly,omitempty"`  // downloads of its package in the last week; nil when unknown
+	Account int64  `json:"account,omitempty"` // number of the GitHub account that Home belongs to, for its picture
+	Tried   *Tried `json:"tried,omitempty"`   // only for those in our repository
 	Builtin bool   `json:"builtin,omitempty"`
 
 	Plugin plugin.Manifest `json:"plugin"`
@@ -96,11 +97,12 @@ func address(repo, path string) fetch.Address {
 
 // Is says whether a plugin that came from this Git address is the listing.
 func (l Listing) Is(from string) bool {
-	repo, path, ok := split(from)
+	repo, path, ok := Split(from)
 	return ok && strings.EqualFold(repo, l.Repo) && path == l.Path
 }
 
-func split(from string) (repo, path string, ok bool) {
+// Split takes a Git address on GitHub apart.
+func Split(from string) (repo, path string, ok bool) {
 	a, err := fetch.ParseAddress(from)
 	if err != nil {
 		return "", "", false
@@ -111,7 +113,7 @@ func split(from string) (repo, path string, ok bool) {
 
 // Why says why a plugin from this address was withdrawn, or nothing.
 func (l *List) Why(from, commit string) Text {
-	repo, path, ok := split(from)
+	repo, path, ok := Split(from)
 	if !ok || l == nil {
 		return nil
 	}
