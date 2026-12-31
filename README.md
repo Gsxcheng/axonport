@@ -36,9 +36,9 @@ MCP（Model Context Protocol）让 AI 能用你电脑上的软件。装多了，
 
 ## 嫌弹窗多？给它一个项目文件夹
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-zh-dark.png"><img src="docs/pictures/folder-zh-light.png" alt="项目文件夹：在里面不用问，外面由 Windows 挡住，旧文件能找回" width="860"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-zh-dark.png"><img src="docs/pictures/folder-zh-light.png" alt="项目文件夹：在里面不用问，外面由 Windows 挡住，要删的先放进「待删除」" width="860"></picture>
 
-选一个文件夹，AI 在里面随便做，不弹窗。文件夹外面的文件，**由系统挡住**，它改不了也删不掉，不靠猜代码。里面删掉、改掉的，还能点「恢复」找回来。不需要管理员权限。
+选一个文件夹，AI 在里面随便做，不弹窗。文件夹外面的文件，**由系统挡住**，它改不了也删不掉，不靠猜代码。在里面它也不能删，只能移到「待删除」，由你自己清空。不需要管理员权限。
 
 联网不归系统管，关进去的插件照样能上网。[管得住什么、管不住什么 →](docs/permissions.md#项目文件夹)
 

@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "id": "snake",
+  "name": "Snake",
+  "version": "1.0.0",
+  "transport": "stdio",
+  "run": { "command": "uv", "args": ["run", "--no-project", "--python", "3.13", "server.py"] }
+}

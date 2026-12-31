@@ -200,7 +200,7 @@ func TestProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := r.idle()
-	if v.State != "closed" || v.Folder != dir || !slices.Equal(v.Scenes, []string{"house.blend"}) || v.Kept == nil || v.Kept.Files != 1 || len(v.Sees) != 1 || !f.open[dir] || v.Problem != nil {
+	if v.State != "closed" || v.Folder != dir || !slices.Equal(v.Scenes, []string{"house.blend"}) || v.Bin == nil || v.Bin.Files != 0 || v.Bin.Name != "To delete" || len(v.Sees) != 1 || !f.open[dir] || v.Problem != nil {
 		t.Fatalf("%+v", v)
 	}
 	r.wait("blender", Running)
@@ -231,8 +231,14 @@ func TestProject(t *testing.T) {
 	// A Blender that was not started there is asked about as before.
 	f.set(cage.Others)
 	deny(remove, "tip")
-	// In the folder nothing is asked but what Windows does not hold.
+	// Nor is one held enough that an older version opened: it can delete.
 	f.set(cage.Inside)
+	deny(remove, "tip")
+	if v := r.view("blender").Project; !v.Old || v.State != "open" {
+		t.Errorf("%+v", v)
+	}
+	r.h.store.Update("blender", func(c *PluginConfig) { p := *c.Project; p.Guarded = true; c.Project = &p })
+	// In the folder nothing is asked but what Windows does not hold.
 	ok(remove)
 	ok(hidden)
 	ok("import subprocess\nsubprocess.run(['x'])")
@@ -243,22 +249,14 @@ func TestProject(t *testing.T) {
 	deny("x = 1", "")
 	r.h.SetAccess("blender", "danger_delete", "")
 
-	// What a call destroys can be had back.
-	os.WriteFile(filepath.Join(dir, "house.blend"), []byte("spoilt"), 0o644)
+	// What the user puts there later is open to Blender as well.
 	os.WriteFile(filepath.Join(dir, "moved in.png"), nil, 0o644)
 	ok(remove)
-	if !slices.Contains(f.added, "moved in.png") {
+	if !slices.Contains(f.added, "moved in.png") || slices.Contains(f.added, "house.blend") {
 		t.Error("a file that was moved in is not open to Blender:", f.added)
 	}
-	k := r.view("blender").Project.Kept
-	if len(k.Entries) != 1 || k.Entries[0].Path != "house.blend" {
-		t.Fatalf("%+v", k)
-	}
-	if err := r.h.Restore("blender", k.Entries[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "house.blend")); string(b) != "the original" {
-		t.Error(string(b))
+	if d, err := r.h.ShowBin("blender"); err != nil || d != filepath.Join(dir, "To delete") || !within(d, dir) {
+		t.Error(d, err)
 	}
 
 	// The folder cannot go while Blender works in it.
@@ -663,5 +661,29 @@ func TestLaunch(t *testing.T) {
 	}
 	if len(f.starts) != 1 {
 		t.Error(f.starts)
+	}
+}
+
+// Copies that versions up to 0.10.1 made stay until the user clears them.
+func TestOldCopies(t *testing.T) {
+	r, _, _ := projectRig(t)
+	d := filepath.Join(r.h.opt.DataDir, "kept", "0011")
+	os.MkdirAll(d, 0o755)
+	os.WriteFile(filepath.Join(d, "x"), []byte("1234"), 0o644)
+	h, err := New(r.h.opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	for end := time.Now().Add(5 * time.Second); h.View().Copies != 4; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(h.View().Copies)
+		}
+	}
+	if err := h.ClearCopies(); err != nil || h.View().Copies != 0 {
+		t.Error(err, h.View().Copies)
+	}
+	if _, err := os.Stat(d); err == nil {
+		t.Error("they are still there")
 	}
 }
