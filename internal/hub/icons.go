@@ -174,7 +174,7 @@ type icons struct {
 	slot chan struct{} // for GitHub
 	here sync.Mutex    // one look through the programs at a time
 
-	look func([]icon.Program) [][]byte // changed by tests
+	look func([]icon.Program, func(int, []byte)) // changed by tests
 	get  func(context.Context, string) ([]byte, error)
 }
 
@@ -298,13 +298,13 @@ func (h *Hub) lookHere(ask []string) {
 		}
 		list, stand = append(list, p), append(stand, s)
 	}
-	for i, b := range h.icons.look(list) {
+	h.icons.look(list, func(i int, b []byte) {
 		p := picture{stand[i], time.Now().Add(hereFor)}
 		if b != nil {
 			p.src = asText(b)
 		}
 		h.icons.keep(ask[i], p)
-	}
+	})
 }
 
 func (h *Hub) lookOut(what, address string) {

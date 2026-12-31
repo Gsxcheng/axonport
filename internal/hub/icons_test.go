@@ -63,14 +63,14 @@ func TestIcons(t *testing.T) {
 	var mu sync.Mutex
 	asked := map[string]int{}
 	down := true
-	h.icons.look = func(l []icon.Program) [][]byte {
-		out := make([][]byte, len(l))
+	h.icons.look = func(l []icon.Program, give func(int, []byte)) {
 		for i, p := range l {
 			if len(p.Names) > 0 && p.Names[0] == "Codex" {
-				out[i] = pic
+				give(i, pic)
+			} else {
+				give(i, nil)
 			}
 		}
-		return out
 	}
 	h.icons.get = func(_ context.Context, a string) ([]byte, error) {
 		mu.Lock()

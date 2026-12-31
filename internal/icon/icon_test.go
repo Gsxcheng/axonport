@@ -91,7 +91,7 @@ func TestLook(t *testing.T) {
 		put(pic, "share", "icons", "hicolor", "128x128", "apps", "some.png")
 		list = append(list, Program{Names: []string{"nothing", "some app*"}})
 	}
-	for i, b := range Look(list) {
+	for i, b := range all(list) {
 		if want := i != 1 && i != 3; (b != nil) != want {
 			t.Error(i, "found:", b != nil)
 		}
@@ -130,6 +130,13 @@ func TestGet(t *testing.T) {
 	}
 }
 
+// all waits for every picture.
+func all(list []Program) [][]byte {
+	out := make([][]byte, len(list))
+	Look(list, func(i int, b []byte) { out[i] = b })
+	return out
+}
+
 // TestReal looks at the computer it runs on, for programs that GitHub's
 // machines have. ICONS is the folder that takes the pictures.
 func TestReal(t *testing.T) {
@@ -154,7 +161,7 @@ func TestReal(t *testing.T) {
 		names, list = append(names, "file"), append(list, Program{Files: []string{f}})
 	}
 	some := 0
-	for i, b := range Look(list) {
+	for i, b := range all(list) {
 		t.Log(names[i], len(b))
 		if b != nil {
 			some++
@@ -164,7 +171,7 @@ func TestReal(t *testing.T) {
 	if some == 0 {
 		t.Error("no icon at all")
 	}
-	if f := os.Getenv("ICONFILE"); f != "" && Look(list)[len(list)-1] == nil {
+	if f := os.Getenv("ICONFILE"); f != "" && all(list)[len(list)-1] == nil {
 		t.Error("none of", f)
 	}
 }
