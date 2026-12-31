@@ -8,3 +8,6 @@ LICENSES.txt. The file is made by: go run ./tools/licenses
 
 internal/update/trusted_root.json holds the public roots of trust of Sigstore
 (https://www.sigstore.dev), as given in its npm package @sigstore/tuf.
+
+web/makers holds logos of others, which are trademarks of their makers and not
+covered by the license of this program. Its README.md says where they are from.

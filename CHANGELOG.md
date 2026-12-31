@@ -3,6 +3,16 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
+## Next / 下一版
+
+### 中文
+- AI 软件和插件显示各家自己的图标，不再是我们画的。装在这台电脑上的，直接读它自己的图标；市场里的，用作者放的图标或 GitHub 头像。拿不到的才显示原来的图。
+- 做插件的人：在 `plugin.json` 旁边放一张 `icon.png` 就会显示。
+
+### English
+- AI programs and plugins show their makers' own icons in place of our drawings. What is installed on this computer shows the icon it came with, and plugins in the market show their author's icon or GitHub picture. Our drawings are left for those that have none.
+- For authors of plugins: an `icon.png` next to `plugin.json` is all it takes.
+
 ## 0.10.1
 
 ### 中文

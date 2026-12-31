@@ -416,7 +416,7 @@ function card(p) {
   return h(`article.plugin.${p.state}`, null,
     h("div.row", null,
       h("a.open", { href: open }, face(p.state),
-        h("div.who", null, h("h2", null, p.name, p.version && h("code", null, p.version), p.update && h("span.pill", null, T.iCan(p.update.version)), h("b.kind1", null, T.kinds[p.shelf])),
+        h("div.who", null, h("h2", null, mini(p.icon), p.name, p.version && h("code", null, p.version), p.update && h("span.pill", null, T.iCan(p.update.version)), h("b.kind1", null, T.kinds[p.shelf])),
           h("p.state", null, h("i.dot"), statusLine(p), repo && h("span.quiet", null, repo)),
           p.last && h("p.last", null, T.lastCall, h("span", { "data-ago": p.last.time }, ago(p.last.time)), ` · ${p.last.tool} · ${outcome(p.last)}`))),
       h("div.acts", null, p.update && h("button.main", { onclick: updatePlugin(p) }, T.iUpdate),
@@ -429,7 +429,7 @@ function card(p) {
 function pluginPage(p) {
   const on = p.state !== "stopped";
   return [h("a.back", { href: "#/plugins" }, pixel("back", 2), T.tab.installed),
-    h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, p.name), h("p.state", null, statusLine(p))), h("span.grow"),
+    h(`div.head.one.${p.state}`, null, face(p.state), h("div.who", null, h("h1", null, mini(p.icon), p.name), h("p.state", null, statusLine(p))), h("span.grow"),
       newer(p), p.supported && h("button.copy", { onclick: act(() => connect(p)) }, T.copyForAI),
       on && !p.connectOnly && h("button", { onclick: act(() => start(p, "restart")) }, T.restart), onOff(p)),
     say(p.description) && h("p.quiet.about", null, say(p.description)),
@@ -510,6 +510,8 @@ function dress(e, src) {
   e.replaceChildren(img); e.classList.add("own");
   return e;
 }
+// mini is the same picture before a name, where the face shows the state.
+const mini = icon => pictured(h("span.tile.mini", { "aria-hidden": "true" }), icon);
 async function fetchPics() {
   const ask = [...wanted].slice(0, 300); // what is still to come is asked for again, less and less often
   let more = false;
