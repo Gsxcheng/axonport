@@ -95,7 +95,7 @@ var (
 		"stop-computer", "osascript", "chsh", "visudo", "useradd", "usermod", "net", "icacls", "takeown", "set-executionpolicy", "set-mppreference", "add-mppreference", "csrutil", "spctl", "tccutil"}
 	// Only programs that a system comes with, or its packages. Names of attack
 	// tools stay out, see TestNoNamesOfTools: virus scanners look for them in
-	// programs, and one deleted 0.10.0, most likely for such a name in this list.
+	// programs, and one deleted 0.10.0 for such a name in this list.
 	// The rule loses little by it: a tool like that has to be downloaded first,
 	// which is asked about, and what runs is held in its folder without the
 	// rights of an administrator.

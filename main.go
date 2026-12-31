@@ -38,7 +38,7 @@ import (
 	"hub.local/internal/update"
 )
 
-var version = "0.10.0"
+var version = "0.10.1"
 
 //go:embed web
 var webFS embed.FS
