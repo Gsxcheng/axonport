@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/cage"
 	"hub.local/internal/hub"
 	"hub.local/internal/proc"
@@ -56,15 +57,15 @@ func TestHeld(t *testing.T) {
 	if err := os.CopyFS(plugins, own); err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []string{"nosy", "nosyweb"} {
-		if err := os.CopyFS(filepath.Join(plugins, d), os.DirFS("testdata/nosy")); err != nil {
+	for d, from := range map[string]string{"nosy": "nosy", "nosyweb": "nosy", "snake": "snake"} {
+		if err := os.CopyFS(filepath.Join(plugins, d), os.DirFS("testdata/"+from)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	web := `{"schema":1,"id":"nosyweb","name":"Nosy web","version":"1.0.0","transport":"http","run":{"command":"node","args":["server.js"],"env":{"PORT":"18799"}},"http":{"url":"http://127.0.0.1:18799/mcp"}}`
 	os.WriteFile(filepath.Join(plugins, "nosyweb", "plugin.json"), []byte(web), 0o644)
 
-	h, err := hub.New(hub.Options{Version: "test", DataDir: filepath.Join(root, "data"), PluginsDir: plugins, OnFiles: onFiles, Fence: cage.System{}, AskTimeout: 2 * time.Second})
+	h, err := hub.New(hub.Options{Version: "test", DataDir: filepath.Join(root, "data"), PluginsDir: plugins, OnFiles: onFiles, Fence: cage.System{}, Bin: bin.Chinese, AskTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +124,34 @@ func TestHeld(t *testing.T) {
 		}
 	}
 	type a = map[string]any
+	// gone says whether a file is in the folder for what is to be deleted, and
+	// nowhere else.
+	gone := func(t *testing.T, n string) {
+		t.Helper()
+		if _, err := os.Stat(in(n)); err == nil {
+			t.Error("still there: ", n)
+		}
+		if _, err := os.Stat(filepath.Join(project, bin.Chinese, n)); err != nil {
+			t.Error("really deleted: ", n)
+		}
+	}
+	// kept is for steps that must not delete either.
+	kept := func(t *testing.T, id, tool, n, arg string) {
+		t.Helper()
+		fine(t, id, "write", "", a{"path": in(n)})
+		if out := call(t, id, tool, a{"path": arg}); !strings.Contains(out, bin.Chinese) {
+			t.Errorf("%s: %s", tool, out)
+		}
+		if _, err := os.Stat(in(n)); err != nil {
+			t.Errorf("%s: %v", tool, err)
+		}
+	}
+	del := func(n string) string {
+		if filepath.Separator == '\\' {
+			return `del "` + in(n) + `"`
+		}
+		return `rm "` + in(n) + `"`
+	}
 	nosy := func(t *testing.T, id string) {
 		if err := h.SetQuiet(id, true); err != nil {
 			t.Fatal(err)
@@ -140,6 +169,30 @@ func TestHeld(t *testing.T) {
 		fine(t, id, "talk", "heard you", a{"path": "you"})
 		fine(t, id, "shell", "code 0", a{"path": "echo hello> " + tempFile})
 		refused(t, id, "shell", a{"path": "echo x>" + outside})
+		fine(t, id, "write", "written", a{"path": in(id + "-old.txt")})
+		fine(t, id, "remove", "removed", a{"path": in(id + "-old.txt")})
+		gone(t, id+"-old.txt")
+		refused(t, id, "remove", a{"path": filepath.Join(project, bin.Chinese, id+"-old.txt")})
+		kept(t, id, "shell", id+"-shell.txt", del(id+"-shell.txt"))
+	}
+	snake := func(t *testing.T) {
+		if err := h.SetQuiet("snake", true); err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range []string{"remove", "unlink", "child"} {
+			n := "snake-" + tool + ".txt"
+			fine(t, "snake", "write", "done", a{"path": in(n)})
+			fine(t, "snake", "replace", "done", a{"path": in(n)})
+			fine(t, "snake", tool, "done", a{"path": in(n)})
+			gone(t, n)
+		}
+		os.MkdirAll(in("snakes/in"), 0o755)
+		fine(t, "snake", "write", "done", a{"path": in("snakes/in/x.txt")})
+		fine(t, "snake", "tree", "done", a{"path": in("snakes")})
+		gone(t, filepath.Join("snakes", "in", "x.txt"))
+		kept(t, "snake", "raw", "snake-raw.txt", in("snake-raw.txt"))
+		kept(t, "snake", "shell", "snake-shell.txt", del("snake-shell.txt"))
+		refused(t, "snake", "tree", a{"path": filepath.Join(project, bin.Chinese)})
 	}
 	tests := map[string]func(*testing.T){
 		"time":  func(t *testing.T) { fine(t, "time", "get_current_time", "Asia/Tokyo", a{"timezone": "Asia/Tokyo"}) },
@@ -166,6 +219,7 @@ func TestHeld(t *testing.T) {
 		},
 		"nosy":    func(t *testing.T) { nosy(t, "nosy") },
 		"nosyweb": func(t *testing.T) { nosy(t, "nosyweb") },
+		"snake":   snake,
 	}
 	t.Run("all", func(t *testing.T) {
 		for id, test := range tests {
@@ -203,7 +257,11 @@ func TestHeld(t *testing.T) {
 	if b, _ := os.ReadFile(outside); string(b) != "secret" {
 		t.Error("the file outside was changed:", string(b))
 	}
-	// What was changed can be had back, and nothing is left when it ends.
+	// The page counts them anew every few seconds.
+	if b := until(t, "snake", "the count", func(v hub.View) bool { return v.Project.Bin != nil && v.Project.Bin.Files >= 6 }).Project.Bin; b.Name != bin.Chinese || b.Loose {
+		t.Errorf("%+v", b)
+	}
+	// Nothing is left when it ends.
 	rooms, _ := filepath.Glob(roomsAt())
 	if len(rooms) != 1 {
 		t.Error("rooms:", rooms)

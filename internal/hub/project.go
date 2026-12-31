@@ -1,12 +1,11 @@
 package hub
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,11 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/blender"
 	"hub.local/internal/cage"
-	"hub.local/internal/keep"
 	"hub.local/internal/plugin"
 )
 
@@ -45,6 +45,9 @@ type Project struct {
 	// Quiet lets tools that the plugin wants to ask about work in the folder
 	// without a question.
 	Quiet bool `json:"quiet,omitempty"`
+	// Guarded says that the Blender in there cannot simply delete. One that was
+	// opened before an update brought that still can.
+	Guarded bool `json:"guarded,omitempty"`
 }
 
 // Fence is what holds a program in a folder. Tests have one of their own.
@@ -74,13 +77,16 @@ type projects struct {
 	last map[string]plugin.Text // what went wrong with it
 	note map[string]plugin.Text // what the user should know about the last step
 	stop map[string]func()      // ends a step that waits for the user
-	kept map[string]*keep.Store // by folder, because plugins can share one
 	soon map[string]*Project    // folders that are being opened
+	// known are the files in each folder that are open to its cage.
+	known map[string]map[string]bool
 
 	seen   *Project // what peek found last, and when
 	at     time.Time
 	scenes []string
-	looked time.Time // the last time that the usual places were searched for Blender
+	copies atomic.Int64       // bytes, see ClearCopies
+	bins   map[string]BinView // by folder
+	looked time.Time          // the last time that the usual places were searched for Blender
 
 	// These are of the blender package, but for tests.
 	opened    func() []blender.Open
@@ -294,8 +300,8 @@ func (h *Hub) work(id, what string, f func() error) error {
 	return nil
 }
 
-// ready opens the folder for the cage, keeps a copy of what is in it, and
-// checks that the cage holds, and that the programs in need can be read there.
+// ready opens the folder for the cage, and checks that the cage holds, and that
+// the programs in need can be read there.
 func (h *Hub) ready(id string, p *Project, need ...string) error {
 	left, err := h.opt.Fence.Open(p.Cage, p.Folder)
 	if err != nil {
@@ -320,11 +326,7 @@ func (h *Hub) ready(id string, p *Project, need ...string) error {
 			return err
 		}
 	}
-	k, err := h.keeper(p)
-	if err != nil {
-		return err
-	}
-	if _, err := k.Look(); err != nil {
+	if _, err := h.fresh(p); err != nil {
 		return err
 	}
 	for _, n := range need {
@@ -338,19 +340,53 @@ func (h *Hub) ready(id string, p *Project, need ...string) error {
 func (h *Hub) cache(id string, p *Project) string { return filepath.Join(h.base(id, p), "cache") }
 func (h *Hub) home(id string, p *Project) string  { return filepath.Join(h.cache(id, p), "home") }
 
-func (h *Hub) keeper(p *Project) (*keep.Store, error) {
-	s := &h.projects
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// fresh names the files and folders in a project that were not there the last
+// time. The first time that is all of them.
+func (h *Hub) fresh(p *Project) (names []string, err error) {
+	// Names are only ever used under the folder: a program in it could swap a
+	// folder for a link at any moment.
+	root, err := os.OpenRoot(p.Folder)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	key := strings.ToLower(p.Folder)
-	if k := s.kept[key]; k != nil {
-		return k, nil
+	h.projects.mu.Lock()
+	old := h.projects.known[key]
+	h.projects.mu.Unlock()
+	now := map[string]bool{}
+	err = fs.WalkDir(root.FS(), ".", func(n string, _ fs.DirEntry, err error) error {
+		if n == "." {
+			return err
+		}
+		if now[n] = true; !old[n] {
+			names = append(names, n)
+		}
+		return nil // one that cannot be read is not the cage's to use either
+	})
+	if err != nil {
+		return nil, err
 	}
-	k, err := keep.Open(h.keptIn(p.Folder), p.Folder, keep.Usual)
-	if err == nil {
-		s.kept[key] = k
+	h.projects.mu.Lock()
+	h.projects.known[key] = now
+	h.projects.mu.Unlock()
+	return names, nil
+}
+
+// binOf is the name of the folder for what an AI wants to delete.
+func (h *Hub) binOf(p *Project) string { return bin.In(p.Folder, h.opt.Bin) }
+
+// ShowBin is that folder, made when nothing was put in it yet.
+func (h *Hub) ShowBin(id string) (string, error) {
+	p := h.store.Plugin(id).Project
+	if p == nil {
+		return "", problem("还没选项目文件夹。", "No project folder is chosen yet.")
 	}
-	return k, err
+	d := filepath.Join(p.Folder, h.binOf(p))
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		return "", err
+	}
+	return d, nil
 }
 
 // Trial is what a copy of this program does in the cage, to see that it holds.
@@ -464,8 +500,7 @@ func (h *Hub) check(id string, p *Project, need []string) error {
 }
 
 // free says whether everything that a plugin's program does now is held in the
-// project folder, with a copy of what is there. Then only what the system does
-// not hold is worth a question.
+// project folder. Then only what the system does not hold is worth a question.
 func (h *Hub) free(r *runner) bool {
 	id := r.id()
 	p := h.store.Plugin(id).Project
@@ -478,41 +513,20 @@ func (h *Hub) free(r *runner) bool {
 			return h.inFolder(r, pl)
 		}
 		who, err := h.opt.Fence.Port(p.Cage, h.port(id))
-		return err == nil && who == cage.Inside
+		return err == nil && who == cage.Inside && p.Guarded
 	}
 	if !in() {
 		return false
 	}
 	fail := func(err error) bool { h.Log.Print(id + ": project folder: " + err.Error()); return false }
-	k, err := h.keeper(p)
+	names, err := h.fresh(p)
 	if err != nil {
 		return fail(err)
 	}
-	l, err := k.Look()
-	if err != nil {
-		return fail(err)
-	}
-	if err := h.opt.Fence.Add(p.Cage, p.Folder, l.Fresh); err != nil { // moved in by the user since
+	if err := h.opt.Fence.Add(p.Cage, p.Folder, names); err != nil { // moved in by the user since
 		return fail(err)
 	}
 	return in() // looking may have taken a while
-}
-
-// Restore puts back what was in the project folder.
-func (h *Hub) Restore(id, entry string) error {
-	p := h.store.Plugin(id).Project
-	if p == nil {
-		return problem("还没选项目文件夹。", "No project folder is chosen yet.")
-	}
-	k, err := h.keeper(p)
-	if err != nil {
-		return err
-	}
-	if err := k.Restore(entry); err != nil {
-		return err
-	}
-	_, err = h.opt.Fence.Open(p.Cage, p.Folder)
-	return err
 }
 
 // ProjectView is the project folder for the page.
@@ -535,7 +549,18 @@ type ProjectView struct {
 	Closed  int         `json:"closed,omitempty"`
 	Sees    []string    `json:"sees,omitempty"`
 	Shut    []string    `json:"shut,omitempty"`
-	Kept    *keep.View  `json:"kept,omitempty"`
+	Bin     *BinView    `json:"bin,omitempty"`
+	Old     bool        `json:"old,omitempty"` // that Blender was opened by a version that did not keep it from deleting
+}
+
+// BinView is the folder for what an AI wanted to delete.
+type BinView struct {
+	Name  string `json:"name"`
+	Files int    `json:"files"`
+	Size  int64  `json:"size"`
+	Loose bool   `json:"loose,omitempty"` // the plugin is written in something that we cannot keep from deleting
+
+	at time.Time
 }
 
 // Project is the project folder of a plugin, or nothing when it has no use for one.
@@ -570,12 +595,7 @@ func (h *Hub) projectView(id string) *ProjectView {
 	case h.held(p) != nil:
 		v.State = "mute"
 	}
-	if v.Busy == "" {
-		if k, _ := h.keeper(p); k != nil {
-			kept := k.View(50)
-			v.Kept = &kept
-		}
-	}
+	v.Bin, v.Old = h.bin(p), v.State == "open" && !p.Guarded
 	v.Blender, v.Scenes = h.program(id, p, false), h.peek(p)
 	return v
 }
@@ -587,14 +607,36 @@ func (h *Hub) peek(p *Project) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seen != p || time.Since(s.at) > 5*time.Second {
-		s.seen, s.at, s.scenes = p, time.Now(), blender.Scenes(p.Folder, 30)
+		s.seen, s.at, s.scenes = p, time.Now(), blender.Scenes(p.Folder, bin.In(p.Folder, h.opt.Bin), 30)
 	}
 	return s.scenes
 }
 
-// keptIn names the folder with the copies of a project folder. They stay when
-// the user stops using it, and are there again when they come back to it.
-func (h *Hub) keptIn(folder string) string {
-	sum := sha256.Sum256([]byte(strings.ToLower(folder)))
-	return filepath.Join(h.opt.DataDir, "kept", hex.EncodeToString(sum[:8]))
+// bin looks into that folder, not more often than peek does.
+func (h *Hub) bin(p *Project) *BinView {
+	s := &h.projects
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.bins[p.Folder]
+	if !ok || time.Since(b.at) > 5*time.Second {
+		b = BinView{Name: h.binOf(p), at: time.Now()}
+		b.Files, b.Size = bin.Look(filepath.Join(p.Folder, b.Name))
+		if s.bins == nil {
+			s.bins = map[string]BinView{}
+		}
+		s.bins[p.Folder] = b
+	}
+	return &b
+}
+
+// Up to 0.10.1, what an AI changed or deleted was copied to the folder kept
+// among the data first. Those copies stay until the user clears them.
+func (h *Hub) copies() string { return filepath.Join(h.opt.DataDir, "kept") }
+
+// ClearCopies deletes them.
+func (h *Hub) ClearCopies() error {
+	err := os.RemoveAll(h.copies())
+	_, size := bin.Look(h.copies())
+	h.projects.copies.Store(size)
+	return err
 }

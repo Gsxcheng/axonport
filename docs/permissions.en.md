@@ -43,7 +43,7 @@ For tools that run Python code. There is nothing to set up, no model is called, 
 
 ## Project folder
 
-To end most of the questions, choose a project folder on the plugin's page, on Windows or a Mac. In there the AI may make, change and delete files without asking, and what it saves goes there. Blender first, [other plugins](#other-plugins) after that.
+To end most of the questions, choose a project folder on the plugin's page, on Windows or a Mac. In there the AI may make and change files without asking, can only move what it wants to delete to one folder, and saves everything there. Blender first, [other plugins](#other-plugins) after that.
 
 Press "Choose a folder…" and pick one for this project. That is all there is to do. From then on:
 
@@ -56,10 +56,25 @@ This does not rest on reading code but on the rights that the system gives. On W
 | Held by | What |
 | --- | --- |
 | The system | It cannot make, change or delete any file outside the folder. A trial before each start finds out whether it can see your desktop, documents, downloads, pictures, videos and what other programs store. The page lists what can be seen, and one button closes it. It cannot start with Windows or put itself into other programs. The same goes for whatever it starts, and for hidden code |
-| The rules, which ask you | Going online, installing, reading passwords, writing files that can be run, and tools that you set to ask. Rules only read the text of the code, so **hidden network use goes unseen** |
-| Nobody | It can read files on other drives that everyone on this computer may read, close other programs and read the clipboard. What was not saved in the open scene cannot be had back |
+| The rules, which ask you | Going online, installing, reading passwords, writing files that can be run, and tools that you set to ask. Rules only read the text of the code, so **hidden network use goes unseen**. Moving files instead of deleting them is done by AxonPort as well, see below |
+| Nobody | It can read files on other drives that everyone on this computer may read, close other programs and read the clipboard. What it saves over, and what was not saved in the open scene, cannot be had back |
 
-**Files that were changed or deleted can be had back.** Before each call the program looks at the folder and copies what changed to a place that the AI cannot reach. "Restore" on the same page brings it back. Copies are kept for 30 days, up to 20 GB in all; files over 4 GB are not copied, and the page says how many. Of several changes between two calls, only the state before the call is kept.
+**In there the AI cannot delete files, only move them to "To delete".** That is a folder in the project folder, and only you empty it.
+
+| What the AI does | What happens |
+| --- | --- |
+| Deletes a file or a whole folder in code | It moves to "To delete", in the same place as before, with a number when the name is taken. The AI is told where it went |
+| Deletes with a command, such as `del`, `rm` or `git clean` | It does not run, and the AI is told that it may only move |
+| Deletes something in "To delete", or moves a file out of the project folder | It does not happen |
+| Saves over a file or changes what is in it | **It goes through, and the old contents are gone.** No copies are kept, but for the `.blend1` that Blender itself keeps of the last save. Keep a copy of originals that matter |
+
+This is done by AxonPort and not by the system. The system cannot tell deleting from renaming: without the right to delete, nothing can be renamed or saved over either, and Blender does both each time it saves. So AxonPort takes the place of the functions that delete, in Python and in Node.js. That covers code in Blender and plugins such as Filesystem and Excel. What still gets through:
+
+- plugins and programs in other languages that delete by themselves, such as Git when it changes branches. The page says so when a plugin is one of them;
+- code that is out to get round it, and commands that hide what they do;
+- a Blender that you opened in the usual way and that is not held. It asks you before it deletes, as always.
+
+Versions up to 0.10.1 copied what was in the folder. Nothing is copied any more. The old copies stay until you clear them: the page says how much they take.
 
 **Why it can see the desktop on some computers.** Usually only you can look into such folders. One that was shared, moved, or changed by another program may be open to every user of the computer, and a held program counts as one. "Close them to it" adds one entry to the permissions of these folders that is only about held programs, and changes nothing else. It takes a while when there is a lot in them. "Open them again" takes the entry away, and so does ending the project folder of the last plugin.
 

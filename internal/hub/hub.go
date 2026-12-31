@@ -16,12 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/blender"
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
 	"hub.local/internal/cage"
 	"hub.local/internal/dial"
-	"hub.local/internal/keep"
 	"hub.local/internal/market"
 	"hub.local/internal/plugin"
 )
@@ -43,6 +43,9 @@ type Options struct {
 	// else that would be worth a question.
 	OnFiles []string
 	Fence   Fence // keeps programs in a project folder; nil where that is not possible
+	// Bin is what the folder in a project is called that takes what an AI
+	// wants to delete.
+	Bin string
 	// Jobs keeps the commands of another computer in their folder, when this
 	// one works for it; nil where that is not possible.
 	Jobs Fence
@@ -90,7 +93,7 @@ func New(opt Options) (*Hub, error) {
 	dial.Set(st.Network())
 	h := &Hub{opt: opt, store: st, runners: map[string]*runner{}, stages: map[string]*stage{}, made: openMade(opt.DataDir),
 		calls: openCalls(filepath.Join(opt.DataDir, "logs")), Log: NewLog(filepath.Join(opt.DataDir, "logs"), "main"),
-		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, kept: map[string]*keep.Store{}, soon: map[string]*Project{},
+		projects: projects{busy: map[string]string{}, last: map[string]plugin.Text{}, note: map[string]plugin.Text{}, stop: map[string]func(){}, known: map[string]map[string]bool{}, soon: map[string]*Project{},
 			opened: blender.Opened, leave: blender.Leave, installed: blender.Installed}}
 	h.calls.off = func() bool { return st.IsOff(FeatureRecord) }
 	if err := h.openPairing(); err != nil {
@@ -99,6 +102,7 @@ func New(opt Options) (*Hub, error) {
 	if err := os.RemoveAll(h.stagesDir()); err != nil { // left over from the last time
 		h.Log.Print("cannot clean up: " + err.Error())
 	}
+	go func() { _, size := bin.Look(h.copies()); h.projects.copies.Store(size) }()
 	os.RemoveAll(filepath.Join(opt.DataDir, "connect")) // may hold a token, see handOut
 	return h, os.MkdirAll(opt.PluginsDir, 0o755)
 }
@@ -457,6 +461,7 @@ type StateView struct {
 	Looked  int64         `json:"looked,omitempty"`  // when the plugins were last checked for updates
 	Looking bool          `json:"looking,omitempty"` // right now
 	Welcome bool          `json:"welcome,omitempty"` // nobody has used it on this computer yet
+	Copies  int64         `json:"copies,omitempty"`  // bytes that an older version left, see ClearCopies
 }
 
 func (h *Hub) View() StateView {
@@ -465,7 +470,7 @@ func (h *Hub) View() StateView {
 	last := h.calls.last()
 	h.mu.Lock()
 	out := StateView{Name: brand.Name, Version: h.opt.Version, Plugins: []View{}, Broken: slices.Clone(h.broken), MCPAddr: h.mcpAddr, MCPError: h.mcpErr,
-		PublicBase: base, Denied: h.denied.Load(), PluginsDir: h.opt.PluginsDir, DataDir: h.opt.DataDir, Asks: h.Asks()}
+		PublicBase: base, Denied: h.denied.Load(), PluginsDir: h.opt.PluginsDir, DataDir: h.opt.DataDir, Asks: h.Asks(), Copies: h.projects.copies.Load()}
 	var rs []*runner
 	for _, r := range h.runners {
 		rs = append(rs, r)

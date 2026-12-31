@@ -203,8 +203,8 @@ func file(from, to string) error {
 }
 
 // Scenes lists the .blend files in a folder and the folders in it, the latest
-// first. Names use /.
-func Scenes(dir string, most int) []string {
+// first, but not those in the folder but. Names use /.
+func Scenes(dir, but string, most int) []string {
 	type scene struct {
 		name string
 		at   int64
@@ -219,7 +219,7 @@ func Scenes(dir string, most int) []string {
 		if seen++; seen > 20000 {
 			return fs.SkipAll
 		}
-		if e.IsDir() && (strings.Count(rel, string(filepath.Separator)) >= 3 || rel != "." && strings.HasPrefix(e.Name(), ".")) {
+		if e.IsDir() && (strings.Count(rel, string(filepath.Separator)) >= 3 || rel != "." && strings.HasPrefix(e.Name(), ".") || rel == but) {
 			return fs.SkipDir
 		}
 		if i, err := e.Info(); err == nil && i.Mode().IsRegular() && strings.EqualFold(filepath.Ext(p), ".blend") {

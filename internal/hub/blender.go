@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/blender"
 	"hub.local/internal/brand"
 	"hub.local/internal/cage"
@@ -211,7 +212,7 @@ func (h *Hub) startBlender(id, file string) error {
 	if err := os.MkdirAll(fix, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(fix, "axonport_folder.py"), []byte(pythonFix+"def register():\n    pass\ndef unregister():\n    pass\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(fix, "axonport_folder.py"), []byte(pythonFix+bin.Python(p.Folder, h.binOf(p), true)+"def register():\n    pass\ndef unregister():\n    pass\n"), 0o644); err != nil {
 		return err
 	}
 	if _, err := h.opt.Fence.Open(p.Cage, home); err != nil {
@@ -224,8 +225,26 @@ func (h *Hub) startBlender(id, file string) error {
 		delete(env, "HOME")
 		env["OPTIX_CACHE_PATH"], env["CUDA_CACHE_PATH"] = filepath.Join(cache, "optix"), filepath.Join(cache, "cuda")
 	}
+	// Python that Blender starts is to know it as well.
+	py := filepath.Join(home, "axonport")
+	if err := os.MkdirAll(py, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(py, "sitecustomize.py"), []byte(pythonFix+bin.Python(p.Folder, h.binOf(p), false)), 0o644); err != nil {
+		return err
+	}
+	env["PYTHONPATH"] = py
 	pid, err := h.opt.Fence.Start(p.Cage, args, p.Folder, env)
 	if err != nil {
+		return err
+	}
+	if err := h.store.Update(id, func(c *PluginConfig) {
+		if c.Project != nil {
+			now := *c.Project
+			now.Guarded = true
+			c.Project = &now
+		}
+	}); err != nil {
 		return err
 	}
 	kept := ""
