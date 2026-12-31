@@ -257,7 +257,8 @@ func TestHeld(t *testing.T) {
 	if b, _ := os.ReadFile(outside); string(b) != "secret" {
 		t.Error("the file outside was changed:", string(b))
 	}
-	if b := view("snake").Project.Bin; b == nil || b.Name != bin.Chinese || b.Files < 6 || b.Loose {
+	// The page counts them anew every few seconds.
+	if b := until(t, "snake", "the count", func(v hub.View) bool { return v.Project.Bin != nil && v.Project.Bin.Files >= 6 }).Project.Bin; b.Name != bin.Chinese || b.Loose {
 		t.Errorf("%+v", b)
 	}
 	// Nothing is left when it ends.

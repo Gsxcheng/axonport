@@ -195,7 +195,7 @@ func TestBlender(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if v := view().Project; v.Old || v.Bin.Files != 2 || slices.ContainsFunc(v.Scenes, func(s string) bool { return strings.HasPrefix(s, bin.Chinese) }) {
+	if v := until("the count", 20*time.Second, func(v hub.View) bool { return v.Project.Bin.Files == 2 }).Project; v.Old || slices.ContainsFunc(v.Scenes, func(s string) bool { return strings.HasPrefix(s, bin.Chinese) }) {
 		t.Errorf("%+v %+v", v, v.Bin)
 	}
 	free("save twice", run("import bpy, os\nbpy.ops.wm.save_mainfile()\nbpy.ops.wm.save_mainfile()\nprint('backup', os.path.exists("+in("house.blend1")+"))"), "backup True")
