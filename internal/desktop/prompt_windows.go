@@ -3,6 +3,7 @@ package desktop
 import (
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -57,6 +58,9 @@ var (
 
 // Chinese says whether Windows itself is shown in Chinese.
 func Chinese() bool {
+	if os.Getenv("AXONPORT_ZH") != "" {
+		return true
+	}
 	id, _, _ := pUILanguage.Call()
 	return id&0x3ff == 0x04
 }

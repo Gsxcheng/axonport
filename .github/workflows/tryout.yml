@@ -1,0 +1,71 @@
+name: shots
+on:
+  push:
+    branches: [front-page]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lang: zh-CN, zh: "1", project: 'D:\作品\小木屋' }
+          - { lang: en-US, zh: "", project: 'D:\work\cabin' }
+    env: { GALLIUM_DRIVER: llvmpipe }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - shell: pwsh
+        run: |
+          $ProgressPreference='SilentlyContinue'
+          Invoke-WebRequest https://download.blender.org/release/Blender5.2/blender-5.2.6-windows-x64.zip -OutFile b.zip
+          7z x b.zip -oD:\x -y | Select-Object -Last 1
+          Move-Item D:\x\blender-5.2.6-windows-x64 D:\Blender
+          C:\msys64\usr\bin\pacman.exe -Sy --noconfirm --needed mingw-w64-ucrt-x86_64-mesa | Select-Object -Last 1
+          $b = 'D:\Blender'
+          Get-ChildItem C:\msys64\ucrt64\bin\*.dll | Where-Object { -not (Test-Path "$b\$($_.Name)") } | Copy-Item -Destination $b
+          icacls D:\ /grant '*S-1-5-11:(OI)(CI)(M)' /q
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k HideFirstRunExperience -Value 1 -PropertyType DWord | Out-Null
+          New-ItemProperty $k DefaultBrowserSettingEnabled -Value 0 -PropertyType DWord | Out-Null
+          New-ItemProperty $k BrowserSignin -Value 0 -PropertyType DWord | Out-Null
+          New-ItemProperty $k TranslateEnabled -Value 0 -PropertyType DWord | Out-Null
+          New-ItemProperty $k HideRestoreDialogEnabled -Value 1 -PropertyType DWord | Out-Null
+          New-ItemProperty $k ApplicationLocaleValue -Value '${{ matrix.lang }}' -PropertyType String | Out-Null
+          (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice' -ErrorAction SilentlyContinue).ProgId
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+      - run: go test -v -count=1 -run TestShots -timeout 25m .
+        env:
+          BLENDER: D:\Blender\blender.exe
+          PROJECT: ${{ matrix.project }}
+          SHOTS: D:\shots
+          AXONPORT_ZH: ${{ matrix.zh }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "shots-${{ matrix.lang }}", path: D:\shots }
+  unit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod }
+      - run: go test ./internal/bin ./internal/hub ./internal/blender ./internal/pipes
+  collect:
+    needs: shots
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: shots }
+      - run: |
+          git add -f shots
+          git -c user.name=x -c user.email=x@users.noreply.github.com commit -qm "Pictures (temporary)"
+          git push origin HEAD:front-page

@@ -271,9 +271,10 @@ func uv(exe string) bool {
 // is open to the user only, and so not to the cage that it runs in.
 const pythonFix = `import os
 _mkdir = os.mkdir
-def mkdir(path, mode=0o777, **more):
-    return _mkdir(path, 0o777 if mode == 0o700 else mode, **more)
-os.mkdir = mkdir
+class mkdir: # an object, because up to 3.10 pathlib puts it in a class
+    def __call__(self, path, mode=0o777, **more):
+        return _mkdir(path, 0o777 if mode == 0o700 else mode, **more)
+os.mkdir = mkdir()
 `
 
 // spec is how the plugin's program starts in the folder. Everything that it

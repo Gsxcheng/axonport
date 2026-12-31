@@ -6,7 +6,7 @@ def _axonport_guard():
     opt = json.loads("OPTIONS")
     windows, mac = os.name == "nt", sys.platform == "darwin"
     real = {n: getattr(os, n) for n in ("rename", "unlink", "rmdir")}
-    rmtree, own = shutil.rmtree, threading.local()
+    rmtree, shift, own = shutil.rmtree, shutil.move, threading.local()
     deleting, guarded = re.compile(opt["deleting"], re.I), re.compile(opt["guarded"], re.I)
     how = f"Nothing in the project folder can be deleted by you. Move it to the folder \"{opt['bin']}\" in there instead; only the user empties that."
 
@@ -119,6 +119,13 @@ def _axonport_guard():
 
     remove_tree.avoids_symlink_attacks = getattr(rmtree, "avoids_symlink_attacks", False)
 
+    def carry(src, dst, *a, **more):
+        # Over a file that is there, Windows would copy it and then delete it.
+        if windows and where(src) and where(dst) and os.path.isfile(src) and os.path.isfile(dst):
+            os.replace(src, dst)
+            return dst
+        return shift(src, dst, *a, **more)
+
     def command(parts, cwd=None):
         if isinstance(parts, (list, tuple)):
             parts = [os.fsdecode(x) if isinstance(x, (str, bytes, os.PathLike)) else str(x) for x in parts]
@@ -147,8 +154,12 @@ def _axonport_guard():
         elif event in ("os.exec", "os.posix_spawn"):
             command(list(args[1]))
 
-    os.unlink = os.remove = unlink
-    shutil.rmtree = remove_tree
+    class Built:  # like what it replaces, this does not turn into a method in a class; up to 3.10 pathlib has one
+        def __call__(self, path, *, dir_fd=None):
+            return unlink(path, dir_fd=dir_fd)
+
+    os.unlink = os.remove = Built()
+    shutil.rmtree, shutil.move = remove_tree, carry
     sys.addaudithook(hook)
 
 

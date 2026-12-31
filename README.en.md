@@ -36,9 +36,9 @@ Ordinary modelling code passes by itself. "Always allow" remembers one kind of a
 
 ## Tired of windows? Give it a project folder
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-en-dark.png"><img src="docs/pictures/folder-en-light.png" alt="The project folder: free inside, held by Windows outside, old files can be had back" width="860"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/pictures/folder-en-dark.png"><img src="docs/pictures/folder-en-light.png" alt="The project folder: free inside, held by Windows outside, and what is to be deleted is only moved" width="860"></picture>
 
-Choose a folder, and the AI does as it likes in there without a window. Files outside are **held by the system**: it cannot change or delete them, and that does not rest on reading code. What it deletes or changes inside comes back with "Restore". No administrator rights needed.
+Choose a folder, and the AI does as it likes in there without a window. Files outside are **held by the system**: it cannot change or delete them, and that does not rest on reading code. Inside it cannot delete either, only move things to a folder that you empty yourself. No administrator rights needed.
 
 The system does not hold the network, so a held plugin can still go online. [What is held, and what is not →](docs/permissions.en.md#project-folder)
 
