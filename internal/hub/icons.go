@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,12 +78,20 @@ var appLooks = map[string]look{
 	"telegram":        {Program: icon.Program{Names: []string{"Telegram", "Telegram Desktop"}}},
 }
 
+// Ours whose server comes from those who made the thing itself, so that the
+// picture of their account says what the plugin is for. The others would show
+// the face of a stranger on "Photoshop"; our own drawing says more.
+var makersOwn = []string{"chrome-devtools", "feishu", "fetch", "filesystem", "git", "github", "google-maps", "memory", "notion", "playwright", "time"}
+
 // ourLook is for a plugin of our own repository: what it works with, or else
-// who made its server.
+// who made both that and its server.
 func ourLook(id, home string, account int64) string {
 	var l []string
 	if _, ok := appLooks[id]; ok {
 		l = append(l, "app:"+id)
+	}
+	if !slices.Contains(makersOwn, id) {
+		return strings.Join(l, "|")
 	}
 	if home == "" && id == "google-maps" { // a service, whose maker is there all the same
 		home = "googlemaps/"
