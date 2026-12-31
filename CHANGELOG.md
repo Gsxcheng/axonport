@@ -3,6 +3,22 @@
 The page shows the part of a version in the language of its reader, so write both.
 每个版本中英文都写：软件会按界面语言显示对应的那段。
 
+## 0.10.1
+
+### 中文
+- 火绒不会再把新版删掉了。0.10.0 的提醒名单里写了一个黑客工具的名字，火绒因此把整个软件当成那个工具。名字拿掉后，在装着火绒的 Windows 上试过，不再删。
+- 更新时，新版要是被杀毒软件删掉或锁住，页面会直接这样告诉你。原来的版本照常用，自动更新也不会反复去试。
+- 名单短了一条：AI 直接运行那个工具时，不再单独提醒；要先下载它，还是会问你。
+- 你刚打开或关掉一个插件时，AI 偶尔会不知道，要重连才看得到，现在修好了。
+- 从 0.9.0 升上来的，0.10.0 的新功能都在里面：一键连上 AI、用另一台电脑干活、Linux 版。
+
+### English
+- Huorong, a virus scanner, no longer deletes the new version. The list of commands that 0.10.0 warns about held the name of an attack tool, and Huorong took the whole program for that tool. The name is gone, and on a Windows with Huorong the program now stays.
+- When a virus scanner deletes or locks a new version during an update, the page says so. The version you have keeps working, and automatic updates do not try again and again.
+- That list is one name shorter: an AI that runs that tool by its name is no longer pointed out. Downloading it first still asks you.
+- When a plugin was switched on or off, an AI now and then did not hear of it until it connected again. It does now.
+- Coming from 0.9.0, you also get what 0.10.0 brought: AIs connected in one click, work on your other computer, and the version for Linux.
+
 ## 0.10.0
 
 ### 中文
