@@ -21,7 +21,8 @@ func TestIconSources(t *testing.T) {
 	}
 	sha := strings.Repeat("a", 40)
 	for got, want := range map[string]string{
-		ours("figma", "https://github.com/GLips/Figma-Context-MCP", 7):                          "app:figma|by:7",
+		ours("figma", "https://github.com/GLips/Figma-Context-MCP", 7):                          "app:figma",
+		ours("notion", "https://github.com/makenotion/notion-mcp-server", 7):                    "app:notion|by:7",
 		ours("time", "https://github.com/modelcontextprotocol/servers/tree/main/src/time", 0):   "by:@modelcontextprotocol",
 		ours("google-maps", "https://developers.google.com/maps/ai/grounding-lite", 0):          "by:@googlemaps",
 		listingLook(&market.Listing{Repo: "ann/slack", Commit: sha, Path: "slack", Account: 5}): "in:ann/slack@" + sha + "/slack|by:5",
