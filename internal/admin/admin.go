@@ -416,9 +416,14 @@ func (s *Server) Handler() http.Handler {
 		}
 		return nil, s.desk.Shortcut(q.Name, r.PathValue("id"), v.Blender)
 	})
-	on("POST /api/plugins/{id}/project/restore", func(r *http.Request, q request) (any, error) {
-		return nil, h.Restore(r.PathValue("id"), q.ID)
+	on("POST /api/plugins/{id}/project/bin", func(r *http.Request, _ request) (any, error) {
+		d, err := h.ShowBin(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.desk.OpenFolder(d)
 	})
+	on("POST /api/copies/clear", func(*http.Request, request) (any, error) { return nil, h.ClearCopies() })
 	on("POST /api/plugins/{id}/project/show", func(r *http.Request, _ request) (any, error) {
 		p := h.Store().Plugin(r.PathValue("id")).Project
 		if p == nil {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/cage"
 	"hub.local/internal/market"
 	"hub.local/internal/pipes"
@@ -308,7 +309,17 @@ func (h *Hub) heldSpec(pl *plugin.Plugin, p *Project, v plugin.Vars, env map[str
 	if err := root.MkdirAll("py", 0o755); err != nil {
 		return s, err
 	}
-	if err := root.WriteFile("py/sitecustomize.py", []byte(pythonFix), 0o644); err != nil {
+	name, fix := h.binOf(&now), ""
+	if !onMac {
+		fix = pythonFix
+	}
+	if err := root.WriteFile("py/sitecustomize.py", []byte(fix+bin.Python(now.Folder, name, false)), 0o644); err != nil {
+		return s, err
+	}
+	if err := root.MkdirAll("node", 0o755); err != nil {
+		return s, err
+	}
+	if err := root.WriteFile("node/guard.js", []byte(bin.Node(now.Folder, name)), 0o644); err != nil {
 		return s, err
 	}
 	// The plugin's folder is not open to the cage, so it gets a copy.
@@ -351,10 +362,9 @@ func (h *Hub) heldSpec(pl *plugin.Plugin, p *Project, v plugin.Vars, env map[str
 		"UV_CACHE_DIR": at("cache", "uv"), "UV_PYTHON_INSTALL_DIR": at("cache", "python"), "UV_TOOL_DIR": at("cache", "tools"), "UV_PYTHON_PREFERENCE": "only-managed", "UV_NO_CONFIG": "1",
 		"npm_config_cache": at("cache", "npm"), "npm_config_prefix": at("cache", "node"),
 	})
-	if !onMac {
-		env["PYTHONPATH"] = at("py")
-	}
+	env["PYTHONPATH"] = at("py")
 	maps.Copy(env, c.Env)
+	preload(env, at("node", "guard.js"))
 	if !onMac && usesNode(exe) {
 		if err := nodeFix(root, base, env); err != nil {
 			return s, err
@@ -380,9 +390,6 @@ func nodeFix(root *os.Root, base string, env map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if err := root.MkdirAll("node", 0o755); err != nil {
-		return err
-	}
 	if err := root.WriteFile("node/pipes.js", pipes.Script, 0o644); err != nil {
 		return err
 	}
@@ -394,8 +401,20 @@ func nodeFix(root *os.Root, base string, env map[string]string) error {
 		}
 	}
 	env["AXONPORT_PIPES"] = filepath.Join(base, filepath.FromSlash(helper))
-	env["NODE_OPTIONS"] = strings.TrimSpace(env["NODE_OPTIONS"] + ` --require="` + filepath.ToSlash(filepath.Join(base, "node", "pipes.js")) + `"`)
+	preload(env, filepath.Join(base, "node", "pipes.js"))
 	return nil
+}
+
+// preload has Node.js run a file before anything else.
+func preload(env map[string]string, file string) {
+	env["NODE_OPTIONS"] = strings.TrimSpace(env["NODE_OPTIONS"] + ` --require="` + filepath.ToSlash(file) + `"`)
+}
+
+// guarded says whether a program is one that the guards of the package bin get
+// into, as far as its command tells.
+func guarded(command string) bool {
+	n := strings.ToLower(strings.TrimSuffix(filepath.Base(command), filepath.Ext(command)))
+	return uv(command) || usesNode(command) || n == "py" || strings.HasPrefix(n, "python")
 }
 
 // trouble keeps what went wrong for the page, or forgets it.
@@ -495,7 +514,14 @@ func (h *Hub) heldNote(p *plugin.Plugin) string {
 	}
 	return "On this computer the program behind these tools is kept in one project folder: " + pr.Folder + ". Use full paths in that folder for every file. " +
 		holder() + " refuses to write anywhere else" + about(pr) + ". If something outside is refused, do not look for another way: " +
-		"tell the user which file is needed, and they can copy it into the folder."
+		"tell the user which file is needed, and they can copy it into the folder. " + h.binNote(pr)
+}
+
+// binNote tells an AI that nothing is deleted in the project folder.
+func (h *Hub) binNote(p *Project) string {
+	return "You may not delete anything in this folder. Move what is no longer needed to the folder " + filepath.Join(p.Folder, h.binOf(p)) +
+		", which only the user empties; code that deletes a file moves it there as well, and commands that delete are refused. " +
+		"Nothing keeps an older version of a file that you save over, so save changes to a file of the user's under a new name."
 }
 
 // heldView is the project folder of such a plugin for the page.
@@ -521,12 +547,8 @@ func (h *Hub) heldView(r *runner, p *plugin.Plugin) *ProjectView {
 	if h.inFolder(r, p) {
 		v.State = "open"
 	}
-	if v.Busy == "" {
-		if k, err := h.keeper(pr); err == nil {
-			kept := k.View(50)
-			v.Kept = &kept
-		}
-	}
+	v.Bin = h.bin(pr)
+	v.Bin.Loose = !guarded(p.Run.Command)
 	return v
 }
 

@@ -12,11 +12,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"hub.local/internal/bin"
 	"hub.local/internal/blender"
 	"hub.local/internal/cage"
 	"hub.local/internal/hub"
@@ -63,7 +66,7 @@ func TestBlender(t *testing.T) {
 	if err := unpack(plugins); err != nil {
 		t.Fatal(err)
 	}
-	h, err := hub.New(hub.Options{Version: "test", DataDir: filepath.Join(root, "data"), PluginsDir: plugins, Builtin: builtin, Reads: onlyRead, Fence: cage.System{}, AskTimeout: 2 * time.Second})
+	h, err := hub.New(hub.Options{Version: "test", DataDir: filepath.Join(root, "data"), PluginsDir: plugins, Builtin: builtin, Reads: onlyRead, Fence: cage.System{}, Bin: bin.Chinese, AskTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,21 +181,24 @@ func TestBlender(t *testing.T) {
 	run("print(1)") // looks at the folder once more
 	asked.Store(0)
 
-	// Take back what was saved over.
-	k := view().Project.Kept
-	id := ""
-	for _, e := range k.Entries {
-		if e.Path == "house.blend" {
-			id = e.ID // the oldest
+	// What was deleted is in the folder for that, and only the user empties it.
+	if b, _ := os.ReadFile(filepath.Join(project, bin.Chinese, "new.txt")); string(b) != "x" {
+		t.Error("the deleted file is not there")
+	}
+	free("delete it for good", run("import os\nos.remove("+in(filepath.Join(bin.Chinese, "new.txt"))+")"), bin.Chinese)
+	free("the system's own way", run("import "+map[bool]string{true: "nt", false: "posix"}[runtime.GOOS == "windows"]+" as raw\nopen("+in("raw.txt")+",'w').write('x')\nraw.unlink("+in("raw.txt")+")"), bin.Chinese)
+	free("a folder", run("import os, shutil\nos.makedirs("+in("tex/old")+")\nopen("+in("tex/old/a.png")+",'w').write('x')\nshutil.rmtree("+in("tex")+")\nprint(os.path.exists("+in("tex")+"))"), "False")
+	free("a command", run("import subprocess\nsubprocess.run("+shell("del raw.txt")+",cwd=r'"+project+"')"), bin.Chinese)
+	for _, n := range []string{filepath.Join(bin.Chinese, "tex", "old", "a.png"), "raw.txt"} {
+		if _, err := os.Stat(filepath.Join(project, n)); err != nil {
+			t.Error(err)
 		}
 	}
-	if err := h.Restore("blender", id); err != nil {
-		t.Fatal(err, k)
+	if v := view().Project; v.Old || v.Bin.Files != 2 || slices.ContainsFunc(v.Scenes, func(s string) bool { return strings.HasPrefix(s, bin.Chinese) }) {
+		t.Errorf("%+v %+v", v, v.Bin)
 	}
-	if b, _ := os.ReadFile(filepath.Join(project, "house.blend")); string(b) != string(first) {
-		t.Error("it is not the first version")
-	}
-	free("open the restored one", run("import bpy\nbpy.ops.wm.open_mainfile(filepath="+in("house.blend")+")\nprint('opened')"), "opened")
+	free("save twice", run("import bpy, os\nbpy.ops.wm.save_mainfile()\nbpy.ops.wm.save_mainfile()\nprint('backup', os.path.exists("+in("house.blend1")+"))"), "backup True")
+	free("save as", run("import bpy\nbpy.ops.wm.save_as_mainfile(filepath="+in("second.blend")+")\nbpy.ops.wm.save_as_mainfile(filepath="+in("house.blend")+")\nprint('saved as')"), "saved as")
 	free("a temporary folder", run("import tempfile, os\nwith tempfile.TemporaryDirectory() as d:\n    open(os.path.join(d, 'x'), 'w').write('1')\nprint('temporary')"), "temporary")
 	free("scene again", call("get_scene_info", map[string]any{"user_prompt": "test"}), "Cube")
 	if err := h.SetProject("blender", ""); err == nil {

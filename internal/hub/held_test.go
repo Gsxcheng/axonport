@@ -74,7 +74,7 @@ func TestHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := r.box("files")
-	if v.State != "closed" || v.Folder != dir || !v.Quiet || v.Problem != nil || v.Kept == nil {
+	if v.State != "closed" || v.Folder != dir || !v.Quiet || v.Problem != nil || v.Bin == nil || !v.Bin.Loose {
 		t.Fatalf("%+v", v)
 	}
 	// The setting for the folder needs no value: it is the project folder.
@@ -93,17 +93,24 @@ func TestHeld(t *testing.T) {
 		t.Error("the plugin's own files are not there")
 	}
 
-	// Its tools do their work without a question, and what was there is kept.
+	for _, n := range []string{"py/sitecustomize.py", "node/guard.js"} {
+		if b, _ := os.ReadFile(filepath.Join(base, n)); !strings.Contains(string(b), "To delete") {
+			t.Error(n, "does not keep it from deleting")
+		}
+	}
+	if !slices.Contains(c.Env, "PYTHONPATH="+filepath.Join(base, "py")) || !slices.ContainsFunc(c.Env, func(e string) bool {
+		return strings.HasPrefix(e, "NODE_OPTIONS=") && strings.Contains(e, "/node/guard.js\"")
+	}) {
+		t.Error(c.Env)
+	}
+
+	// Its tools do their work without a question.
 	call1 := func(tool string) string { _, b := r.post("/files/mcp", tok, call(1, tool, "x")); return b }
-	os.WriteFile(filepath.Join(dir, "house.blend"), []byte("changed"), 0o644)
 	if b := call1("danger_delete"); strings.Contains(b, "isError") {
 		t.Error(b)
 	}
 	if d := r.lastCall().Decision; d != "folder" {
 		t.Error(d)
-	}
-	if e := r.view("files").Project.Kept.Entries; len(e) != 1 {
-		t.Errorf("%+v", e)
 	}
 	// Not when the user wants to be asked, for this tool or for all.
 	deny := func() {

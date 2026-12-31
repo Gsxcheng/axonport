@@ -12,6 +12,7 @@ import (
 
 	"hub.local/internal/brand"
 	"hub.local/internal/bridge"
+	"hub.local/internal/cage"
 	"hub.local/internal/plugin"
 	"hub.local/internal/review"
 )
@@ -263,8 +264,6 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 	case plugin.Ask, plugin.Auto:
 		found, sum, writes := h.look(p, ru, c)
 		w = h.made.before(p.ID, writes)
-		// Before anything runs in the project folder, also what the rules let
-		// through, what is there now is copied.
 		pr := h.store.Plugin(p.ID).Project
 		quiet := level == plugin.Ask && pr != nil && pr.Quiet && !h.asked(p, c.Name)
 		free := (level == plugin.Auto || quiet) && h.free(r)
@@ -302,6 +301,10 @@ func (h *Hub) gate(ctx context.Context, r *runner, from Connection, c bridge.Cal
 		if pr != nil && h.projectable(p.ID) && level == plugin.Auto && !free && len(review.Beyond(left)) == 0 {
 			a.Tip = plugin.Text{"zh": "你自己打开的 Blender 没关在项目文件夹里，所以还要问你。到页面上点「搬进项目文件夹」，这类事就不再问。",
 				"en": "The Blender that you opened yourself is not held in the project folder, so you are asked. Press Move it into the project folder on the page, and this is no longer asked."}
+			if who, err := h.opt.Fence.Port(pr.Cage, h.port(p.ID)); err == nil && who == cage.Inside {
+				a.Tip = plugin.Text{"zh": "这个 Blender 是软件更新之前打开的，拦不住它删文件，所以还要问你。存好、关掉它，下次再打开就不问了。",
+					"en": "This Blender was opened before the last update and could still delete files, so you are asked. Save and close it. The next one that opens does not ask."}
+			}
 		}
 		answer := h.ask(ctx, p, a, c)
 		switch answer {

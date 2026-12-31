@@ -285,8 +285,8 @@ func Quiet(found []Finding) bool {
 }
 
 // Beyond leaves out what can do no harm while Windows keeps the program in the
-// project folder: whatever it does to files, it does to those there, and they
-// can be had back. What Windows does not hold stays.
+// project folder: whatever it does to files, it does to those there, and what it
+// deletes is only moved, see the package bin. What Windows does not hold stays.
 func Beyond(found []Finding) (left []Finding) {
 	for _, f := range found {
 		switch f.Act {

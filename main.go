@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"hub.local/internal/admin"
+	"hub.local/internal/bin"
 	"hub.local/internal/brand"
 	"hub.local/internal/cage"
 	"hub.local/internal/desktop"
@@ -525,7 +526,7 @@ func run() error {
 		jobs = cage.System{}
 	}
 	var h *hub.Hub
-	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence, Jobs: jobs,
+	h, err = hub.New(hub.Options{Version: version, DataDir: *dataDir, PluginsDir: *plugins, Headless: *headless, Builtin: builtin, Own: marketFS, Reads: onlyRead, OnFiles: onFiles, Fence: fence, Jobs: jobs, Bin: map[bool]string{true: bin.Chinese, false: bin.English}[desktop.Chinese()],
 		Market:    market.New(market.Options{DataDir: *dataDir, Builtin: own, Log: func(s string) { h.Log.Print(s) }}),
 		Catalogue: market.NewShelf(market.Options{DataDir: *dataDir, Log: func(s string) { h.Log.Print(s) }})})
 	if err != nil {

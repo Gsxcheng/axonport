@@ -107,14 +107,15 @@ func TestScenes(t *testing.T) {
 	put(t, d, ".hidden", "x.blend")
 	put(t, d, "1", "2", "3", "4", "deep.blend")
 	os.Chtimes(old, time.Now(), time.Now().Add(-time.Hour))
+	put(t, d, "bin", "gone.blend")
 	_ = now
-	if l := Scenes(d, 9); !reflect.DeepEqual(l, []string{"a/b/New.BLEND", "old.blend"}) {
+	if l := Scenes(d, "bin", 9); !reflect.DeepEqual(l, []string{"a/b/New.BLEND", "old.blend"}) {
 		t.Error(l)
 	}
-	if l := Scenes(d, 1); len(l) != 1 {
+	if l := Scenes(d, "bin", 1); len(l) != 1 {
 		t.Error(l)
 	}
-	if l := Scenes(filepath.Join(d, "none"), 1); l == nil || len(l) != 0 {
+	if l := Scenes(filepath.Join(d, "none"), "", 1); l == nil || len(l) != 0 {
 		t.Error(l)
 	}
 }
