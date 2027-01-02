@@ -1,0 +1,1 @@
+Servers from the official MCP Registry (registry.modelcontextprotocol.io, CC0) as plugins for AxonPort. Nobody has reviewed them. A workflow writes this (.github/workflows/catalogue.yml on main); changes by hand do not count, because programs check where it comes from.
